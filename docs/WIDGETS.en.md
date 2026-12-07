@@ -7,11 +7,11 @@ A widget is a folder with an HTML page under `web/widgets/<type>/`. Xeneon Deck 
 ## Quick start
 
 ```powershell
-./tools/new-widget.ps1 -Type pomodoro -Name "Pomodoro"
+./tools/new-widget.ps1 -Type my-widget -Name "My Widget"
 dotnet run --project src/XeneonDeck
 ```
 
-The script copies `templates/widget/` to `web/widgets/pomodoro/`. `dotnet run` runs the app directly on the source folder `web/`. Every saved change reloads the Edge, and a change to `widget.json` also reloads the settings. The new widget then appears under **+ Widget** in the settings.
+The script copies `templates/widget/` to `web/widgets/my-widget/`. `dotnet run` runs the app directly on the source folder `web/`. Every saved change reloads the Edge, and a change to `widget.json` also reloads the settings. The new widget then appears under **+ Widget** in the settings.
 
 Folders whose name starts with `_` or `.` are ignored, so you can disable a widget without deleting it.
 
@@ -25,7 +25,7 @@ web/widgets/<type>/
   *.css, *.js   Any other files, referenced relatively
 ```
 
-The folder name is the **widget type**. It is stored in the configuration of every instance (`"type": "pomodoro"`) and must not change once published. Use lowercase letters, digits and `-`.
+The folder name is the **widget type**. It is stored in the configuration of every instance (`"type": "my-widget"`) and must not change once published. Use lowercase letters, digits and `-`.
 
 Shared files under `/shared/` (absolute paths):
 
@@ -40,13 +40,13 @@ Shared files under `/shared/` (absolute paths):
 ```json
 {
   "$schema": "../../shared/widget.schema.json",
-  "name": "Pomodoro",
+  "name": "My Widget",
   "description": "One sentence for the “+ Widget” menu.",
   "icon": "icon.svg",
   "defaultSize": { "w": 760, "h": 720 },
   "minSize": { "w": 240, "h": 160 },
   "properties": [
-    { "group": "Timer", "key": "minutes", "label": "Minutes", "type": "slider", "default": 25, "min": 5, "max": 60, "unit": " min" },
+    { "group": "General", "key": "title", "label": "Title", "type": "text", "default": "My Widget" },
     { "group": "Look", "key": "transparency", "label": "Transparency", "type": "slider", "invert": true, "default": 50, "min": 0, "max": 100, "unit": "%" },
     { "group": "Look", "key": "textColor", "label": "Text colour", "type": "color", "default": "#ffffff" },
     { "group": "Look", "key": "accentColor", "label": "Accent colour", "type": "color", "default": "#7c9cff" },
@@ -106,7 +106,7 @@ Values are stored in `%APPDATA%\XeneonDeck\config.json`. Set `"secret": true` fo
 | `Deck.bool(key, fallback)` | As boolean |
 | `Deck.num(key, fallback, min?, max?)` | As number, clamped |
 | `Deck.settings` | All values as an object |
-| `Deck.id` | Id of this instance (e.g. `"pomodoro-x7k2ab"`), valid from the first `onSettings` |
+| `Deck.id` | Id of this instance (e.g. `"my-widget-x7k2ab"`), valid from the first `onSettings` |
 | `Deck.load(key, fallback, legacyKey?)` / `Deck.save(key, value)` | Persistent storage per instance (JSON in `localStorage`). Use only after `onSettings`. `legacyKey`: old key that is read as long as there is no value of its own yet. |
 | `Deck.onHost(fn)` | `fn(data)`: state from the host, only for widgets with `auth` or `native` |
 | `Deck.standalone` | `true` if the page is opened without the app |

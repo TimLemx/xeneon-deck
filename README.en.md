@@ -64,11 +64,11 @@ The window is recognised by its title (default: contains "Virtual"). If it is no
 ## Writing your own widget
 
 ```powershell
-./tools/new-widget.ps1 -Type pomodoro -Name "Pomodoro"
+./tools/new-widget.ps1 -Type my-widget -Name "My Widget"
 dotnet run --project src/XeneonDeck
 ```
 
-This creates `web/widgets/pomodoro/` from the template (`widget.json`, `index.html`, `icon.svg`). The widget shows up under **+ Widget** right away, and changes are reloaded live. A widget is an ordinary HTML page in an iframe. The app builds the settings dialog from `widget.json`, and the values arrive through `Deck.onSettings`.
+This creates `web/widgets/my-widget/` from the template (`widget.json`, `index.html`, `icon.svg`). The widget shows up under **+ Widget** right away, and changes are reloaded live. A widget is an ordinary HTML page in an iframe. The app builds the settings dialog from `widget.json`, and the values arrive through `Deck.onSettings`.
 
 Everything else (manifest, property types, widget API, rules for touch and transparency, host integrations, checklist): **[docs/WIDGETS.en.md](docs/WIDGETS.en.md)**.
 

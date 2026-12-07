@@ -3,9 +3,9 @@
   Legt ein neues Widget aus der Vorlage templates/widget an.
 
 .EXAMPLE
-  ./tools/new-widget.ps1 -Type pomodoro -Name "Pomodoro"
+  ./tools/new-widget.ps1 -Type mein-widget -Name "Mein Widget"
 
-  Erzeugt web/widgets/pomodoro/ mit widget.json, index.html und icon.svg.
+  Erzeugt web/widgets/mein-widget/ mit widget.json, index.html und icon.svg.
   Laeuft Xeneon Deck aus dem Quellordner (dotnet run), erscheint das Widget sofort unter "+ Widget".
 #>
 param(

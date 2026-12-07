@@ -7,11 +7,11 @@ Ein Widget ist ein Ordner mit einer HTML-Seite unter `web/widgets/<typ>/`. Xeneo
 ## Schnellstart
 
 ```powershell
-./tools/new-widget.ps1 -Type pomodoro -Name "Pomodoro"
+./tools/new-widget.ps1 -Type mein-widget -Name "Mein Widget"
 dotnet run --project src/XeneonDeck
 ```
 
-Das Skript kopiert `templates/widget/` nach `web/widgets/pomodoro/`. Mit `dotnet run` läuft die App direkt auf dem Quellordner `web/`. Jede gespeicherte Änderung lädt das Edge neu, eine Änderung an `widget.json` auch die Einstellungen. Das neue Widget steht danach in den Einstellungen unter **+ Widget**.
+Das Skript kopiert `templates/widget/` nach `web/widgets/mein-widget/`. Mit `dotnet run` läuft die App direkt auf dem Quellordner `web/`. Jede gespeicherte Änderung lädt das Edge neu, eine Änderung an `widget.json` auch die Einstellungen. Das neue Widget steht danach in den Einstellungen unter **+ Widget**.
 
 Ordner, deren Name mit `_` oder `.` beginnt, werden ignoriert. So lässt sich ein Widget zum Ausprobieren abschalten, ohne es zu löschen.
 
@@ -25,7 +25,7 @@ web/widgets/<typ>/
   *.css, *.js   Beliebige weitere Dateien, relativ einbinden
 ```
 
-Der Ordnername ist der **Widget-Typ**. Er steht in der Konfiguration jeder Instanz (`"type": "pomodoro"`) und darf sich nach der Veröffentlichung nicht mehr ändern. Erlaubt sind Kleinbuchstaben, Ziffern und `-`.
+Der Ordnername ist der **Widget-Typ**. Er steht in der Konfiguration jeder Instanz (`"type": "mein-widget"`) und darf sich nach der Veröffentlichung nicht mehr ändern. Erlaubt sind Kleinbuchstaben, Ziffern und `-`.
 
 Gemeinsame Dateien unter `/shared/` (absolute Pfade):
 
@@ -40,13 +40,13 @@ Gemeinsame Dateien unter `/shared/` (absolute Pfade):
 ```json
 {
   "$schema": "../../shared/widget.schema.json",
-  "name": "Pomodoro",
+  "name": "Mein Widget",
   "description": "Ein Satz für das „+ Widget“-Menü.",
   "icon": "icon.svg",
   "defaultSize": { "w": 760, "h": 720 },
   "minSize": { "w": 240, "h": 160 },
   "properties": [
-    { "group": "Timer", "key": "minutes", "label": "Minuten", "type": "slider", "default": 25, "min": 5, "max": 60, "unit": " min" },
+    { "group": "Allgemein", "key": "title", "label": "Titel", "type": "text", "default": "Mein Widget" },
     { "group": "Aussehen", "key": "transparency", "label": "Transparenz", "type": "slider", "invert": true, "default": 50, "min": 0, "max": 100, "unit": "%" },
     { "group": "Aussehen", "key": "textColor", "label": "Textfarbe", "type": "color", "default": "#ffffff" },
     { "group": "Aussehen", "key": "accentColor", "label": "Akzentfarbe", "type": "color", "default": "#7c9cff" },
@@ -106,7 +106,7 @@ Werte stehen in `%APPDATA%\XeneonDeck\config.json`. Für API-Schlüssel und Toke
 | `Deck.bool(key, fallback)` | als Boolean |
 | `Deck.num(key, fallback, min?, max?)` | als Zahl, begrenzt |
 | `Deck.settings` | alle Werte als Objekt |
-| `Deck.id` | Id dieser Instanz (z. B. `"pomodoro-x7k2ab"`), gültig ab dem ersten `onSettings` |
+| `Deck.id` | Id dieser Instanz (z. B. `"mein-widget-x7k2ab"`), gültig ab dem ersten `onSettings` |
 | `Deck.load(key, fallback, legacyKey?)` / `Deck.save(key, value)` | Dauerhafter Speicher je Instanz (JSON in `localStorage`). Erst ab `onSettings` verwenden. `legacyKey`: alter Schlüssel, der gelesen wird, solange es noch keinen eigenen Wert gibt. |
 | `Deck.onHost(fn)` | `fn(data)`: Zustand vom Host, nur bei Widgets mit `auth` oder `native` |
 | `Deck.standalone` | `true`, wenn die Seite ohne App geöffnet ist |

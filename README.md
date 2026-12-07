@@ -64,11 +64,11 @@ Früher gab es dafür „+ Freier Bereich“. Den Button gibt es nicht mehr, wei
 ## Eigenes Widget
 
 ```powershell
-./tools/new-widget.ps1 -Type pomodoro -Name "Pomodoro"
+./tools/new-widget.ps1 -Type mein-widget -Name "Mein Widget"
 dotnet run --project src/XeneonDeck
 ```
 
-Das legt `web/widgets/pomodoro/` aus der Vorlage an (`widget.json`, `index.html`, `icon.svg`). Das Widget erscheint sofort unter **+ Widget**, Änderungen werden live neu geladen. Ein Widget ist eine normale HTML-Seite in einem iframe. Den Einstellungsdialog baut die App aus `widget.json`, die Werte kommen über `Deck.onSettings` an.
+Das legt `web/widgets/mein-widget/` aus der Vorlage an (`widget.json`, `index.html`, `icon.svg`). Das Widget erscheint sofort unter **+ Widget**, Änderungen werden live neu geladen. Ein Widget ist eine normale HTML-Seite in einem iframe. Den Einstellungsdialog baut die App aus `widget.json`, die Werte kommen über `Deck.onSettings` an.
 
 Alles Weitere (Manifest, Property-Typen, Widget-API, Regeln für Touch und Transparenz, Host-Funktionen, Checkliste): **[docs/WIDGETS.md](docs/WIDGETS.md)**.
 

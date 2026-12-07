@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- data-deck-theme: deck.js setzt --text-color, --accent-color, --bg-color, --bg-opacity aus den Einstellungen -->
+<!-- data-deck-theme: Farben und Transparenz aus den Einstellungen kommen automatisch als CSS-Variablen an
+     (--text-color, --accent-color, --bg-color, --bg-opacity). Anleitung: docs/WIDGETS.md -->
 <html lang="de" data-deck-theme>
 <head>
   <meta charset="UTF-8">
@@ -7,56 +8,29 @@
   <link rel="stylesheet" href="/shared/widget.css">
   <script src="/shared/deck.js"></script>
   <style>
-    /*
-     * Groessen relativ zur Kachel (vmin, %, clamp) statt fester Pixel: Die Kachel kann
-     * 240×160 oder 2560×720 gross sein. Bei Bedarf per ResizeObserver umschalten (siehe unten).
-     */
-    .wrap {
+    /* Eigenes CSS. Groessen relativ zur Kachel angeben (vmin, %, clamp), die Kachel kann klein oder sehr breit sein. */
+    .content {
       position: absolute; inset: 0;
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vmin;
-      padding: 6vmin; text-align: center;
+      display: grid; place-items: center;
     }
-    h1 { margin: 0; font-size: clamp(22px, 11vmin, 120px); font-weight: 600; letter-spacing: -.02em; }
-    p { margin: 0; font-size: clamp(14px, 4.5vmin, 40px); opacity: .7; }
-    .accent { color: var(--accent-color); }
-    body.compact p { display: none; }
+    h1 { margin: 0; font-size: clamp(20px, 10vmin, 120px); font-weight: 600; }
   </style>
 </head>
 <body>
+  <!-- Hintergrund der Kachel (Farbe und Transparenz aus den Einstellungen) -->
   <div class="deck-bg"></div>
 
-  <div class="wrap">
+  <!-- Eigenes HTML -->
+  <div class="content">
     <h1 id="title"></h1>
-    <p id="subtitle">Angetippt: <span class="accent" id="count">0</span>×</p>
-    <button class="deck-btn accent" id="tap">Antippen</button>
   </div>
 
   <script>
-    (function () {
-      'use strict';
-      var $ = function (id) { return document.getElementById(id); };
-      var count = null;
-
-      // Wird beim Start und bei jeder Aenderung in den Einstellungen aufgerufen.
-      // Farben/Transparenz erledigt data-deck-theme, hier nur die eigenen Eigenschaften.
-      Deck.onSettings(function () {
-        $('title').textContent = Deck.get('title', document.title);
-        $('subtitle').style.display = Deck.bool('showSubtitle', true) ? '' : 'none';
-        // Gespeicherte Daten erst hier laden: ab jetzt ist Deck.id bekannt (eigener Speicher je Instanz)
-        if (count === null) { count = Deck.load('count', 0); $('count').textContent = count; }
-      });
-
-      $('tap').addEventListener('click', function () {
-        count = (count || 0) + 1;
-        Deck.save('count', count);   // bleibt ueber Neustarts erhalten
-        $('count').textContent = count;
-      });
-
-      // Layout an die Kachelgroesse anpassen
-      new ResizeObserver(function () {
-        document.body.classList.toggle('compact', window.innerHeight < 260);
-      }).observe(document.body);
-    })();
+    // Wird beim Start und nach jeder Aenderung in den Einstellungen aufgerufen.
+    // Die Schluessel ("title") sind die "key"-Werte aus widget.json.
+    Deck.onSettings(function () {
+      document.getElementById('title').textContent = Deck.get('title', '');
+    });
   </script>
 </body>
 </html>
