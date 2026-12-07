@@ -114,7 +114,72 @@ internal static class Screenshots
         }
         await Task.Delay(1200);
         await Shot("9-kalender-seite2-details", 2560, 720);
+
+        // Discord: Kanalliste mit Textkanaelen, Hinweise "an dich", Bild gross
+        reply = DiscordShell();
+        await Navigate(core, "about:blank");
+        frames.Clear();
+        await Navigate(core, Deck + "/shell/index.html");
+        await Task.Delay(9000);
+        var dcNative = new JsonObject();
+        foreach (var id in new[] { "dc-liste", "dc-hinweise", "dc-bild" }) dcNative[id] = new JsonObject { ["discord"] = DiscordFake("1") };
+        core.PostWebMessageAsJson(new JsonObject { ["type"] = "native", ["native"] = dcNative.DeepClone() }.ToJsonString());
+        await Task.Delay(800);
+        // Zweiter Stand: neue Nachrichten und eine Erwaehnung seit dem ersten Laden
+        foreach (var id in new[] { "dc-liste", "dc-hinweise", "dc-bild" }) dcNative[id] = new JsonObject { ["discord"] = DiscordFake("2") };
+        core.PostWebMessageAsJson(new JsonObject { ["type"] = "native", ["native"] = dcNative.DeepClone() }.ToJsonString());
+        await Task.Delay(800);
+        foreach (var frame in frames.ToList())
+        {
+            try
+            {
+                await frame.ExecuteScriptAsync("""
+                    if (window.Deck?.id === 'dc-hinweise') document.getElementById('btnNotes').click();
+                    if (window.Deck?.id === 'dc-bild') { document.querySelector('.tab[data-view=voice]').click(); document.querySelector('#chat .pics img')?.click(); }
+                    """);
+            }
+            catch (Exception) { }
+        }
+        await Task.Delay(1200);
+        await Shot("10-discord", 2560, 720);
     }
+
+    /// <summary>Shell-Konfiguration: Discord gross (Kanalliste), mit Hinweisliste und mit Bild in der Grossansicht.</summary>
+    private static JsonObject DiscordShell() => new()
+    {
+        ["type"] = "config",
+        ["config"] = JsonNode.Parse("""
+            { "gap": 8, "radius": 18, "pages": 1, "background": "#20242c", "backgroundMode": "color", "widgets": [
+              { "id": "dc-liste", "type": "discord", "x": 0, "y": 0, "w": 960, "h": 720, "settings": {} },
+              { "id": "dc-hinweise", "type": "discord", "x": 960, "y": 0, "w": 800, "h": 720, "settings": {} },
+              { "id": "dc-bild", "type": "discord", "x": 1760, "y": 0, "w": 800, "h": 720, "settings": {} } ] }
+            """),
+        ["manifests"] = WidgetCatalog.Manifests.DeepClone(),
+        ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 },
+        ["native"] = new JsonObject(),
+    };
+
+    /// <summary>Zustand wie DiscordService.State: Stand "1" = erstes Laden, "2" = danach neue Nachrichten.</summary>
+    private static JsonObject DiscordFake(string stand) => JsonNode.Parse("""
+        { "configured": true, "connected": true, "user": { "id": "1", "name": "Ich" }, "mute": false, "deaf": false,
+          "channel": { "id": "c1", "name": "Private Talk", "guild": "Lounge", "guildId": "900" },
+          "members": [{ "id": "2", "name": "Anna" }, { "id": "3", "name": "Bob" }],
+          "guilds": [{ "id": "900", "name": "Lounge" }, { "id": "901", "name": "Gaming Crew" }, { "id": "902", "name": "Uni" }],
+          "browse": { "guildId": "900", "channels": [
+              { "id": "c1", "name": "Private Talk", "members": [{ "id": "2", "name": "Anna" }, { "id": "3", "name": "Bob" }] },
+              { "id": "c2", "name": "Zocken", "members": [] } ],
+            "text": [
+              { "id": "501", "name": "allgemein", "loaded": true, "last": "10000000000000000STAND" },
+              { "id": "502", "name": "ankuendigungen", "news": true, "loaded": true, "last": "10000000000000000001" },
+              { "id": "503", "name": "clips-und-screenshots", "loaded": true, "last": "10000000000000000001", "mention": "1000000000000000000STAND" },
+              { "id": "504", "name": "memes", "loaded": true, "last": "10000000000000000001" } ] },
+          "notes": { "allowed": true, "list": [
+              { "id": "m1", "channelId": "777", "guildId": null, "dm": true, "title": "Bob", "body": "Hast du heute Abend Zeit für eine Runde?", "time": "2026-12-07T19:42:00Z" },
+              { "id": "m2", "channelId": "503", "guildId": "900", "dm": false, "title": "Anna (#clips-und-screenshots, Lounge)", "body": "@Ich schau dir den Clip an, das war dein Headshot 😄", "time": "2026-12-07T19:30:00Z" } ] },
+          "chat": { "open": true, "allowed": true, "channelId": "c1", "messages": [
+              { "id": "5", "authorId": "2", "author": "Anna", "text": "Screenshots von gestern", "time": "2026-12-07T19:00:00Z",
+                "images": ["https://deck.xeneon.example/widgets/discord/icon.svg", "https://deck.xeneon.example/widgets/clock/icon.svg"] } ] } }
+        """.Replace("STAND", stand))!.AsObject();
 
     /// <summary>Shell-Konfiguration: Kalender breit (Monat daneben), hoch (Seiten), klein und ohne Konto.</summary>
     private static JsonObject CalendarShell() => new()

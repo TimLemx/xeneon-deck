@@ -13,9 +13,11 @@ namespace XeneonDeck;
 /// </summary>
 internal sealed class DiscordService : IDisposable
 {
-    private const string Scopes = "[\"rpc\",\"rpc.voice.read\",\"rpc.voice.write\",\"identify\"]";
-    // Fuer den Text-Chat des Sprachkanals zusaetzlich (nur lesen; Schreiben kann die RPC-Schnittstelle nicht)
-    private const string ChatScopes = "[\"rpc\",\"rpc.voice.read\",\"rpc.voice.write\",\"identify\",\"messages.read\"]";
+    // rpc.notifications.read: Benachrichtigungen (Direktnachrichten, Erwaehnungen) fuer die Anzeige im Widget
+    private const string Scopes = "[\"rpc\",\"rpc.voice.read\",\"rpc.voice.write\",\"rpc.notifications.read\",\"identify\"]";
+    // Fuer den Text-Chat und neue Nachrichten in Textkanaelen zusaetzlich (nur lesen; Schreiben kann die RPC-Schnittstelle nicht)
+    private const string ChatScopes = "[\"rpc\",\"rpc.voice.read\",\"rpc.voice.write\",\"rpc.notifications.read\",\"identify\",\"messages.read\"]";
+    private const int MaxNotes = 20;
     private static readonly string[] MessageEvents = ["MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE"];
     private const int MaxMessages = 60;
     private const string RedirectUri = "http://localhost";
@@ -50,6 +52,25 @@ internal sealed class DiscordService : IDisposable
     private bool _chatOpen, _chatLoading, _chatAuthorizing;
     private int _chatUnread;
     private readonly SemaphoreSlim _chatLock = new(1, 1);
+    // Textkanaele je Server: neueste Nachricht anderer, neueste Erwaehnung, neueste eigene Nachricht.
+    // Gelesen/ungelesen kennt RPC nicht; das Widget vergleicht mit dem, was es zuletzt gesehen hat.
+    private sealed class TextChannel
+    {
+        public required string Id, GuildId;
+        public string? Name, Last, Mention, Own;
+        public int Position, Order;
+        public bool News, Loaded;
+    }
+    private readonly Dictionary<string, TextChannel> _text = new();
+    private readonly Dictionary<string, DateTime> _textLoaded = new();   // Server -> wann die Nachrichten zuletzt geholt wurden
+    private readonly HashSet<string> _textSubs = new();
+    // Benachrichtigungen (NOTIFICATION_CREATE), neueste zuerst
+    private readonly List<JsonObject> _notes = new();
+    // Kanal, den Discord gerade im Vordergrund zeigt (aus dem Fenstertitel; gilt als gelesen)
+    private readonly System.Threading.Timer _focusTimer;
+    private string? _focusChannel;
+    private uint _fgPid;
+    private bool _fgIsDiscord;
     private readonly object _gate = new();   // Zustand wird vom Lese-Thread und der Oberflaeche benutzt
 
     public event Action? Changed;
@@ -59,6 +80,7 @@ internal sealed class DiscordService : IDisposable
         _ui = ui;
         _ipc.Event += OnEvent;
         _ipc.Lost += () => _authenticated = false;
+        _focusTimer = new System.Threading.Timer(_ => CheckFocus(), null, 1000, 1000);
         Load();
         if (_refreshToken != null) Start();
     }
@@ -98,6 +120,13 @@ internal sealed class DiscordService : IDisposable
                 ["guildId"] = _browseGuildId,
                 ["loading"] = _browseLoading,
                 ["channels"] = _browseChannels?.DeepClone(),
+                ["text"] = TextState(_browseGuildId),
+            },
+            ["focus"] = _focusChannel,
+            ["notes"] = new JsonObject
+            {
+                ["allowed"] = NotesAllowed,
+                ["list"] = new JsonArray(_notes.Select(n => (JsonNode)n.DeepClone()).ToArray()),
             },
             ["chat"] = new JsonObject
             {
@@ -114,6 +143,17 @@ internal sealed class DiscordService : IDisposable
     }
 
     private bool ChatAllowed => _scope?.Split(' ').Contains("messages.read") == true;
+    private bool NotesAllowed => _scope?.Split(' ').Contains("rpc.notifications.read") == true;
+
+    /// <summary>Textkanaele eines Servers fuers Widget, in Discords Reihenfolge. Aufruf unter _gate.</summary>
+    private JsonArray TextState(string guildId) => new(_text.Values
+        .Where(t => t.GuildId == guildId)
+        .OrderBy(t => t.Position).ThenBy(t => t.Order)
+        .Select(t => (JsonNode)new JsonObject
+        {
+            ["id"] = t.Id, ["name"] = t.Name, ["news"] = t.News,
+            ["last"] = t.Last, ["mention"] = t.Mention, ["own"] = t.Own, ["loaded"] = t.Loaded,
+        }).ToArray());
 
     // ------------------------------------------------------------------ Einrichten
 
@@ -154,6 +194,7 @@ internal sealed class DiscordService : IDisposable
     {
         _accessToken = _refreshToken = null;
         _authenticated = false;
+        lock (_gate) { _notes.Clear(); _text.Clear(); }
         Save();
         ClosePipe();
         ResetVoice();
@@ -201,6 +242,20 @@ internal sealed class DiscordService : IDisposable
                 case "chatAuthorize":
                     await AuthorizeChat();
                     break;
+                case "openText" when req["channelId"]?.GetValue<string>() is { } tc && IsId(tc):
+                    var tg = req["guildId"]?.GetValue<string>() is { } g && IsId(g) ? g : null;
+                    lock (_gate) _notes.RemoveAll(n => n["channelId"]?.GetValue<string>() == tc);
+                    RaiseChanged();
+                    await OpenInDiscord(tc, tg);
+                    break;
+                case "noteDismiss" when req["id"]?.GetValue<string>() is { } nid:
+                    lock (_gate) _notes.RemoveAll(n => n["id"]?.GetValue<string>() == nid);
+                    RaiseChanged();
+                    break;
+                case "notesClear":
+                    lock (_gate) _notes.Clear();
+                    RaiseChanged();
+                    break;
                 case "userVolume" when req["userId"]?.GetValue<string>() is { } uid:
                     var vol = Math.Clamp(req["volume"]?.GetValue<double>() ?? 100, 0, 200);
                     await Send("SET_USER_VOICE_SETTINGS", $"{{\"user_id\":\"{uid}\",\"volume\":{(int)vol}}}");
@@ -223,6 +278,57 @@ internal sealed class DiscordService : IDisposable
     }
 
     private static bool IsId(string s) => s.Length is > 0 and < 32 && s.All(char.IsDigit);
+
+    /// <summary>
+    /// Discord am PC nach vorn holen und dort den Kanal oeffnen. Die Anfrage kommt direkt nach dem Antippen,
+    /// darum darf diese App den Vordergrund vergeben (sie hat die letzte Eingabe bekommen).
+    /// </summary>
+    private async Task OpenInDiscord(string channelId, string? guildId)
+    {
+        var shown = new TaskCompletionSource<bool>();
+        _ui.Post(_ => shown.TrySetResult(ShowDiscordWindow()), null);
+        var res = await Send("SELECT_TEXT_CHANNEL", $"{{\"channel_id\":\"{channelId}\",\"timeout\":5}}", TimeSpan.FromSeconds(8));
+        var ok = res["evt"]?.GetValue<string>() != "ERROR";
+        if (!ok) Log.Write("Discord: Kanal oeffnen – " + ErrorText(res));
+        // Fenster nur im Tray oder Kanal nicht gewechselt: ueber den Discord-Link oeffnen
+        if (!ok || !await shown.Task)
+        {
+            _ui.Post(_ =>
+            {
+                try
+                {
+                    AllowSetForegroundWindow(-1);
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                        $"discord://-/channels/{guildId ?? "@me"}/{channelId}") { UseShellExecute = true });
+                }
+                catch (Exception ex) { Log.Write("Discord: Link oeffnen – " + ex.Message); }
+            }, null);
+        }
+    }
+
+    /// <summary>Sichtbares Discord-Fenster nach vorn holen; false, wenn keins da ist (nur im Tray).</summary>
+    private static bool ShowDiscordWindow()
+    {
+        try
+        {
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName("Discord"))
+            {
+                using (p)
+                {
+                    var h = p.MainWindowHandle;
+                    if (h == IntPtr.Zero) continue;
+                    if (Native.IsIconic(h)) Native.ShowWindow(h, 9);   // SW_RESTORE
+                    Native.SetForegroundWindow(h);
+                    return true;
+                }
+            }
+        }
+        catch (Exception ex) { Log.Write("Discord: Fenster nach vorn – " + ex.Message); }
+        return false;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int processId);
 
     // ------------------------------------------------------------------ Kanalwahl
 
@@ -263,8 +369,9 @@ internal sealed class DiscordService : IDisposable
         try
         {
             var res = await Send("GET_CHANNELS", $"{{\"guild_id\":\"{guildId}\"}}");
-            var voice = (res["data"]?["channels"] as JsonArray ?? [])
-                .OfType<JsonObject>()
+            var all = (res["data"]?["channels"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+            var textTask = LoadText(guildId, all);
+            var voice = all
                 .Where(c => c["type"] is JsonValue t && t.TryGetValue<int>(out var ty) && ty is 2 or 13)   // Sprach- und Stage-Kanaele
                 .Select(c => c["id"]?.GetValue<string>())
                 .OfType<string>()
@@ -305,12 +412,236 @@ internal sealed class DiscordService : IDisposable
                 if (current) { _browseChannels = channels; _browseVoiceIds = voice; }
             }
             if (current) await SyncPresence();
+            await textTask;
         }
         finally
         {
             lock (_gate) if (_browseGuildId == guildId) _browseLoading = false;
             RaiseChanged();
         }
+    }
+
+    // ------------------------------------------------------------------ Textkanaele
+    // GET_CHANNELS liefert nur Name und Typ. Die neuesten Nachrichten (fuer "neu" und "@") kommen per
+    // GET_CHANNEL; das ist teuer (ca. 0,3 s je Kanal), darum nur beim ersten Ansehen und nach 10 Minuten.
+    // Danach halten MESSAGE_CREATE-Abos fuer die Textkanaele des angezeigten Servers den Stand aktuell.
+
+    private async Task LoadText(string guildId, List<JsonObject> all)
+    {
+        var list = all.Select((c, i) => (c, i))
+            .Where(x => x.c["type"] is JsonValue t && t.TryGetValue<int>(out var ty) && ty is 0 or 5)   // Text- und Ankuendigungskanaele
+            .ToList();
+        bool load;
+        lock (_gate)
+        {
+            var ids = list.Select(x => x.c["id"]?.GetValue<string>()).OfType<string>().ToHashSet();
+            foreach (var gone in _text.Values.Where(t => t.GuildId == guildId && !ids.Contains(t.Id)).Select(t => t.Id).ToList()) _text.Remove(gone);
+            foreach (var (c, i) in list)
+            {
+                if (c["id"]?.GetValue<string>() is not { } id) continue;
+                if (!_text.TryGetValue(id, out var t)) _text[id] = t = new TextChannel { Id = id, GuildId = guildId };
+                t.Name = c["name"]?.GetValue<string>();
+                t.News = c["type"]!.GetValue<int>() == 5;
+                t.Order = i;
+            }
+            load = ChatAllowed && (!_textLoaded.TryGetValue(guildId, out var at) || DateTime.UtcNow - at > TimeSpan.FromMinutes(10));
+            if (load) _textLoaded[guildId] = DateTime.UtcNow;
+        }
+        if (load)
+        {
+            using var gate = new SemaphoreSlim(6);   // nicht alle Kanaele auf einmal anfragen
+            await Task.WhenAll(list.Select(async x =>
+            {
+                if (x.c["id"]?.GetValue<string>() is not { } id) return;
+                await gate.WaitAsync();
+                try
+                {
+                    var data = (await Send("GET_CHANNEL", $"{{\"channel_id\":\"{id}\"}}"))["data"] as JsonObject;
+                    lock (_gate)
+                    {
+                        if (data == null || !_text.TryGetValue(id, out var t)) return;
+                        if (data["position"] is JsonValue p && p.TryGetValue<int>(out var pv)) t.Position = pv;
+                        foreach (var m in (data["messages"] as JsonArray ?? []).OfType<JsonObject>()) NoteMessage(t, m);
+                        t.Loaded = true;
+                    }
+                }
+                catch (Exception ex) { Log.Write("Discord: Textkanal – " + ex.Message); }
+                finally { gate.Release(); }
+            }));
+            RaiseChanged();
+        }
+        await SyncTextSubs();
+    }
+
+    /// <summary>Neueste Nachricht, Erwaehnung und eigene Nachricht eines Textkanals nachfuehren. Aufruf unter _gate.</summary>
+    private void NoteMessage(TextChannel t, JsonObject m)
+    {
+        if (m["id"]?.GetValue<string>() is not { } id) return;
+        var me = _user?["id"]?.GetValue<string>();
+        if (m["author"]?["id"]?.GetValue<string>() == me) { t.Own = MaxId(t.Own, id); return; }
+        t.Last = MaxId(t.Last, id);
+        if (MentionsMe(m, me)) t.Mention = MaxId(t.Mention, id);
+    }
+
+    internal static bool MentionsMe(JsonObject m, string? me) =>
+        m["mention_everyone"] is JsonValue e && e.TryGetValue<bool>(out var ev) && ev
+        || me != null && (m["mentions"] as JsonArray ?? []).OfType<JsonObject>().Any(u => u["id"]?.GetValue<string>() == me);
+
+    internal static string MaxId(string? a, string b) =>
+        a == null || (ulong.TryParse(b, out var bv) && ulong.TryParse(a, out var av) && bv > av) ? b : a;
+
+    /// <summary>MESSAGE_CREATE fuer die Textkanaele des angezeigten Servers abonnieren (nur mit "messages.read").</summary>
+    private async Task SyncTextSubs()
+    {
+        await _subLock.WaitAsync();
+        try
+        {
+            HashSet<string> want;
+            lock (_gate)
+                want = ChatAllowed && _browseGuildId != null
+                    ? _text.Values.Where(t => t.GuildId == _browseGuildId).Select(t => t.Id).ToHashSet()
+                    : [];
+            foreach (var id in _textSubs.Where(s => !want.Contains(s)).ToList())
+            {
+                try { await Send("UNSUBSCRIBE", $"{{\"channel_id\":\"{id}\"}}", evt: "MESSAGE_CREATE"); } catch { }
+                _textSubs.Remove(id);
+            }
+            foreach (var id in want.Where(s => !_textSubs.Contains(s)).ToList())
+            {
+                var r = await Send("SUBSCRIBE", $"{{\"channel_id\":\"{id}\"}}", evt: "MESSAGE_CREATE");
+                if (r["evt"]?.GetValue<string>() == "ERROR") { Log.Write("Discord: Textkanal-Abo – " + ErrorText(r)); break; }
+                _textSubs.Add(id);
+            }
+        }
+        catch (Exception ex) { Log.Write("Discord: Textkanal-Abos – " + ex.Message); }
+        finally { _subLock.Release(); }
+    }
+
+    // ------------------------------------------------------------------ Benachrichtigungen
+    // NOTIFICATION_CREATE kommt, wenn Discord benachrichtigen wuerde (Direktnachricht, Erwaehnung).
+
+    /// <summary>Benachrichtigung fuers Widget: Kanal, Titel, Text, Bild. Null, wenn unbrauchbar.</summary>
+    internal static JsonObject? MapNote(JsonObject? d)
+    {
+        string? S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+        var channel = S(d?["channel_id"]);
+        if (d == null || channel == null || !IsId(channel)) return null;
+        var m = d["message"] as JsonObject;
+        var guild = S(m?["guild_id"]);
+        var body = S(d["body"]) ?? S(m?["content"]) ?? "";
+        return new JsonObject
+        {
+            ["id"] = S(m?["id"]) ?? Guid.NewGuid().ToString("N"),
+            ["channelId"] = channel,
+            ["guildId"] = guild != null && IsId(guild) ? guild : null,
+            ["dm"] = guild == null,
+            ["authorId"] = S(m?["author"]?["id"]),
+            ["title"] = S(d["title"]) ?? "Discord",
+            ["body"] = body.Length > 160 ? body[..160] + " …" : body,
+            ["icon"] = S(d["icon_url"]),
+            ["time"] = S(m?["timestamp"]) ?? DateTime.UtcNow.ToString("o"),
+        };
+    }
+
+    /// <summary>Benachrichtigung vorn einreihen (ohne eigene und doppelte). Aufruf unter _gate.</summary>
+    private void AddNote(JsonObject? data)
+    {
+        if (MapNote(data) is not { } n) return;
+        if (n["authorId"]?.GetValue<string>() is { } a && a == _user?["id"]?.GetValue<string>()) return;
+        if (n["channelId"]?.GetValue<string>() == _focusChannel) return;   // steht gerade offen in Discord
+        var id = n["id"]!.GetValue<string>();
+        _notes.RemoveAll(x => x["id"]?.GetValue<string>() == id);
+        _notes.Insert(0, n);
+        if (_notes.Count > MaxNotes) _notes.RemoveRange(MaxNotes, _notes.Count - MaxNotes);
+        RaiseChanged();
+        if (n["guildId"]?.GetValue<string>() is { } gid) _ = ResolveNoteNames(n, n["channelId"]!.GetValue<string>(), gid);
+    }
+
+    /// <summary>Kanal- und Servername einer Erwaehnung nachladen (zum Erkennen im Discord-Fenstertitel).</summary>
+    private async Task ResolveNoteNames(JsonObject note, string channelId, string guildId)
+    {
+        try
+        {
+            string? ch, guild;
+            lock (_gate)
+            {
+                ch = _text.TryGetValue(channelId, out var t) ? t.Name : null;
+                guild = GuildName(guildId);
+            }
+            ch ??= (await Send("GET_CHANNEL", $"{{\"channel_id\":\"{channelId}\"}}"))["data"]?["name"]?.GetValue<string>();
+            guild ??= (await Send("GET_GUILD", $"{{\"guild_id\":\"{guildId}\",\"timeout\":5}}"))["data"]?["name"]?.GetValue<string>();
+            lock (_gate) { note["channelName"] = ch; note["guildName"] = guild; }
+        }
+        catch (Exception ex) { Log.Write("Discord: Name zur Erwaehnung – " + ex.Message); }
+    }
+
+    /// <summary>Servername aus der geladenen Serverliste. Aufruf unter _gate.</summary>
+    private string? GuildName(string guildId) =>
+        _guilds?.OfType<JsonObject>().FirstOrDefault(g => g["id"]?.GetValue<string>() == guildId)?["name"]?.GetValue<string>()
+        ?? (guildId == _guildId ? _guildName : null);
+
+    // ------------------------------------------------------------------ Gelesen in Discord
+    // RPC meldet nicht, was man in Discord gelesen hat. Der Fenstertitel nennt aber den offenen Chat:
+    // "@Name - Discord" (Direktnachricht) bzw. "Kanal | Server - Discord". Steht Discord damit im
+    // Vordergrund, gilt dieser Chat als gelesen: Hinweise dazu verschwinden, der Textkanal verliert "neu".
+
+    /// <summary>Fenstertitel von Discord zerlegen: Direktnachricht (Name) oder Kanal und Server.</summary>
+    internal static (string? Dm, string? Channel, string? Guild) ParseTitle(string title)
+    {
+        var t = System.Text.RegularExpressions.Regex.Replace(title.Trim(), @"^(\(\d+\+?\)|•)\s*", "");   // Zaehler/Punkt vorn
+        if (!t.EndsWith(" - Discord", StringComparison.Ordinal)) return (null, null, null);
+        t = t[..^" - Discord".Length].Trim();
+        if (t.StartsWith('@')) return (t[1..].Trim(), null, null);
+        var bar = t.IndexOf(" | ", StringComparison.Ordinal);
+        if (bar <= 0) return (null, null, null);
+        return (null, t[..bar].Trim().TrimStart('#').Trim(), t[(bar + 3)..].Trim());
+    }
+
+    private void CheckFocus()
+    {
+        try
+        {
+            if (!_authenticated) return;
+            lock (_gate) if (_notes.Count == 0 && _text.Count == 0 && _focusChannel == null) return;   // nichts zu pruefen
+            var h = Native.GetForegroundWindow();
+            string? channel = null;
+            if (h != IntPtr.Zero && Native.GetWindowThreadProcessId(h, out var pid) != 0)
+            {
+                if (pid != _fgPid)
+                {
+                    _fgPid = pid;
+                    try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); _fgIsDiscord = p.ProcessName.Equals("Discord", StringComparison.OrdinalIgnoreCase); }
+                    catch { _fgIsDiscord = false; }
+                }
+                if (_fgIsDiscord)
+                {
+                    var sb = new StringBuilder(512);
+                    Native.GetWindowText(h, sb, sb.Capacity);
+                    var (dm, ch, guild) = ParseTitle(sb.ToString());
+                    lock (_gate) channel = FindChannel(dm, ch, guild);
+                }
+            }
+            bool changed;
+            lock (_gate)
+            {
+                changed = channel != _focusChannel;
+                _focusChannel = channel;
+                if (channel != null) changed |= _notes.RemoveAll(n => n["channelId"]?.GetValue<string>() == channel) > 0;
+            }
+            if (changed) RaiseChanged();
+        }
+        catch (Exception ex) { Log.Write("Discord: Vordergrund pruefen – " + ex.Message); }
+    }
+
+    /// <summary>Kanal-ID zum Fenstertitel: aus den Hinweisen und den geladenen Textkanaelen. Aufruf unter _gate.</summary>
+    private string? FindChannel(string? dm, string? ch, string? guild)
+    {
+        static bool Same(string? a, string? b) => a != null && b != null && string.Equals(a.Trim().TrimStart('#'), b.Trim().TrimStart('#'), StringComparison.CurrentCultureIgnoreCase);
+        if (dm != null)
+            return _notes.FirstOrDefault(n => n["dm"]?.GetValue<bool>() == true && Same(n["title"]?.GetValue<string>(), dm))?["channelId"]?.GetValue<string>();
+        if (ch == null) return null;
+        return _notes.FirstOrDefault(n => Same(n["channelName"]?.GetValue<string>(), ch) && Same(n["guildName"]?.GetValue<string>(), guild))?["channelId"]?.GetValue<string>()
+            ?? _text.Values.FirstOrDefault(t => Same(t.Name, ch) && Same(GuildName(t.GuildId), guild))?.Id;
     }
 
     // ------------------------------------------------------------------ Live-Belegung der Kanaele
@@ -616,6 +947,11 @@ internal sealed class DiscordService : IDisposable
 
         await Send("SUBSCRIBE", "{}", evt: "VOICE_CHANNEL_SELECT");
         await Send("SUBSCRIBE", "{}", evt: "VOICE_SETTINGS_UPDATE");
+        if (NotesAllowed)
+        {
+            var nr = await Send("SUBSCRIBE", "{}", evt: "NOTIFICATION_CREATE");
+            if (nr["evt"]?.GetValue<string>() == "ERROR") Log.Write("Discord: Benachrichtigungen – " + ErrorText(nr));
+        }
         var vs = await Send("GET_VOICE_SETTINGS", "{}");
         ApplyVoiceSettings(vs["data"] as JsonObject);
         var sel = await Send("GET_SELECTED_VOICE_CHANNEL", "{}");
@@ -714,6 +1050,14 @@ internal sealed class DiscordService : IDisposable
                 RaiseChanged();
                 ScheduleRefresh();
                 break;
+            case "NOTIFICATION_CREATE":
+                AddNote(data);
+                break;
+            case "MESSAGE_CREATE" when (data?["channel_id"]?.GetValue<string>() is { } tid && _text.TryGetValue(tid, out var tch) && data["message"] is JsonObject tmsg):
+                // Neue Nachricht in einem Textkanal des angezeigten Servers
+                NoteMessage(tch, tmsg);
+                RaiseChanged();
+                break;
             case "MESSAGE_CREATE":
             case "MESSAGE_UPDATE":
                 if (data?["channel_id"]?.GetValue<string>() is { } mc && mc == _chatChannel && data["message"] is JsonObject msg)
@@ -794,6 +1138,7 @@ internal sealed class DiscordService : IDisposable
             _chatChannel = null;
             _chatUnread = 0;
             _chatLoading = false;
+            _textLoaded.Clear();   // waehrend der Trennung verpasste Nachrichten beim naechsten Ansehen nachholen
         }
         RaiseChanged();
     }
@@ -812,6 +1157,7 @@ internal sealed class DiscordService : IDisposable
     {
         _ipc.Close();
         _presenceSubs.Clear();   // Abos gelten nur fuer die jeweilige Verbindung
+        _textSubs.Clear();
         lock (_gate) _chatChannel = null;
     }
 
@@ -895,6 +1241,7 @@ internal sealed class DiscordService : IDisposable
 
     public void Dispose()
     {
+        _focusTimer.Dispose();
         _life.Cancel();
         ClosePipe();
     }

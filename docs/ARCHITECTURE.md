@@ -117,7 +117,7 @@ Eigene Widgets liegen außerhalb des Quellcodes in `%APPDATA%\XeneonDeck\widgets
 
 | Pfad | Aufgabe |
 |---|---|
-| `tests/XeneonDeck.Tests` | Unit-Tests (xUnit): `WidgetCatalog` (Laden, Auslieferung, Pfad-Ausbrüche), `SecureStore`, `ConfigStore`, Abgleich der Versionen und Domains zwischen C# und JS |
+| `tests/XeneonDeck.Tests` | Unit-Tests (xUnit): `WidgetCatalog` (Laden, Auslieferung, Pfad-Ausbrüche), `SecureStore`, `ConfigStore`, Discord (Benachrichtigungen, IDs, Erwähnungen), Abgleich der Versionen und Domains zwischen C# und JS |
 | `tests/XeneonDeck.WebTests` | Ende-zu-Ende in echtem WebView2 (Fenster außerhalb des Bildschirms): Shell, Widgets, eigenes Widget, Umzug, Angriffe aus einem Widget, Einstellungsseite. Mit `-- --screenshots <ordner>` stattdessen Bilder der Einstellungen und des System-Monitors in mehreren Kachelgrößen (`Screenshots.cs`). Braucht einen Desktop, läuft nur lokal. |
 | `tools/check-web.js` | Syntax aller Skripte, JSON, `widget.json` gegen das Schema (ohne Abhängigkeiten) |
 | `tools/new-widget.ps1` | Neues Widget aus `templates/widget` anlegen (`-User`: im Ordner für eigene Widgets) |

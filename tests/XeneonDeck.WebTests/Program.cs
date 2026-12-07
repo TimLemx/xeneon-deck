@@ -80,15 +80,17 @@ internal static class Program
 
         var manifests = WidgetCatalog.Manifests;
         var config = JsonNode.Parse("""
-            { "gap": 0, "pages": 2, "widgets": [
+            { "gap": 0, "pages": 3, "widgets": [
               { "id": "yt-1", "type": "youtube", "x": 0, "y": 0, "w": 640, "h": 720, "settings": {} },
               { "id": "clock-1", "type": "clock", "x": 640, "y": 0, "w": 640, "h": 720, "settings": { "textColor": "#ff0000" } },
               { "id": "sp-1", "type": "spotify", "x": 1280, "y": 0, "w": 640, "h": 720, "settings": {} },
               { "id": "eigen-1", "type": "zz-eigen", "x": 1920, "y": 0, "w": 640, "h": 720, "settings": { "title": "Hallo Test" } },
               { "id": "sm-1", "type": "sysmon", "x": 0, "y": 0, "w": 1280, "h": 720, "page": 1, "settings": {} },
-              { "id": "cal-1", "type": "calendar", "x": 1280, "y": 0, "w": 1280, "h": 720, "page": 1, "settings": { "calendars": ["b2-feiertage"] } } ] }
+              { "id": "cal-1", "type": "calendar", "x": 1280, "y": 0, "w": 1280, "h": 720, "page": 1, "settings": { "calendars": ["b2-feiertage"] } },
+              { "id": "dc-1", "type": "discord", "x": 0, "y": 0, "w": 960, "h": 720, "page": 2, "settings": {} } ] }
             """)!;
         var hostMessages = new List<string>();
+        var widgetRequests = new List<JsonObject>();
         var settingsMessages = new List<JsonObject>();
         var settingsMode = false;
         core.WebMessageReceived += (_, e) =>
@@ -96,6 +98,7 @@ internal static class Program
             var msg = JsonNode.Parse(e.WebMessageAsJson)!.AsObject();
             var type = msg["type"]?.ToString();
             hostMessages.Add(type ?? "");
+            if (type == "widgetRequest") widgetRequests.Add(msg);
             if (settingsMode)
             {
                 settingsMessages.Add(msg);
@@ -228,6 +231,86 @@ internal static class Program
             Check(await Eval(clock, "String(document.body.textContent.includes('Zahnarzt'))") == "false", "Andere Widgets bekommen die Termine nicht");
         }
         else Check(false, "Kalender: laeuft auf eigener Origin");
+
+        // Discord: Links im Chat sind anklickbar und gehen als neues Fenster an den Host (WebHost oeffnet sie im Standardbrowser)
+        if (Frame("discord") is { } dc)
+        {
+            var opened = new List<string>();
+            void OnNewWindow(object? _, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; opened.Add(e.Uri); }
+            core.NewWindowRequested += OnNewWindow;
+            core.PostWebMessageAsJson(JsonNode.Parse("""
+                { "type": "native", "native": { "dc-1": { "discord": {
+                  "configured": true, "connected": true, "channel": { "id": "c1", "name": "Allgemein", "guild": "Test" }, "members": [],
+                  "chat": { "open": true, "allowed": true, "channelId": "c1", "messages": [
+                    { "id": "1", "authorId": "u1", "author": "Anna", "time": "2026-12-07T10:00:00Z",
+                      "text": "Schau mal https://example.com/a_b?x=1&y=2. und [Doku](https://example.org/doku) und ||https://example.net/geheim||" } ] } } } } }
+                """)!.ToJsonString());
+            await Task.Delay(800);
+            var hrefs = await Eval(dc, "JSON.stringify([...document.querySelectorAll('#chat a.url')].map(a => a.href + ' ' + a.target + ' ' + a.textContent))");
+            Check(hrefs == "[\"https://example.com/a_b?x=1&y=2 _blank https://example.com/a_b?x=1&y=2\",\"https://example.org/doku _blank Doku\",\"https://example.net/geheim _blank https://example.net/geheim\"]",
+                "Discord: Links im Chat werden zu Links (ohne Satzzeichen am Ende, auch [Text](Link))", hrefs);
+            await dc.ExecuteScriptAsync("document.querySelector('#chat a.url').click()");
+            await dc.ExecuteScriptAsync("document.querySelector('#chat .spo a.url').click()");
+            await Task.Delay(800);
+            Check(opened.Count == 1 && opened[0] == "https://example.com/a_b?x=1&y=2",
+                "Discord: Link antippen oeffnet ihn ausserhalb, Link im Spoiler deckt erst nur auf", string.Join(", ", opened));
+            core.NewWindowRequested -= OnNewWindow;
+
+            // Textkanaele: beim ersten Laden gilt alles als gelesen, danach "neu" bzw. "@", Antippen oeffnet Discord
+            void DcState(string last, string mention, string notes, string focus = "null") => core.PostWebMessageAsJson(JsonNode.Parse("""
+                { "type": "native", "native": { "dc-1": { "discord": {
+                  "configured": true, "connected": true, "channel": { "id": "c1", "name": "Allgemein", "guild": "Test", "guildId": "900" }, "members": [],
+                  "guilds": [{ "id": "900", "name": "Test" }],
+                  "browse": { "guildId": "900", "channels": [{ "id": "c1", "name": "Allgemein", "members": [] }], "text": [
+                    { "id": "501", "name": "chat", "loaded": true, "last": "LAST", "mention": MENTION },
+                    { "id": "502", "name": "ankuendigungen", "news": true, "loaded": true, "last": "7000" } ] },
+                  "notes": { "allowed": true, "list": NOTES }, "focus": FOCUS,
+                  "chat": { "open": true, "allowed": true, "channelId": "c1", "messages": [
+                    { "id": "2", "authorId": "u1", "author": "Anna", "text": "Bilder", "images": ["https://deck.xeneon.example/widgets/discord/icon.svg?1", "https://deck.xeneon.example/widgets/discord/icon.svg?2"] } ] } } } } }
+                """.Replace("LAST", last).Replace("MENTION", mention).Replace("NOTES", notes).Replace("FOCUS", focus))!.ToJsonString());
+            Task<string> TextRows() => Eval(dc, "[...document.querySelectorAll('#chans .tc')].map(b => b.dataset.t + (b.classList.contains('new') ? '+neu' : '') + (b.classList.contains('ment') ? '+@' : '')).join(',')");
+            DcState("10000000000000000001", "null", "[]");
+            await Task.Delay(600);
+            var dcRows = await TextRows();
+            Check(dcRows == "501,502", "Discord: Textkanaele in der Kanalliste, beim ersten Laden nichts neu", dcRows);
+            DcState("10000000000000000002", "\"10000000000000000002\"", "[]");
+            await Task.Delay(600);
+            dcRows = await TextRows();
+            Check(dcRows == "501+neu+@,502", "Discord: neue Nachricht und Erwaehnung werden markiert (IDs ueber 2^53)", dcRows);
+            widgetRequests.Clear();
+            await dc.ExecuteScriptAsync("document.querySelector('#chans .tc[data-t=\"501\"]').click()");
+            await Task.Delay(500);
+            var open = widgetRequests.LastOrDefault()?["request"];
+            Check(open?["cmd"]?.ToString() == "openText" && open["channelId"]?.ToString() == "501" && open["guildId"]?.ToString() == "900" && await TextRows() == "501,502",
+                "Discord: Textkanal antippen oeffnet ihn in Discord und gilt als gelesen", open?.ToJsonString() ?? "keine Anfrage");
+            // Zeigt Discord den Kanal im Vordergrund (Host meldet "focus"), gelten neue Nachrichten dort als gelesen
+            DcState("10000000000000000003", "null", "[]", "\"501\"");
+            await Task.Delay(600);
+            DcState("10000000000000000003", "null", "[]");
+            await Task.Delay(600);
+            dcRows = await TextRows();
+            Check(dcRows == "501,502", "Discord: in Discord offener Kanal gilt als gelesen", dcRows);
+
+            // Hinweis "an dich" (Direktnachricht)
+            DcState("10000000000000000002", "null", """[{ "id": "m9", "channelId": "777", "guildId": null, "dm": true, "title": "Bob", "body": "Hast du kurz Zeit?", "time": "2026-12-07T10:00:00Z" }]""");
+            await Task.Delay(600);
+            Check(await Eval(dc, "document.body.classList.contains('has-notes') + '/' + document.getElementById('notesCnt').textContent") == "true/1", "Discord: Direktnachricht zeigt den Hinweis mit Zaehler");
+            await dc.ExecuteScriptAsync("document.getElementById('btnNotes').click(); document.querySelector('#nlist .nt').click()");
+            await Task.Delay(500);
+            open = widgetRequests.LastOrDefault()?["request"];
+            Check(open?["cmd"]?.ToString() == "openText" && open["channelId"]?.ToString() == "777" && open["guildId"] == null,
+                "Discord: Hinweis antippen oeffnet die Direktnachricht in Discord", open?.ToJsonString() ?? "keine Anfrage");
+
+            // Bilder gross ansehen
+            await dc.ExecuteScriptAsync("document.querySelector('#chat .pics img').click()");
+            var lbState = await Eval(dc, "document.getElementById('lb').hidden + '/' + document.getElementById('lbCnt').textContent");
+            await dc.ExecuteScriptAsync("document.getElementById('lbNext').click()");
+            var lbNext = await Eval(dc, "document.getElementById('lbCnt').textContent + '/' + document.getElementById('lbImg').src.slice(-1)");
+            await dc.ExecuteScriptAsync("document.getElementById('lbClose').click()");
+            Check(lbState == "false/1 / 2" && lbNext == "2 / 2/2" && await Eval(dc, "String(document.getElementById('lb').hidden)") == "true",
+                "Discord: Bild antippen zeigt es gross, weiterblaettern, schliessen", lbState + " | " + lbNext);
+        }
+        else Check(false, "Discord: laeuft auf eigener Origin");
 
         // 4) Umzug: jede Origin hat nur ihre Daten
         string Keys(string json) => json;

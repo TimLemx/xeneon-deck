@@ -68,6 +68,7 @@ function render() {
   if (prevChannel && !chId && s.connected && view === 'voice') setView('channels');
   if (prevChannel && !chId && s.chat && s.chat.open) cmd('chatClose');   // naechster Kanal startet wieder mit den Avataren
   prevChannel = chId;
+  if (s.focus) markSeen(s.focus);   // Discord zeigt den Kanal gerade im Vordergrund -> gelesen
   renderPicker(s);
 
   $('btnMute').innerHTML = s.mute ? ICON.micOff : ICON.mic;
@@ -82,6 +83,7 @@ function render() {
 
   if (inChannel) renderMembers(s.members || []);
   renderChat(s);
+  renderNotes(s);
   if (popUser) updatePop();
 }
 
@@ -166,8 +168,19 @@ function fmtText(raw) {
     var keep = [];
     function hold(html) { keep.push(html); return '\u0000' + (keep.length - 1) + '\u0000'; }
     return esc(part)
-      .replace(/&lt;(https?:\/\/[^\s]+?)&gt;/g, function (_, u) { return hold('<span class="url">' + u + '</span>'); })
-      .replace(/https?:\/\/[^\s\u0000]+/g, function (u) { return hold('<span class="url">' + u + '</span>'); })
+      .replace(/\[([^\]\n]+)\]\((?:&lt;)?(https?:\/\/[^\s)]+?)(?:&gt;)?\)/g, function (_, t, u) { return hold(link(u, t)); })
+      .replace(/&lt;(https?:\/\/[^\s]+?)&gt;/g, function (_, u) { return hold(link(u)); })
+      // Link endet an Leerraum, "<", ">" und am Spoiler-Zeichen "||"
+      .replace(/https?:\/\/(?:(?!&lt;|&gt;)[^\s\u0000|]|\|(?!\|))+/g, function (u) {
+        // Satzzeichen am Ende gehoeren nicht zum Link (wie in Discord), ")" nur ohne passende "("
+        var tail = '', m;
+        function open() { return (u.match(/\(/g) || []).length - (u.match(/\)/g) || []).length; }
+        while ((m = u.match(/(?:[.,:;!?'|]|&quot;|\))$/)) && !(m[0] === ')' && open() >= 0)) {
+          tail = m[0] + tail;
+          u = u.slice(0, -m[0].length);
+        }
+        return hold(link(u)) + tail;
+      })
       .replace(/&lt;(a?):(\w+):(\d+)&gt;/g, function (_, an, name, id) {
         return hold('<img class="emo" alt=":' + name + ':" title=":' + name + ':" src="https://cdn.discordapp.com/emojis/' + id + '.' + (an ? 'gif' : 'webp') + '?size=48">');
       })
@@ -182,6 +195,10 @@ function fmtText(raw) {
       .replace(/\u0000(\d+)\u0000/g, function (_, i) { return keep[i]; });
   }).join('');
 }
+// u und text kommen bereits maskiert (esc). target=_blank oeffnet der Host im Standardbrowser (docs/WIDGETS.md)
+function link(u, text) {
+  return '<a class="url" href="' + u + '" target="_blank" rel="noopener noreferrer">' + (text || u) + '</a>';
+}
 
 $('btnChat').addEventListener('click', function () {
   var open = !!(state && state.chat && state.chat.open);
@@ -193,8 +210,81 @@ $('btnChat').addEventListener('click', function () {
 });
 $('chat').addEventListener('click', function (e) {
   if (e.target.closest('#chatAuth')) { cmd('chatAuthorize'); return; }
+  var pic = e.target.closest('.pics img');
+  if (pic) {
+    var all = Array.prototype.slice.call($('chat').querySelectorAll('.pics img'));
+    openLb(all.map(function (x) { return x.src; }), all.indexOf(pic));
+    return;
+  }
   var sp = e.target.closest('.spo');
-  if (sp) sp.classList.add('open');
+  // Verdeckter Spoiler: erstes Antippen deckt nur auf, oeffnet noch keinen Link darin
+  if (sp && !sp.classList.contains('open')) { sp.classList.add('open'); e.preventDefault(); }
+});
+
+// ---- Bilder gross ansehen: wischen oder Pfeile fuer das naechste, Hintergrund antippen schliesst ----
+var lb = { list: [], i: 0, down: null };
+function openLb(list, i) {
+  lb.list = list;
+  showLb(Math.max(0, i));
+  $('lb').hidden = false;
+}
+function showLb(i) {
+  var n = lb.list.length;
+  lb.i = (i + n) % n;
+  $('lbImg').src = lb.list[lb.i];
+  $('lbCnt').textContent = n > 1 ? (lb.i + 1) + ' / ' + n : '';
+  $('lbPrev').hidden = $('lbNext').hidden = n < 2;
+}
+function closeLb() { $('lb').hidden = true; $('lbImg').removeAttribute('src'); }
+$('lbPrev').addEventListener('click', function () { showLb(lb.i - 1); });
+$('lbNext').addEventListener('click', function () { showLb(lb.i + 1); });
+$('lbClose').addEventListener('click', closeLb);
+$('lb').addEventListener('pointerdown', function (e) {
+  if (e.target.closest('button')) return;
+  lb.down = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  $('lb').setPointerCapture(e.pointerId);
+});
+$('lb').addEventListener('pointerup', function (e) {
+  var d = lb.down;
+  lb.down = null;
+  if (!d || d.id !== e.pointerId) return;
+  var dx = e.clientX - d.x, dy = e.clientY - d.y;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { if (lb.list.length > 1) showLb(lb.i + (dx < 0 ? 1 : -1)); }
+  else if (Math.hypot(dx, dy) < 10 && e.target !== $('lbImg')) closeLb();
+});
+$('lb').addEventListener('pointercancel', function () { lb.down = null; });
+
+// ---- Hinweis "an dich": Direktnachrichten und Erwaehnungen (Discord-Benachrichtigungen) ----
+var lastNotes = '', notesCount = 0;
+function renderNotes(s) {
+  var list = (s.connected && s.notes && s.notes.list) || [];
+  document.body.classList.toggle('has-notes', list.length > 0);
+  $('notesCnt').textContent = list.length > 9 ? '9+' : list.length;
+  if (list.length > notesCount) {   // neuer Hinweis: Glocke kurz wackeln lassen
+    var nb = $('btnNotes');
+    nb.classList.remove('ring'); void nb.offsetWidth; nb.classList.add('ring');
+  }
+  notesCount = list.length;
+  if (!list.length) $('notes').hidden = true;
+  var key = JSON.stringify(list);
+  if (key === lastNotes) return;
+  lastNotes = key;
+  $('nlist').innerHTML = list.map(function (n) {
+    return '<button class="nt" data-id="' + esc(n.id) + '" data-ch="' + esc(n.channelId) + '" data-g="' + esc(n.guildId || '') + '">' +
+      '<img alt="" src="' + esc(n.icon || '') + '"><div class="nb2">' +
+      '<div class="tt"><span>' + esc(n.title) + '</span><time>' + fmtTime(n.time ? new Date(n.time) : null) + '</time></div>' +
+      '<div class="kind">' + (n.dm ? 'Direktnachricht' : 'Erwähnung') + '</div>' +
+      '<div class="bd">' + esc(n.body) + '</div></div>' + OPEN + '</button>';
+  }).join('');
+}
+$('btnNotes').addEventListener('click', function () { $('notes').hidden = false; });
+$('notesClose').addEventListener('click', function () { $('notes').hidden = true; });
+$('notesClear').addEventListener('click', function () { cmd('notesClear'); $('notes').hidden = true; });
+$('nlist').addEventListener('click', function (e) {
+  var n = e.target.closest('.nt');
+  if (!n) return;
+  if (notesCount <= 1) $('notes').hidden = true;
+  openText(n.dataset.ch, n.dataset.g);   // der Host entfernt die Hinweise dieses Kanals
 });
 
 function header(ch, g) {
@@ -223,9 +313,9 @@ function renderPicker(s) {
     }).join('');
   }
 
-  var chans = br.channels, gname = '';
+  var chans = br.channels, gname = '', text = textView(br.text || []);
   guilds.forEach(function (g) { if (g.id === br.guildId) gname = g.name; });
-  var ck = JSON.stringify([chans, here, br.loading, gname, guilds.length]);
+  var ck = JSON.stringify([chans, here, br.loading, gname, guilds.length, text]);
   if (ck === lastChans) return;
   lastChans = ck;
   var h = '<div class="gname">' + esc(gname) + '</div>';
@@ -240,7 +330,50 @@ function renderPicker(s) {
       (ppl.length > shown.length ? '<span class="more">+' + (ppl.length - shown.length) + '</span>' : '') +
       '</button>';
   }).join('');
+  if (guilds.length && text.length) {
+    h += '<div class="sect">Textkanäle</div>' + text.map(function (t) {
+      return '<button class="tc' + (t.isNew ? ' new' : '') + (t.ment ? ' ment' : '') + '" data-t="' + esc(t.id) + '">' +
+        '<span class="hash">' + (t.news ? '📢' : '#') + '</span><span class="n">' + esc(t.name) + '</span>' +
+        '<span class="at">@</span><span class="dot"></span>' + OPEN + '</button>';
+    }).join('');
+  }
   $('chans').innerHTML = h;
+}
+
+// ---- Textkanaele: "neu" und "@" ----
+// RPC kennt den Lesestand von Discord nicht. Gelesen ist, was beim ersten Laden schon da war, was man
+// hier angetippt hat und alles bis zur eigenen letzten Nachricht im Kanal.
+var OPEN = '<svg class="open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+var seen = Deck.load('seenText', {});
+if (!seen || typeof seen !== 'object') seen = {};
+function idGt(a, b) {   // Discord-IDs sind Zahlen ueber 2^53: als Text vergleichen
+  a = String(a || ''); b = String(b || '');
+  return a.length !== b.length ? a.length > b.length : a > b;
+}
+function textView(list) {
+  var changed = false;
+  var out = list.map(function (t) {
+    if (seen[t.id] === undefined && t.loaded) { seen[t.id] = t.last || '0'; changed = true; }
+    var read = seen[t.id] || '';
+    if (idGt(t.own, read)) read = t.own;
+    return { id: t.id, name: t.name, news: !!t.news, isNew: read !== '' && idGt(t.last, read), ment: read !== '' && idGt(t.mention, read) };
+  });
+  if (changed) Deck.save('seenText', seen);
+  return out;
+}
+function markSeen(id) {
+  var t = ((state && state.browse && state.browse.text) || []).find(function (x) { return x.id === id; });
+  if (!t) return;
+  var v = [t.last, t.mention, seen[id]].reduce(function (a, b) { return idGt(b, a) ? b : a; }, '0');
+  if (v === seen[id]) return;
+  seen[id] = v;
+  Deck.save('seenText', seen);
+}
+function openText(channelId, guildId) {
+  markSeen(channelId);
+  cmd('openText', { channelId: channelId, guildId: guildId || null });
+  lastChans = '';
+  renderPicker(state || {});
 }
 // ---- Server-Reihenfolge: lange druecken und verschieben (wird lokal gespeichert) ----
 function guildOrder() {
@@ -350,6 +483,8 @@ function endDrag() {
   renderPicker(state || {});
 }
 $('chans').addEventListener('click', function (e) {
+  var tc = e.target.closest('.tc');
+  if (tc) { openText(tc.dataset.t, state && state.browse && state.browse.guildId); return; }
   var c = e.target.closest('.vc');
   if (!c) return;
   if (state && state.channel && state.channel.id === c.dataset.c) { setView('voice'); return; }
