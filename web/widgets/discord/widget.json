@@ -40,7 +40,7 @@
       "help": "Wie stark der Windows-Hintergrund durchscheint",
       "type": "slider",
       "invert": true,
-      "default": 65,
+      "default": 45,
       "min": 0,
       "max": 100,
       "step": 1,
@@ -72,7 +72,7 @@
       "key": "backgroundColor",
       "label": "Hintergrundfarbe",
       "type": "color",
-      "default": "#1e1f22"
+      "default": "#000000"
     }
   ]
 }

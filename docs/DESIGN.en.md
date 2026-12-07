@@ -48,6 +48,7 @@ Examples: the weather widget moves details, hours and 7 days to pages of their o
 ## Colours and background
 
 - Every widget has the four standard properties `transparency`, `textColor`, `accentColor` and `backgroundColor`, so all widgets can be coloured the same way.
+- Defaults are the same for every widget, matching the clock: `backgroundColor` `#000000` and `transparency` `45` (stored as opacity, shown as 55 % transparency). A newly added widget then looks consistent next to the others. A unit test checks this for the bundled widgets and the template.
 - `html` and `body` stay transparent; the widget's own background is the `<div class="deck-bg">` layer. That lets the Windows wallpaper show through and the shell's glass effect work.
 - One accent colour for what matters (readings, active elements). Secondary info in a muted text colour (`color-mix` with transparency), no extra colours.
 - Warnings use their own adjustable warning colour (default red), only when a limit is actually exceeded.

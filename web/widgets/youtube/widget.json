@@ -17,9 +17,9 @@
     { "group": "YouTube", "key": "mobile", "label": "Touch-Version (m.youtube.com)", "help": "Große Bedienelemente, für Touch gemacht", "type": "switch", "default": true },
     { "group": "YouTube", "key": "zoom", "label": "Zoom", "type": "slider", "default": 125, "min": 75, "max": 200, "step": 5, "unit": " %" },
 
-    { "group": "Aussehen", "key": "transparency", "label": "Transparenz Leiste", "help": "Wie stark der Windows-Hintergrund hinter der Leiste durchscheint", "type": "slider", "invert": true, "default": 40, "min": 0, "max": 100, "step": 1, "unit": "%" },
+    { "group": "Aussehen", "key": "transparency", "label": "Transparenz Leiste", "help": "Wie stark der Windows-Hintergrund hinter der Leiste durchscheint", "type": "slider", "invert": true, "default": 45, "min": 0, "max": 100, "step": 1, "unit": "%" },
     { "group": "Aussehen", "key": "textColor", "label": "Textfarbe", "type": "color", "default": "#ffffff" },
     { "group": "Aussehen", "key": "accentColor", "label": "Akzentfarbe", "type": "color", "default": "#ff0033" },
-    { "group": "Aussehen", "key": "backgroundColor", "label": "Hintergrundfarbe", "type": "color", "default": "#0f0f0f" }
+    { "group": "Aussehen", "key": "backgroundColor", "label": "Hintergrundfarbe", "type": "color", "default": "#000000" }
   ]
 }

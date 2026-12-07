@@ -9,7 +9,7 @@
     {"group":"Spotify","key":"coverStyle","label":"Cover-Stil","type":"select","default":"cover","options":[{"value":"cover","label":"Cover"},{"value":"vinyl","label":"Vinyl"}]},
     {"group":"Spotify","key":"dynamicColor","label":"Akzentfarbe aus dem Cover","type":"switch","default":true},
     {"group":"Spotify","key":"coverBackground","label":"Cover als Hintergrund","type":"switch","default":true},
-    {"group":"Aussehen","key":"transparency","label":"Transparenz","type":"slider","default":80,"min":0,"max":100,"step":1,"unit":"%","help":"Wie stark der Windows-Hintergrund durchscheint","invert":true},
+    {"group":"Aussehen","key":"transparency","label":"Transparenz","type":"slider","default":45,"min":0,"max":100,"step":1,"unit":"%","help":"Wie stark der Windows-Hintergrund durchscheint","invert":true},
     {"group":"Aussehen","key":"textColor","label":"Textfarbe","type":"color","default":"#ffffff"},
     {"group":"Aussehen","key":"accentColor","label":"Akzentfarbe","type":"color","default":"#1ed760"},
     {"group":"Aussehen","key":"backgroundColor","label":"Hintergrundfarbe","type":"color","default":"#000000"}

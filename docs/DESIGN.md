@@ -48,6 +48,7 @@ Beispiele: Das Wetter verschiebt Details, Stunden und 7 Tage auf eigene Seiten. 
 ## Farben und Hintergrund
 
 - Jedes Widget hat die vier Standard-Eigenschaften `transparency`, `textColor`, `accentColor` und `backgroundColor`. So lassen sich alle Widgets gleich einfärben.
+- Standardwerte sind bei allen Widgets gleich, wie bei der Uhr: `backgroundColor` `#000000` und `transparency` `45` (gespeichert wird die Deckkraft, angezeigt 55 % Transparenz). So sieht ein frisch hinzugefügtes Widget neben den anderen einheitlich aus. Ein Unit-Test prüft das für die mitgelieferten Widgets und die Vorlage.
 - `html` und `body` bleiben transparent, der eigene Hintergrund ist die Ebene `<div class="deck-bg">`. So scheint der Windows-Hintergrund durch, und der Glas-Effekt der Shell wirkt.
 - Eine Akzentfarbe für das Wichtige (Werte, aktive Elemente). Nebeninfos in gedämpfter Textfarbe (`color-mix` mit Transparenz), keine zusätzlichen Farben.
 - Warnungen in einer eigenen, einstellbaren Warnfarbe (Standard Rot), nur wenn wirklich ein Grenzwert überschritten ist.

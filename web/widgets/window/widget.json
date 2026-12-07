@@ -26,7 +26,7 @@
       "label": "Transparenz",
       "type": "slider",
       "invert": true,
-      "default": 50,
+      "default": 45,
       "min": 0,
       "max": 100,
       "step": 1,
@@ -51,7 +51,7 @@
       "key": "backgroundColor",
       "label": "Hintergrundfarbe",
       "type": "color",
-      "default": "#101114"
+      "default": "#000000"
     }
   ]
 }
