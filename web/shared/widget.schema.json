@@ -20,6 +20,10 @@
       "enum": ["twitch", "discord"],
       "description": "Der Host schickt diesem Widget die Anmeldung per Deck.onHost (data.twitch bzw. data.discord). Neue Werte brauchen eine Integration im Host (src/XeneonDeck/Integrations)."
     },
+    "host": {
+      "enum": ["sysmon"],
+      "description": "Der Host schickt diesem Widget laufend Daten per Deck.onHost (data.sysmon = Systemwerte). Braucht \"api\": 2. Neue Werte brauchen eine Integration im Host (src/XeneonDeck/Integrations)."
+    },
     "native": {
       "enum": ["streamdeck", "window"],
       "description": "Kachel für ein natives Fenster, das der Host andockt. Solche Widgets lassen sich nicht stapeln. Neue Werte brauchen eine Integration im Host (src/XeneonDeck/Integrations)."

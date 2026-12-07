@@ -25,11 +25,12 @@ internal static class Screenshots
         core.WebResourceRequested += (_, e) => e.Response = WebHost.WidgetResponse(env, new Uri(e.Request.Uri));
         core.Settings.AreDefaultScriptDialogsEnabled = false;
 
-        var state = State();
+        // Antwort auf "ready": Zustand fuer die Einstellungen bzw. Konfiguration fuer die Shell
+        JsonObject reply = State();
         core.WebMessageReceived += (_, e) =>
         {
             if (JsonNode.Parse(e.WebMessageAsJson)?["type"]?.ToString() == "ready")
-                core.PostWebMessageAsJson(state.ToJsonString());
+                core.PostWebMessageAsJson(reply.ToJsonString());
         };
 
         async Task Shot(string name, int w, int h, string? js = null, bool full = false)
@@ -63,7 +64,45 @@ internal static class Screenshots
         await Shot("6-klein", 1000, 660, string.Format(view, "layout") + ";" + string.Format(clickItem, "clock-1"));
         await Shot("6-klein-voll", 1000, 660, full: true);
         await Shot("7-allgemein-klein-voll", 1000, 660, string.Format(view, "general"), full: true);
+
+        // System-Monitor in mehreren Kachelgroessen, mit echten Messwerten dieses Rechners
+        reply = SysmonShell();
+        form.ClientSize = new Size(2560, 720);
+        await Navigate(core, Deck + "/shell/index.html");
+        await Task.Delay(1500);
+        using (var sampler = new SystemSampler())
+        {
+            for (var i = 0; i < 12; i++)
+            {
+                var sample = sampler.Sample();
+                var native = new JsonObject();
+                foreach (var id in new[] { "sm-gross", "sm-breit", "sm-klein", "sm-hoch", "sm-mini" })
+                    native[id] = new JsonObject { ["sysmon"] = sample.DeepClone() };
+                core.PostWebMessageAsJson(new JsonObject { ["type"] = "native", ["native"] = native }.ToJsonString());
+                await Task.Delay(1000);
+            }
+        }
+        await Shot("8-sysmon", 2560, 720);
     }
+
+    /// <summary>Shell-Konfiguration: fuenf System-Monitore in typischen Groessen auf einer Seite.</summary>
+    private static JsonObject SysmonShell() => new()
+    {
+        ["type"] = "config",
+        ["config"] = JsonNode.Parse("""
+            { "gap": 8, "radius": 18, "pages": 1, "background": "#20242c", "backgroundMode": "color", "widgets": [
+              { "id": "sm-gross", "type": "sysmon", "x": 0, "y": 0, "w": 1280, "h": 720, "settings": {} },
+              { "id": "sm-breit", "type": "sysmon", "x": 1280, "y": 0, "w": 1280, "h": 240, "settings": { "showDisks": true } },
+              { "id": "sm-klein", "type": "sysmon", "x": 1280, "y": 240, "w": 480, "h": 480, "settings": { "showNet": false } },
+              { "id": "sm-hoch", "type": "sysmon", "x": 1760, "y": 240, "w": 320, "h": 480,
+                "settings": { "showGpu": false, "showRam": false, "showNet": false } },
+              { "id": "sm-mini", "type": "sysmon", "x": 2080, "y": 240, "w": 480, "h": 480,
+                "settings": { "showCpu": false, "showGpu": false, "showRam": false, "showNet": false, "showDisks": true } } ] }
+            """),
+        ["manifests"] = WidgetCatalog.Manifests.DeepClone(),
+        ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 },
+        ["native"] = new JsonObject(),
+    };
 
     /// <summary>Typischer Zustand wie TrayApp.PushStateToSettings.</summary>
     private static JsonObject State() => new()

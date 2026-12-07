@@ -18,7 +18,7 @@ internal static partial class WidgetCatalog
     /// Version der Widget-API (deck.js, Nachrichten, Manifest). Muss zu Deck.version in web/shared/deck.js passen.
     /// Erhoehen, wenn Widgets etwas Neues voraussetzen koennen; Widgets geben im Manifest "api" an, was sie brauchen.
     /// </summary>
-    public const int ApiVersion = 1;
+    public const int ApiVersion = 2;
 
     /// <summary>Gemeinsamer Teil der Widget-Hostnamen. Muss zu WIDGET_DOMAIN in web/shell/index.html passen.</summary>
     public const string Domain = "widgets.xeneon.example";

@@ -36,6 +36,7 @@ Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair 
 7. Braucht das Widget Windows-Funktionen, OAuth mit Secret o. Ä.:
    - Neue `IHostIntegration` in `src/XeneonDeck/Integrations/` anlegen und in `HostIntegrations.Create` registrieren.
    - Die Anmelde-Oberfläche als Typ in `web/settings/integrations.js` eintragen.
+   - Laufende Daten ohne Anmeldung (wie der System-Monitor): Manifest-Feld `"host": "<name>"` (braucht `"api": 2`). Nicht `native` nehmen, das macht die Kachel zum angedockten Fenster (nicht stapelbar). `StateFor(..., forSettings: true)` liefert dann `null`, sonst baut sich der Inspektor bei jeder Messung neu auf. Messungen nur, solange `StateFor` abgefragt wird (Vorbild `SystemMonitor`).
    - `TrayApp` dafür nicht anfassen. Details: `docs/WIDGETS.md#host-funktionen`.
 
 ## Widget-Origins und Sicherheit (nicht aufweichen)

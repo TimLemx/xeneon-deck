@@ -240,7 +240,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
 
     /// <summary>
     /// Zustand vom Host je Widget-Id (kommt im Widget per Deck.onHost an). Welches Widget was bekommt,
-    /// entscheidet sein Manifest: "auth" bzw. "native" = Name einer Integration -> data[Name].
+    /// entscheidet sein Manifest: "auth", "native" bzw. "host" = Name einer Integration -> data[Name].
     /// Ausnahme: das Virtual Stream Deck ("native": "streamdeck") steht direkt in data (aeltestes Format).
     /// Die Einstellungen (forSettings) bekommen keine Tokens.
     /// </summary>
@@ -263,7 +263,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
                 return created;
             }
 
-            foreach (var name in new[] { Text(m["auth"]), Text(m["native"]) })
+            foreach (var name in new[] { Text(m["auth"]), Text(m["native"]), Text(m["host"]) })
             {
                 if (name == null) continue;
                 var integration = _integrations.FirstOrDefault(i => i.Name == name);

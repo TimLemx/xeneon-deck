@@ -72,6 +72,7 @@ Alle WebViews teilen sich ein Profil in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
 | `RawTouch.cs` | Liest Touch systemweit mit, um Gesten über fremden Fenstern zu erkennen |
 | `StreamDeckDock.cs` | Virtual Stream Deck finden und in seine Kachel setzen |
 | `WindowDock.cs` | Beliebige Fenster in eine Kachel andocken |
+| `SystemMonitor.cs` | Systemwerte für den System-Monitor: PDH (CPU, GPU-Last) und NVML (NVIDIA), misst nur, solange ein Widget fragt |
 | `BrowserOverlay.cs` | Eigenes WebView2 über einer Kachel (für YouTube) |
 | `WebLoginWindow.cs` | Normales Fenster mit Tastatur zum Anmelden im gemeinsamen Profil |
 | `TwitchService.cs`, `DiscordService.cs`, `SpotifyConnect.cs` | Anmeldung und Daten für die jeweiligen Widgets |

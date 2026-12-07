@@ -80,6 +80,7 @@ Shared files under `/shared/` (absolute paths):
 | `api` | Minimum widget API version (`Deck.version`), default `1`. If Xeneon Deck does not know that version yet, the widget is not loaded and the log says why. Only set it if the widget really needs a newer feature. |
 | `auth` | `"twitch"` or `"discord"`: the host sends the sign-in via `Deck.onHost` |
 | `native` | `"streamdeck"` or `"window"`: the host docks a native window into the tile. Such widgets cannot be stacked. |
+| `host` | `"sysmon"`: the host keeps sending data via `Deck.onHost` (system values, see [System monitor](#system-monitor-data-format)). Needs `"api": 2`. |
 
 ### Properties
 
@@ -125,9 +126,9 @@ Values are stored in `%APPDATA%\XeneonDeck\config.json`. Set `"secret": true` fo
 | `Deck.settings` | All values as an object |
 | `Deck.id` | Id of this instance (e.g. `"my-widget-x7k2ab"`), valid from the first `onSettings` |
 | `Deck.load(key, fallback, legacyKey?)` / `Deck.save(key, value)` | Persistent storage per instance (JSON in `localStorage`). Use only after `onSettings`. `legacyKey`: old key that is read as long as there is no value of its own yet. |
-| `Deck.onHost(fn)` | `fn(data)`: state from the host, only for widgets with `auth` or `native` |
+| `Deck.onHost(fn)` | `fn(data)`: state from the host, only for widgets with `auth`, `native` or `host` |
 | `Deck.standalone` | `true` if the page is not running in Xeneon Deck (opened directly in a browser). The `default` values apply and no host requests are made. |
-| `Deck.version` | Widget API version (currently `1`). For widgets that use newer features only when available. |
+| `Deck.version` | Widget API version (currently `2`). For widgets that use newer features only when available. Version 2 added the manifest field `host`. |
 
 > **`localStorage`:** Each widget type has its own `localStorage` (its own origin), shared by all instances of that type. Use `Deck.load`/`Deck.save` for per-instance data. Data for all instances (e.g. a cache) may go straight into `localStorage`.
 
@@ -183,21 +184,38 @@ With `<html data-deck-theme>`, `deck.js` sets these CSS variables before every `
 
 ## Host integrations
 
-If a widget needs something a web page cannot do (Windows APIs, named pipes, OAuth with a secret, foreign windows), add an **integration** to the C# host. `TrayApp` does not need to change. Examples in `src/XeneonDeck/Integrations/HostIntegrations.cs`: `TwitchIntegration` (sign-in and token), `DiscordIntegration` (commands), `SpotifyIntegration` (settings only), `WindowIntegration` (foreign windows).
+If a widget needs something a web page cannot do (Windows APIs, named pipes, OAuth with a secret, foreign windows), add an **integration** to the C# host. `TrayApp` does not need to change. Examples in `src/XeneonDeck/Integrations/HostIntegrations.cs`: `TwitchIntegration` (sign-in and token), `DiscordIntegration` (commands), `SpotifyIntegration` (settings only), `WindowIntegration` (foreign windows), `SysmonIntegration` (live readings that only flow while a widget asks for them).
 
 1. **Write the integration:** a class implementing `IHostIntegration` (`Integrations/IHostIntegration.cs`):
-   - `Name`: the value widgets put in `"auth"` or `"native"` in their manifest.
+   - `Name`: the value widgets put in `"auth"`, `"native"` or `"host"` in their manifest. `auth` for accounts, `native` for docked windows, `host` for everything else (data from the host).
    - `StateFor(widgetId, forSettings)`: state for the widget, arrives as `Deck.onHost(d => d[Name])`. Never return tokens when `forSettings` is set.
    - `Changed`: raise it when the state changes. The host batches and distributes it.
    - `HandleWidgetRequest`: the widget's `Deck.request({ type: '...' })`; return `true` if handled.
    - `HandleSettingsMessage`: messages from the settings page (e.g. `"myConnect"`).
    - Through `IHostContext`: send messages to the settings, open a sign-in window, bring the settings to the front.
 2. **Register it:** one line in `HostIntegrations.Create`.
-3. **Manifest value:** add it under `auth` or `native` in `web/shared/widget.schema.json`.
+3. **Manifest value:** add it under `auth`, `native` or `host` in `web/shared/widget.schema.json`.
 4. **Setup in the settings** (sign-in, client ID): register a property type in `web/settings/integrations.js` (`DeckSettingsTypes.<type> = { html, click, input, message }`) and add it under `type` in the schema.
 5. **Secrets:** store them in their own files with `SecureStore.WriteFile`/`ReadFile` (DPAPI), never in plain text.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) (German) describes the message flow.
+
+### System monitor: data format
+
+A widget with `"host": "sysmon"` and `"api": 2` receives `Deck.onHost(d => d.sysmon)` every second. Readings are only taken while such a widget is in the layout. Fields are missing when the machine does not provide the value. Bytes are integers, percentages go from 0 to 100.
+
+```js
+{
+  cpu:   { name, threads, load, cores: [load, ...], mhz },
+  gpu:   { name, load, memUsed, memTotal, temp, power, mhz, fan },   // missing without a GPU; temp/power/mhz/fan only on NVIDIA
+  ram:   { used, total },
+  net:   { down, up },                                                // bytes per second, empty the first time
+  disks: [{ name: "C:", label, used, total }],
+  uptime                                                              // seconds since Windows started
+}
+```
+
+Right after starting, `{ starting: true }` arrives. There are no CPU temperatures: Windows only provides them through drivers that need admin rights.
 
 ## Checklist before publishing
 

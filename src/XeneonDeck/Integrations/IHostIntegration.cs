@@ -11,7 +11,7 @@ namespace XeneonDeck.Integrations;
 internal interface IHostIntegration : IDisposable
 {
     /// <summary>
-    /// Wert von "auth" oder "native" im widget.json, fuer den die Integration zustaendig ist
+    /// Wert von "auth", "native" oder "host" im widget.json, fuer den die Integration zustaendig ist
     /// (z. B. "twitch"). Der Zustand steht im Widget unter Deck.onHost(d => d[Name]).
     /// null = liefert keinen Zustand (z. B. nur eine Anmeldung in den Einstellungen).
     /// </summary>

@@ -1,0 +1,99 @@
+/*
+ * System-Monitor. Jeder Bereich (.panel) ist ein Size-Container: Schriften und Ring skalieren mit cqmin,
+ * breite Bereiche legen den Ring links neben die Werte, hohe darueber.
+ */
+:root {
+  --warn-color: #ff5d5d;
+  --muted: color-mix(in srgb, var(--text-color) 55%, transparent);
+  --track: color-mix(in srgb, var(--text-color) 12%, transparent);
+  --gap: clamp(6px, 1.4vmin, 14px);
+}
+
+.grid {
+  position: absolute; inset: 0;
+  padding: var(--gap);
+  display: grid; gap: var(--gap);
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows, 2), minmax(0, 1fr));
+}
+
+.wait { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-size: clamp(14px, 5vmin, 28px); }
+body.ready .wait { display: none; }
+
+.panel {
+  position: relative; overflow: hidden; min-width: 0; min-height: 0;
+  container: panel / size;
+  border-radius: clamp(8px, 2.5vmin, 20px);
+  background: color-mix(in srgb, var(--text-color) 5%, transparent);
+  padding: clamp(8px, 5cqmin, 28px);
+  display: flex; flex-direction: column; gap: 3cqmin;
+}
+
+/* Verlauf als Flaeche im Hintergrund */
+.hist { position: absolute; inset: auto 0 0 0; width: 100%; height: 55%; pointer-events: none; z-index: 0; }
+.hist path.area { fill: color-mix(in srgb, var(--accent-color) 16%, transparent); }
+.hist path.line { fill: none; stroke: color-mix(in srgb, var(--accent-color) 60%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.hist path.line2 { fill: none; stroke: color-mix(in srgb, var(--text-color) 40%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-dasharray: 3 3; }
+body.no-history .hist { display: none; }
+.panel > :not(.hist) { position: relative; z-index: 1; }
+
+.head { display: flex; align-items: baseline; gap: 2.5cqmin; min-width: 0; }
+.label { font-weight: 700; font-size: max(12px, 7cqmin); letter-spacing: .04em; text-transform: uppercase; }
+.name { color: var(--muted); font-size: max(11px, 5cqmin); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4cqmin; }
+@container panel (min-aspect-ratio: 5 / 4) {
+  .body { flex-direction: row; justify-content: flex-start; gap: 7cqmin; }
+}
+
+/* Ring */
+.gauge { position: relative; flex: none; aspect-ratio: 1; width: min(52cqh, 62cqw); container-type: inline-size; }
+@container panel (min-aspect-ratio: 5 / 4) { .gauge { width: min(66cqh, 44cqw); } }
+.gauge svg { width: 100%; height: 100%; transform: rotate(-90deg); display: block; }
+.gauge circle { fill: none; stroke-width: 9; }
+.gauge .track { stroke: var(--track); }
+.gauge .val { stroke: var(--accent-color); stroke-linecap: round; transition: stroke-dashoffset .6s ease, stroke .3s; }
+.gauge.warn .val { stroke: var(--warn-color); }
+.gauge .num { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.gauge b { font-size: 30cqi; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.gauge small { font-size: 13cqi; color: var(--muted); margin-left: 1cqi; }
+
+/* Kennzahlen */
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); gap: 2.5cqmin 6cqmin; align-content: center; min-width: 0; }
+@container panel (max-aspect-ratio: 5 / 4) { .facts { justify-content: center; } }
+.fact { min-width: 0; }
+.fact span { display: block; color: var(--muted); font-size: max(11px, 4.6cqmin); white-space: nowrap; }
+.fact b { display: block; font-size: max(13px, 7.5cqmin); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fact.warn b { color: var(--warn-color); }
+
+/* Netzwerk: zwei grosse Werte statt Ring */
+.rates { display: flex; flex-direction: column; gap: 3cqmin; justify-content: center; flex: 1; }
+@container panel (min-aspect-ratio: 2 / 1) { .rates { flex-direction: row; gap: 10cqmin; align-items: center; } }
+.rate span { display: block; color: var(--muted); font-size: max(11px, 5cqmin); }
+.rate b { font-size: max(16px, 14cqmin); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.rate small { font-size: max(11px, 6cqmin); color: var(--muted); margin-left: 1.5cqmin; }
+.rate.down span::before { content: "↓ "; color: var(--accent-color); }
+.rate.up span::before { content: "↑ "; }
+
+/* CPU-Kerne */
+.cores { flex: none; height: 16cqh; display: flex; align-items: flex-end; gap: max(1px, .6cqw); }
+.cores i { flex: 1; min-width: 1px; height: 100%; border-radius: 2px; background: var(--track); position: relative; overflow: hidden; }
+.cores i::after { content: ""; position: absolute; inset: auto 0 0 0; height: calc(var(--v) * 1%); background: var(--accent-color); transition: height .6s ease; }
+.cores i.warn::after { background: var(--warn-color); }
+body.no-cores .cores { display: none; }
+@container panel (max-height: 230px) { .cores { display: none; } }
+
+/* Laufwerke */
+.disks { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 4cqmin; }
+.disk .top { display: flex; justify-content: space-between; gap: 3cqmin; font-size: max(11px, 5.2cqmin); }
+.disk .top span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.disk .top b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar { height: max(5px, 3cqmin); border-radius: 99px; background: var(--track); overflow: hidden; margin-top: 1.2cqmin; }
+.bar i { display: block; height: 100%; width: calc(var(--v) * 1%); background: var(--accent-color); border-radius: inherit; }
+.disk.warn .bar i { background: var(--warn-color); }
+
+/* Wenig Platz: unwichtigere Kennzahlen (stehen hinten) ausblenden statt abschneiden */
+@container panel (max-height: 330px) and (max-aspect-ratio: 5 / 4) { .fact:nth-child(n+5) { display: none; } }
+@container panel (max-height: 250px) { .fact:nth-child(n+5) { display: none; } }
+@container panel (max-height: 250px) and (max-aspect-ratio: 5 / 4) { .fact:nth-child(n+3) { display: none; } }
+@container panel (max-height: 170px) { .fact:nth-child(n+3) { display: none; } }

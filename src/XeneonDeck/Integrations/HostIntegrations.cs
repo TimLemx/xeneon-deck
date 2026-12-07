@@ -11,6 +11,7 @@ internal static class HostIntegrations
         new DiscordIntegration(ctx),
         new SpotifyIntegration(ctx),
         new WindowIntegration(ctx, windows),
+        new SysmonIntegration(ctx),
     ];
 
     internal static string? Text(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
@@ -248,4 +249,27 @@ internal sealed class WindowIntegration : IHostIntegration
 
     /// <summary>WindowDock gehoert TrayApp (Platzierung) und wird dort freigegeben.</summary>
     public void Dispose() { }
+}
+
+/// <summary>
+/// System-Monitor (Widgets mit "host": "sysmon"): CPU, GPU, Arbeitsspeicher, Netzwerk, Laufwerke.
+/// Misst nur, solange ein solches Widget im Layout ist (siehe <see cref="SystemMonitor"/>).
+/// </summary>
+internal sealed class SysmonIntegration : IHostIntegration
+{
+    private readonly SystemMonitor _monitor;
+
+    public SysmonIntegration(IHostContext ctx)
+    {
+        _monitor = new SystemMonitor(ctx.Ui);
+        _monitor.Changed += () => Changed?.Invoke();
+    }
+
+    public string Name => "sysmon";
+    public event Action? Changed;
+
+    /// <summary>Die Einstellungen brauchen die Messwerte nicht (sonst baut sich der Inspektor jede Sekunde neu auf).</summary>
+    public JsonNode? StateFor(string widgetId, bool forSettings) => forSettings ? null : _monitor.State();
+
+    public void Dispose() => _monitor.Dispose();
 }

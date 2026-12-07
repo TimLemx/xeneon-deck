@@ -25,7 +25,7 @@ src/XeneonDeck/      C#-Host: Tray, Edge-Fenster, Maus-Sperre, Touch, Fenster an
 web/shell/           Oberfläche auf dem Edge (Widgets als iframes, Seiten, Stapel, Gesten)
 web/settings/        Einstellungen (Layout-Editor, Widget-Eigenschaften, Anmeldungen)
 web/shared/          deck.js (Widget-API), widget.css, widget.schema.json
-web/widgets/         Mitgelieferte Widgets: clock, spotify, weather, twitch, youtube, discord, streamdeck, window
+web/widgets/         Mitgelieferte Widgets: clock, spotify, weather, twitch, youtube, discord, streamdeck, window, sysmon
 templates/widget/    Vorlage für neue Widgets
 tools/               new-widget.ps1, check-web.js
 tests/               Unit-Tests (XeneonDeck.Tests), WebView2-Test (XeneonDeck.WebTests)
@@ -117,6 +117,12 @@ Im Layout-Editor gibt es über der Vorschau die Tabs „Seite 1, Seite 2 …“ 
 ## Wetter
 
 Daten von [Open-Meteo](https://open-meteo.com), ohne Anmeldung. In den Einstellungen den Ort eintragen, also Stadt oder PLZ. Das Layout passt sich der Kachel an: Bei hohen Kacheln steht alles untereinander, bei 16:9 gibt es Jetzt und 7 Tage oben und die Stunden unten, bei sehr breiten Kacheln drei Spalten. Was in einer kleinen Kachel keinen Platz hat, landet auf eigenen Seiten darunter: Details (gefühlt, Luftfeuchte, Wind, Sonne) mit der Stundenvorhersage darunter, dann die 7 Tage. Dorthin kommt man per Wischen nach oben oder unten oder mit dem Mausrad. Punkte am rechten Rand zeigen, welche Seite gerade zu sehen ist, und lassen sich antippen. Nach 45 s ohne Bedienung springt das Widget zurück zur ersten Seite.
+
+## System-Monitor
+
+CPU (gesamt und je Kern, Takt), Grafikkarte (Last, Speicher, bei NVIDIA auch Temperatur, Leistung, Takt und Lüfter), Arbeitsspeicher, Netzwerk und Laufwerke, mit Verlauf der letzten Minute. Die Bereiche lassen sich einzeln abschalten und verteilen sich automatisch auf die Kachel. Ab einstellbaren Grenzwerten (Last, GPU-Temperatur) wird die Anzeige rot.
+
+Gemessen wird ohne Adminrechte und ohne zusätzliche Treiber: CPU und GPU-Last über die Windows-Leistungsindikatoren wie im Task-Manager, NVIDIA-Werte über NVML aus dem Grafiktreiber (`SystemMonitor.cs`). CPU-Temperaturen gibt es deshalb nicht. Die Messung läuft nur, solange ein System-Monitor im Layout ist, und kostet etwa 8 ms pro Sekunde.
 
 ## YouTube und Browser-Widgets
 

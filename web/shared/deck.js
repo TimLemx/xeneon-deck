@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   /** Version der Widget-API. Muss zu WidgetCatalog.ApiVersion (C#) passen. */
-  var API_VERSION = 1;
+  var API_VERSION = 2;
   // Nur mit der echten Shell sprechen: oberstes Fenster auf deck.xeneon.example. Bettet eine andere Seite
   // (z. B. ein fremdes Widget) dieses Widget ein, verhaelt es sich wie ohne App (Standardwerte, keine Anfragen).
   var SHELL_ORIGIN = 'https://deck.xeneon.example';

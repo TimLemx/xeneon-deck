@@ -27,7 +27,7 @@ src/XeneonDeck/      C# host: tray, Edge window, mouse lock, touch, window docki
 web/shell/           UI on the Edge (widgets as iframes, pages, stacks, gestures)
 web/settings/        Settings (layout editor, widget properties, sign-ins)
 web/shared/          deck.js (widget API), widget.css, widget.schema.json
-web/widgets/         Bundled widgets: clock, spotify, weather, twitch, youtube, discord, streamdeck, window
+web/widgets/         Bundled widgets: clock, spotify, weather, twitch, youtube, discord, streamdeck, window, sysmon
 templates/widget/    Template for new widgets
 tools/               new-widget.ps1, check-web.js
 tests/               Unit tests (XeneonDeck.Tests), WebView2 test (XeneonDeck.WebTests)
@@ -117,6 +117,12 @@ Above the preview in the layout editor there are tabs "Seite 1, Seite 2 …" (pa
 ## Weather
 
 Data from [Open-Meteo](https://open-meteo.com), no account needed. Enter a city or postcode in the settings. The layout adapts to the tile: tall tiles stack everything, 16:9 tiles show now and 7 days on top with hours below, very wide tiles use three columns. What does not fit in a small tile moves to extra pages below (details, hourly forecast, 7 days), reachable by swiping up/down or with the mouse wheel. Dots on the right show the current page and can be tapped. After 45 s without input the widget returns to the first page.
+
+## System monitor
+
+CPU (total and per core, clock), graphics card (load, memory, on NVIDIA also temperature, power, clock and fan), RAM, network and drives, with a history of the last minute. Each section can be switched off; they arrange themselves to fit the tile. Above adjustable limits (load, GPU temperature) the display turns red.
+
+Readings need no admin rights and no extra drivers: CPU and GPU load come from the Windows performance counters like in Task Manager, NVIDIA values from NVML in the graphics driver (`SystemMonitor.cs`). That is why there are no CPU temperatures. Readings are only taken while a system monitor is in the layout and cost about 8 ms per second.
 
 ## YouTube and browser widgets
 

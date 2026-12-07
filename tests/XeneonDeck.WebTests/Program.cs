@@ -80,11 +80,12 @@ internal static class Program
 
         var manifests = WidgetCatalog.Manifests;
         var config = JsonNode.Parse("""
-            { "gap": 0, "pages": 1, "widgets": [
+            { "gap": 0, "pages": 2, "widgets": [
               { "id": "yt-1", "type": "youtube", "x": 0, "y": 0, "w": 640, "h": 720, "settings": {} },
               { "id": "clock-1", "type": "clock", "x": 640, "y": 0, "w": 640, "h": 720, "settings": { "textColor": "#ff0000" } },
               { "id": "sp-1", "type": "spotify", "x": 1280, "y": 0, "w": 640, "h": 720, "settings": {} },
-              { "id": "eigen-1", "type": "zz-eigen", "x": 1920, "y": 0, "w": 640, "h": 720, "settings": { "title": "Hallo Test" } } ] }
+              { "id": "eigen-1", "type": "zz-eigen", "x": 1920, "y": 0, "w": 640, "h": 720, "settings": { "title": "Hallo Test" } },
+              { "id": "sm-1", "type": "sysmon", "x": 0, "y": 0, "w": 1280, "h": 720, "page": 1, "settings": {} } ] }
             """)!;
         var hostMessages = new List<string>();
         var settingsMessages = new List<JsonObject>();
@@ -157,6 +158,25 @@ internal static class Program
         Check(await Eval(clock, "String(Deck.version)") == WidgetCatalog.ApiVersion.ToString(), "Deck.version = WidgetCatalog.ApiVersion");
         Check(await Eval(clock, "getComputedStyle(document.documentElement).getPropertyValue('--text-color').trim()") == "#ff0000", "Theme: --text-color aus den Einstellungen");
         Check(await Eval(clock, "String(Deck.standalone)") == "false", "Widget erkennt die Shell");
+
+        // System-Monitor: Host-Daten (data.sysmon) kommen ueber die Shell nur bei diesem Widget an
+        if (Frame("sysmon") is { } sm)
+        {
+            core.PostWebMessageAsJson("""
+                { "type": "native", "native": { "sm-1": { "sysmon": {
+                  "cpu": { "name": "Test-CPU", "load": 42, "cores": [10, 95], "mhz": 4600, "threads": 2 },
+                  "gpu": { "name": "Test-GPU", "load": 7, "temp": 90 },
+                  "ram": { "used": 8589934592, "total": 17179869184 }, "net": { "down": 1250000, "up": 0 }, "disks": [], "uptime": 3700 } } } }
+                """);
+            await Task.Delay(800);
+            var smText = await Eval(sm, "document.getElementById('grid').textContent.replace(/\\s+/g, ' ')");
+            Check(smText.Contains("42") && smText.Contains("Test-GPU") && smText.Contains("10Mbit/s") && smText.Contains("1 h 1 min"),
+                "System-Monitor: Werte vom Host werden angezeigt", smText);
+            Check(await Eval(sm, "String(document.querySelectorAll('.cores i.warn').length + '/' + document.querySelectorAll('.fact.warn').length)") == "1/1",
+                "System-Monitor: Warnfarbe ab Grenzwert (Kern 95 %, GPU 90 °C)");
+            Check(await Eval(clock, "String(document.body.textContent.includes('Test-CPU'))") == "false", "Andere Widgets bekommen die Systemwerte nicht");
+        }
+        else Check(false, "System-Monitor: laeuft auf eigener Origin");
 
         // 4) Umzug: jede Origin hat nur ihre Daten
         string Keys(string json) => json;

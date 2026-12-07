@@ -1,0 +1,30 @@
+{
+  "$schema": "../../shared/widget.schema.json",
+  "name": "System-Monitor",
+  "description": "CPU, Grafikkarte, Arbeitsspeicher, Netzwerk und Laufwerke live – mit Verlauf, Kernen einzeln und GPU-Temperatur.",
+  "icon": "icon.svg",
+  "api": 2,
+  "host": "sysmon",
+  "defaultSize": { "w": 1280, "h": 720 },
+  "minSize": { "w": 320, "h": 200 },
+  "properties": [
+    { "group": "Anzeige", "key": "showCpu", "label": "CPU", "type": "switch", "default": true },
+    { "group": "Anzeige", "key": "showCores", "label": "CPU-Kerne einzeln", "help": "Balken je Kern, wenn genug Platz ist", "type": "switch", "default": true },
+    { "group": "Anzeige", "key": "showGpu", "label": "Grafikkarte", "type": "switch", "default": true },
+    { "group": "Anzeige", "key": "showRam", "label": "Arbeitsspeicher", "type": "switch", "default": true },
+    { "group": "Anzeige", "key": "showNet", "label": "Netzwerk", "type": "switch", "default": true },
+    { "group": "Anzeige", "key": "showDisks", "label": "Laufwerke", "type": "switch", "default": false },
+    { "group": "Anzeige", "key": "showHistory", "label": "Verlauf", "help": "Letzte Minute im Hintergrund", "type": "switch", "default": true },
+    { "group": "Anzeige", "key": "netUnit", "label": "Netzwerk in", "type": "select", "default": "bit",
+      "options": [ { "value": "bit", "label": "Mbit/s" }, { "value": "byte", "label": "MB/s" } ] },
+
+    { "group": "Grenzwerte", "key": "warnLoad", "label": "Last-Warnung ab", "type": "slider", "default": 90, "min": 50, "max": 100, "step": 5, "unit": "%" },
+    { "group": "Grenzwerte", "key": "warnTemp", "label": "GPU-Temperatur-Warnung ab", "help": "Temperaturen gibt es bei NVIDIA-Karten", "type": "slider", "default": 83, "min": 60, "max": 95, "step": 1, "unit": " °C" },
+    { "group": "Grenzwerte", "key": "warnColor", "label": "Warnfarbe", "type": "color", "default": "#ff5d5d" },
+
+    { "group": "Aussehen", "key": "transparency", "label": "Transparenz", "help": "Wie stark der Windows-Hintergrund durchscheint", "type": "slider", "invert": true, "default": 50, "min": 0, "max": 100, "step": 1, "unit": "%" },
+    { "group": "Aussehen", "key": "textColor", "label": "Textfarbe", "type": "color", "default": "#ffffff" },
+    { "group": "Aussehen", "key": "accentColor", "label": "Akzentfarbe", "type": "color", "default": "#7c9cff" },
+    { "group": "Aussehen", "key": "backgroundColor", "label": "Hintergrundfarbe", "type": "color", "default": "#000000" }
+  ]
+}
