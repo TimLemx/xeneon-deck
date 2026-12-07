@@ -40,7 +40,7 @@ function applySettings() {
     bgArt: bool(prop('coverBackground', true)),
     text: prop('textColor', '#ffffff'),
     accent: prop('accentColor', '#1ed760'),
-    bg: prop('backgroundColor', '#000000'),
+    bg: prop('backgroundColor', '#0b1526'),
     opacity: clamp(prop('transparency', 100), 0, 100, 100) / 100
   };
   var key = JSON.stringify(next);

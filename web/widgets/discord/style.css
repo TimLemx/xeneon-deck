@@ -1,5 +1,5 @@
 :root {
-  --text-color: #fff; --accent-color: #5865f2; --speak-color: #23a55a; --bg-color: #000000; --bg-opacity: .45;
+  --text-color: #fff; --accent-color: #5865f2; --speak-color: #23a55a; --bg-color: #0b1526; --bg-opacity: .65;
   --danger: #f23f43;
   --btn: clamp(56px, 13vmin, 96px);
 }

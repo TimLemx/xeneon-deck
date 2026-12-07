@@ -12,9 +12,9 @@
     { "group": "Twitch", "key": "startMuted", "label": "Stumm starten", "type": "switch", "default": false },
     { "group": "Twitch", "key": "cardSize", "label": "Kartengröße", "type": "slider", "default": 300, "min": 200, "max": 520, "step": 20, "unit": " px" },
 
-    { "group": "Aussehen", "key": "transparency", "label": "Transparenz", "help": "Wie stark der Windows-Hintergrund durchscheint", "type": "slider", "invert": true, "default": 45, "min": 0, "max": 100, "step": 1, "unit": "%" },
+    { "group": "Aussehen", "key": "transparency", "label": "Transparenz", "help": "Wie stark der Windows-Hintergrund durchscheint", "type": "slider", "invert": true, "default": 75, "min": 0, "max": 100, "step": 1, "unit": "%" },
     { "group": "Aussehen", "key": "textColor", "label": "Textfarbe", "type": "color", "default": "#ffffff" },
     { "group": "Aussehen", "key": "accentColor", "label": "Akzentfarbe", "type": "color", "default": "#a970ff" },
-    { "group": "Aussehen", "key": "backgroundColor", "label": "Hintergrundfarbe", "type": "color", "default": "#000000" }
+    { "group": "Aussehen", "key": "backgroundColor", "label": "Hintergrundfarbe", "type": "color", "default": "#0b1526" }
   ]
 }

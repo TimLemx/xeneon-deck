@@ -1,7 +1,7 @@
 :root {
   --text-color: #ffffff;
   --accent-color: #1ed760;
-  --bg-color: #000000;
+  --bg-color: #0b1526;
   --bg-opacity: 1;
   --acc: var(--dyn-accent, var(--accent-color));
   --pad: 6vmin;
