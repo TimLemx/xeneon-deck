@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://deck.xeneon.example/shared/widget.schema.json",
+  "title": "Xeneon Deck – widget.json",
+  "description": "Manifest eines Widgets unter web/widgets/<typ>/widget.json. Doku: docs/WIDGETS.md",
+  "type": "object",
+  "required": ["name", "properties"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "type": "string", "description": "Anzeigename unter „+ Widget“ und im Layout-Editor." },
+    "description": { "type": "string", "description": "Ein Satz unter dem Namen im „+ Widget“-Menü." },
+    "icon": { "type": "string", "description": "Dateiname relativ zum Widget-Ordner, meist icon.svg." },
+    "defaultSize": { "$ref": "#/definitions/size", "description": "Größe beim Hinzufügen in Edge-Pixeln (Edge: 2560×720)." },
+    "minSize": { "$ref": "#/definitions/size", "description": "Kleinste Größe im Layout-Editor." },
+    "auth": {
+      "enum": ["twitch", "discord"],
+      "description": "Der Host schickt diesem Widget die Anmeldung per Deck.onHost (data.twitch bzw. data.discord). Neue Werte brauchen Code im Host (TrayApp.NativeJson)."
+    },
+    "native": {
+      "enum": ["streamdeck", "window"],
+      "description": "Kachel für ein natives Fenster, das der Host andockt. Solche Widgets lassen sich nicht stapeln. Neue Werte brauchen Code im Host."
+    },
+    "properties": {
+      "type": "array",
+      "description": "Einstellungen, die der Einstellungsdialog anzeigt. Werte kommen im Widget per Deck.onSettings an.",
+      "items": { "$ref": "#/definitions/property" }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "size": {
+      "type": "object",
+      "required": ["w", "h"],
+      "properties": { "w": { "type": "number", "minimum": 1 }, "h": { "type": "number", "minimum": 1 } },
+      "additionalProperties": false
+    },
+    "property": {
+      "type": "object",
+      "required": ["key", "type"],
+      "properties": {
+        "group": { "type": "string", "description": "Überschrift; aufeinanderfolgende Eigenschaften mit gleicher Gruppe stehen zusammen." },
+        "key": { "type": "string", "description": "Name des Werts, z. B. Deck.get('key')." },
+        "label": { "type": "string" },
+        "help": { "type": "string", "description": "Kleiner Hilfetext unter dem Label." },
+        "type": {
+          "enum": ["text", "number", "switch", "select", "color", "slider", "weblogin", "spotify", "twitch", "discord"],
+          "description": "text, number, switch, select, color, slider: allgemein. weblogin: Knopf öffnet ein Anmeldefenster (url). spotify/twitch/discord: fest eingebaute Anmelde-Boxen."
+        },
+        "default": { "description": "Standardwert; ohne eigenen Wert bekommt das Widget diesen." },
+        "options": {
+          "type": "array",
+          "description": "Nur bei type select.",
+          "items": {
+            "type": "object",
+            "required": ["value", "label"],
+            "properties": { "value": {}, "label": { "type": "string" } },
+            "additionalProperties": false
+          }
+        },
+        "min": { "type": "number", "description": "slider (Standard 0)" },
+        "max": { "type": "number", "description": "slider (Standard 100)" },
+        "step": { "type": "number", "description": "slider (Standard 1)" },
+        "unit": { "type": "string", "description": "slider: Anzeige hinter dem Wert, z. B. \"%\" oder \" px\"." },
+        "secret": { "type": "boolean", "description": "text: Geheimnis (API-Schlüssel, Token). Wird als Passwortfeld angezeigt und verschlüsselt (DPAPI) in config.json gespeichert." },
+        "invert": { "type": "boolean", "description": "slider: zeigt max+min-Wert an. Für transparency: gespeichert wird Deckkraft, angezeigt Transparenz." },
+        "url": { "type": "string", "description": "weblogin: https-Adresse der Anmeldeseite." },
+        "title": { "type": "string", "description": "weblogin: Fenstertitel." },
+        "button": { "type": "string", "description": "weblogin: Text auf dem Knopf." }
+      },
+      "additionalProperties": false
+    }
+  }
+}

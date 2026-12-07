@@ -1,0 +1,20 @@
+{
+  "name": "Virtual Stream Deck",
+  "description": "Holt das Virtual Stream Deck der Elgato-App automatisch in diese Kachel.",
+  "icon": "icon.svg",
+  "native": "streamdeck",
+  "defaultSize": { "w": 600, "h": 720 },
+  "minSize": { "w": 160, "h": 160 },
+  "properties": [
+    { "group": "Stream Deck", "key": "autoSize", "label": "Kachel an Stream Deck anpassen", "help": "Die Kachel übernimmt die Größe des Virtual Stream Deck", "type": "switch", "default": true },
+    { "group": "Stream Deck", "key": "padding", "label": "Innenabstand", "type": "slider", "default": 16, "min": 0, "max": 60, "step": 2, "unit": " px" },
+    { "group": "Stream Deck", "key": "align", "label": "Ausrichtung", "type": "select", "default": "center",
+      "options": [ { "value": "center", "label": "Mitte" }, { "value": "left", "label": "Links" }, { "value": "right", "label": "Rechts" } ] },
+    { "group": "Stream Deck", "key": "noActivate", "label": "Fokus nicht stehlen", "help": "Antippen holt die Stream-Deck-App nicht in den Vordergrund (Spiele bleiben aktiv)", "type": "switch", "default": true },
+    { "group": "Stream Deck", "key": "windowTitle", "label": "Fenstertitel enthält", "help": "Leer = automatisch (jedes Virtual-Stream-Deck-Fenster)", "type": "text", "default": "" },
+
+    { "group": "Aussehen", "key": "transparency", "label": "Transparenz", "help": "Wie stark der Hintergrund durch die Kachel scheint", "type": "slider", "invert": true, "default": 60, "min": 0, "max": 100, "step": 1, "unit": "%" },
+    { "group": "Aussehen", "key": "backgroundColor", "label": "Kachelfarbe", "type": "color", "default": "#000000" },
+    { "group": "Aussehen", "key": "textColor", "label": "Textfarbe", "type": "color", "default": "#ffffff" }
+  ]
+}

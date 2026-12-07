@@ -1,0 +1,25 @@
+{
+  "name": "YouTube",
+  "description": "YouTube mit deinem Konto – Abos, Startseite, Suche – direkt per Touch auf dem Edge.",
+  "icon": "icon.svg",
+  "defaultSize": { "w": 1280, "h": 720 },
+  "minSize": { "w": 480, "h": 320 },
+  "properties": [
+    { "group": "YouTube", "key": "account", "label": "Google-Konto", "help": "Einmal anmelden – für Abos, Verlauf und YouTube Premium", "type": "weblogin",
+      "url": "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F", "title": "Bei YouTube anmelden", "button": "Anmelden" },
+    { "group": "YouTube", "key": "startPage", "label": "Startseite", "type": "select", "default": "home",
+      "options": [
+        { "value": "home", "label": "Startseite" },
+        { "value": "subs", "label": "Abos" },
+        { "value": "later", "label": "Später ansehen" },
+        { "value": "history", "label": "Verlauf" }
+      ] },
+    { "group": "YouTube", "key": "mobile", "label": "Touch-Version (m.youtube.com)", "help": "Große Bedienelemente, für Touch gemacht", "type": "switch", "default": true },
+    { "group": "YouTube", "key": "zoom", "label": "Zoom", "type": "slider", "default": 125, "min": 75, "max": 200, "step": 5, "unit": " %" },
+
+    { "group": "Aussehen", "key": "transparency", "label": "Transparenz Leiste", "help": "Wie stark der Windows-Hintergrund hinter der Leiste durchscheint", "type": "slider", "invert": true, "default": 40, "min": 0, "max": 100, "step": 1, "unit": "%" },
+    { "group": "Aussehen", "key": "textColor", "label": "Textfarbe", "type": "color", "default": "#ffffff" },
+    { "group": "Aussehen", "key": "accentColor", "label": "Akzentfarbe", "type": "color", "default": "#ff0033" },
+    { "group": "Aussehen", "key": "backgroundColor", "label": "Hintergrundfarbe", "type": "color", "default": "#0f0f0f" }
+  ]
+}

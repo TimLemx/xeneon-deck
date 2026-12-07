@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="de" data-deck-theme>
+<head>
+  <meta charset="UTF-8">
+  <title>Fenster andocken</title>
+  <script src="/shared/deck.js"></script>
+  <style>
+    :root { --text-color: #fff; --accent-color: #5aa2ff; --bg-color: #101114; --bg-opacity: .5; --bar: 64px; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+    body { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: var(--text-color); user-select: none; }
+    .bg { position: absolute; inset: 0; background: var(--bg-color); opacity: var(--bg-opacity); }
+
+    /* Leiste: genau so hoch wie der Abstand, den der Host ueber dem Fenster frei laesst */
+    .bar { position: absolute; left: 0; right: 0; top: 0; height: var(--bar); display: flex; align-items: center; gap: 10px; padding: 0 10px 0 16px; }
+    .bar img { width: 30px; height: 30px; flex: none; }
+    .bar .t { flex: 1; min-width: 0; }
+    .bar .t b { display: block; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bar .t span { display: block; font-size: 13px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    body.no-bar .bar { display: none; }
+    .b {
+      height: 48px; min-width: 48px; padding: 0 16px; border: 0; border-radius: 99px; flex: none; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      background: color-mix(in srgb, var(--text-color) 11%, transparent); color: var(--text-color); font: inherit; font-size: 15px; font-weight: 600;
+    }
+    .b:active { transform: scale(.94); }
+    .b svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .b.on { background: var(--accent-color); }
+    @media (max-width: 620px) { .b .lbl { display: none; } .b { padding: 0; } }
+
+    /* Auswahl */
+    .pick { position: absolute; left: 0; right: 0; bottom: 0; top: var(--bar); overflow: auto; padding: 16px; display: none; }
+    body.picking .pick { display: block; }
+    body.no-bar.picking .pick { top: 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+    .w {
+      display: flex; align-items: center; gap: 14px; min-height: 92px; padding: 14px 16px; border-radius: 16px; border: 0; cursor: pointer; text-align: left;
+      background: color-mix(in srgb, var(--text-color) 9%, transparent); color: var(--text-color); font: inherit;
+    }
+    .w:active { transform: scale(.97); background: color-mix(in srgb, var(--accent-color) 40%, transparent); }
+    .w img { width: 40px; height: 40px; flex: none; }
+    .w .ph { width: 40px; height: 40px; flex: none; border-radius: 10px; background: color-mix(in srgb, var(--text-color) 15%, transparent); }
+    .w .tt { min-width: 0; }
+    .w b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 16px; line-height: 1.3; }
+    .w span { display: block; font-size: 13px; opacity: .6; margin-top: 3px; }
+    .empty { opacity: .65; font-size: 17px; line-height: 1.5; text-align: center; padding: 40px 20px; }
+    .wait { margin: 0 0 14px; padding: 12px 16px; border-radius: 12px; background: color-mix(in srgb, var(--accent-color) 22%, transparent); font-size: 15px; display: none; }
+  </style>
+</head>
+<body class="picking">
+  <div class="bg"></div>
+  <div class="bar">
+    <img id="barIcon" alt="" hidden>
+    <div class="t"><b id="barTitle">Fenster wählen</b><span id="barSub">Tippe auf ein Fenster, um es in diese Kachel zu holen</span></div>
+    <button class="b" id="btnAll" title="Alle Fenster / nur Browser"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg><span class="lbl" id="allLbl">Nur Browser</span></button>
+    <button class="b" id="btnRefresh" title="Liste aktualisieren"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg></button>
+    <button class="b" id="btnSwitch" title="Anderes Fenster wählen" hidden><svg viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg><span class="lbl">Wechseln</span></button>
+    <button class="b" id="btnRelease" title="Fenster freigeben" hidden><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span class="lbl">Lösen</span></button>
+  </div>
+  <div class="pick">
+    <div class="wait" id="wait"></div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <script>
+    var $ = function (id) { return document.getElementById(id); };
+    var state = {}, browsersOnly = true, switching = false, refreshTimer = null;
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+    function requestList() { Deck.request({ type: 'windowList', browsersOnly: browsersOnly }); }
+
+    Deck.onSettings(function () {
+      document.body.classList.toggle('no-bar', !Deck.bool('showBar', true));
+      render();
+      requestList();
+    });
+
+    Deck.onHost(function (d) {
+      state = (d && d.window) || {};
+      if (state.docked) switching = false;
+      render();
+    });
+
+    function render() {
+      var d = state.docked, picking = !d;
+      document.body.classList.toggle('picking', picking);
+      $('btnAll').hidden = $('btnRefresh').hidden = !picking;
+      $('btnSwitch').hidden = $('btnRelease').hidden = picking;
+      $('allLbl').textContent = browsersOnly ? 'Nur Browser' : 'Alle Fenster';
+      $('btnAll').classList.toggle('on', !browsersOnly);
+      setTimeout(reportTaps, 0);
+      if (d) {
+        $('barIcon').hidden = !d.icon; if (d.icon) $('barIcon').src = d.icon;
+        $('barTitle').textContent = d.title || d.process;
+        $('barSub').textContent = d.process;
+        stopRefresh();
+        return;
+      }
+      $('barIcon').hidden = true;
+      $('barTitle').textContent = 'Fenster wählen';
+      $('barSub').textContent = 'Tippe auf ein Fenster, um es in diese Kachel zu holen';
+      $('wait').style.display = state.waitingFor ? 'block' : 'none';
+      $('wait').textContent = state.waitingFor ? 'Sobald ' + state.waitingFor + ' wieder offen ist, wird es automatisch angedockt – oder unten ein anderes Fenster wählen.' : '';
+      var list = state.list || [];
+      $('grid').innerHTML = list.length ? list.map(function (w) {
+        return '<button class="w" data-hwnd="' + esc(w.hwnd) + '">' + (w.icon ? '<img alt="" src="' + w.icon + '">' : '<i class="ph"></i>') +
+          '<div class="tt"><b>' + esc(w.title) + '</b><span>' + esc(w.process) + '</span></div></button>';
+      }).join('') : '<div class="empty">' + (browsersOnly ? 'Kein Browserfenster offen.<br>Öffne z. B. Firefox oder tippe auf „Nur Browser“, um alle Fenster zu sehen.' : 'Keine passenden Fenster gefunden.') + '</div>';
+      startRefresh();
+    }
+
+    // Liste aktuell halten, solange sie zu sehen ist
+    function startRefresh() { if (!refreshTimer) refreshTimer = setInterval(requestList, 3000); }
+    function stopRefresh() { clearInterval(refreshTimer); refreshTimer = null; }
+
+    // Leisten-Knoepfe: Neben einem angedockten Fenster gibt Windows einen echten Finger oft an das fremde
+    // Fenster. Deshalb meldet das Widget die Knoepfe dem Host, der Tipps darauf selbst erkennt (Deck.onTap).
+    var ACTIONS = {
+      btnAll: function () { browsersOnly = !browsersOnly; render(); requestList(); },
+      btnRefresh: requestList,
+      btnRelease: function () { Deck.request({ type: 'undockWindow' }); requestList(); },
+      btnSwitch: function () { Deck.request({ type: 'undockWindow' }); requestList(); }
+    };
+    var lastAct = {};
+    function act(id) {
+      var now = Date.now();
+      if (now - (lastAct[id] || 0) < 700) return;   // normaler Klick + Host-Tipp = nur einmal
+      lastAct[id] = now;
+      ACTIONS[id]();
+    }
+    Object.keys(ACTIONS).forEach(function (id) { $(id).addEventListener('click', function () { act(id); }); });
+    Deck.onTap(function (id) { if (ACTIONS[id]) act(id); });
+    var lastZones = '';
+    function reportTaps() {
+      var zones = Object.keys(ACTIONS).map(function (id) {
+        var el = $(id);
+        if (el.hidden || document.body.classList.contains('no-bar')) return null;
+        var r = el.getBoundingClientRect();
+        return r.width ? { id: id, x: r.left, y: r.top, w: r.width, h: r.height } : null;
+      }).filter(Boolean);
+      var key = JSON.stringify(zones);
+      if (key === lastZones) return;
+      lastZones = key;
+      Deck.tapZones(zones);
+    }
+    window.addEventListener('resize', function () { lastZones = ''; reportTaps(); });
+
+    $('grid').addEventListener('click', function (e) {
+      var w = e.target.closest('.w');
+      if (w) Deck.request({ type: 'dockWindow', hwnd: w.dataset.hwnd });
+    });
+  </script>
+</body>
+</html>

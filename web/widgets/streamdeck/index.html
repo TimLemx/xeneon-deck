@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de" data-deck-theme>
+<head>
+  <meta charset="UTF-8">
+  <title>Virtual Stream Deck</title>
+  <script src="/shared/deck.js"></script>
+  <style>
+    :root { --text-color: #fff; --bg-color: #000; --bg-opacity: .4; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+    body {
+      font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+      color: var(--text-color);
+      user-select: none;
+    }
+    .bg { position: absolute; inset: 0; background: var(--bg-color); opacity: var(--bg-opacity); }
+    .msg {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4vmin;
+      padding: 7vmin; text-align: center;
+      transition: opacity .3s ease;
+    }
+    body.docked .msg { opacity: 0; }
+    .grid { display: grid; grid-template-columns: repeat(3, 9vmin); gap: 2vmin; margin-bottom: 2vmin; }
+    .grid i {
+      width: 9vmin; height: 9vmin; border-radius: 2.2vmin;
+      background: color-mix(in srgb, var(--text-color) 12%, transparent);
+      box-shadow: inset 0 0 0 .3vmin color-mix(in srgb, var(--text-color) 18%, transparent);
+      animation: pulse 2.4s ease-in-out infinite;
+    }
+    .grid i:nth-child(2) { animation-delay: .15s; } .grid i:nth-child(3) { animation-delay: .3s; }
+    .grid i:nth-child(4) { animation-delay: .45s; } .grid i:nth-child(5) { animation-delay: .6s; } .grid i:nth-child(6) { animation-delay: .75s; }
+    @keyframes pulse { 50% { background: color-mix(in srgb, var(--text-color) 24%, transparent); } }
+    h1 { margin: 0; font-size: 5.2vmin; font-weight: 600; }
+    p { margin: 0; font-size: 3.6vmin; line-height: 1.45; opacity: .72; max-width: 70vmin; }
+  </style>
+</head>
+<body>
+  <div class="bg"></div>
+  <div class="msg">
+    <div class="grid"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <h1 id="title">Virtual Stream Deck</h1>
+    <p id="text">Warte auf die Stream-Deck-App …</p>
+  </div>
+
+  <script>
+    var title = document.getElementById('title'), text = document.getElementById('text');
+
+    Deck.onSettings(function () {
+    });
+
+    // Zustand kommt vom Host: Fenster gefunden und angedockt?
+    Deck.onHost(function (s) {
+      document.body.classList.toggle('docked', !!s.found);
+      if (s.found) return;
+      if (s.appRunning === false) {
+        title.textContent = 'Stream-Deck-App läuft nicht';
+        text.textContent = 'Starte die Elgato Stream Deck App. Das Virtual Stream Deck erscheint dann automatisch hier.';
+      } else {
+        title.textContent = 'Virtual Stream Deck anlegen';
+        text.textContent = 'Stream Deck App → Geräte-Auswahl oben → „Virtuelles Gerät hinzufügen“. Modus „Fixiert“ wählen – die Tasten erscheinen dann automatisch hier.';
+      }
+    });
+  </script>
+</body>
+</html>

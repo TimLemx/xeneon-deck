@@ -1,0 +1,251 @@
+using System.Text.Json.Nodes;
+
+namespace XeneonDeck.Integrations;
+
+/// <summary>Liste aller Host-Integrationen. Eine neue Integration hier eintragen.</summary>
+internal static class HostIntegrations
+{
+    public static List<IHostIntegration> Create(IHostContext ctx, WindowDock windows) =>
+    [
+        new TwitchIntegration(ctx),
+        new DiscordIntegration(ctx),
+        new SpotifyIntegration(ctx),
+        new WindowIntegration(ctx, windows),
+    ];
+
+    internal static string? Text(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+}
+
+/// <summary>Twitch-Konto (Device Code Flow). Widgets mit "auth": "twitch" bekommen den Token.</summary>
+internal sealed class TwitchIntegration : IHostIntegration
+{
+    private readonly IHostContext _ctx;
+    private readonly TwitchService _twitch;
+
+    public TwitchIntegration(IHostContext ctx)
+    {
+        _ctx = ctx;
+        _twitch = new TwitchService(ctx.Ui);
+        _twitch.Changed += () => { Changed?.Invoke(); _ctx.PushStateToSettings(); };
+        _twitch.Progress += p => { p["type"] = "twitchProgress"; _ctx.PostToSettings(p); };
+    }
+
+    public string Name => "twitch";
+    public event Action? Changed;
+
+    public JsonNode StateFor(string widgetId, bool forSettings) => _twitch.State(includeToken: !forSettings);
+
+    public bool HandleWidgetRequest(string widgetId, string type, JsonObject request)
+    {
+        if (type != "twitchRefresh") return false;
+        _ = _twitch.RefreshAsync();
+        return true;
+    }
+
+    public bool HandleSettingsMessage(string type, JsonObject message)
+    {
+        switch (type)
+        {
+            case "twitchConnect": _ = Connect(HostIntegrations.Text(message["clientId"]) ?? ""); return true;
+            case "twitchWebLogin":
+                _ctx.OpenWebLogin("https://www.twitch.tv/login", "Bei Twitch anmelden", "https://www.twitch.tv", "auth-token");
+                return true;
+            case "twitchCancel": _twitch.CancelConnect(); return true;
+            case "twitchDisconnect": _twitch.Disconnect(); return true;
+            default: return false;
+        }
+    }
+
+    private async Task Connect(string clientId)
+    {
+        var result = new JsonObject { ["type"] = "twitchResult" };
+        try
+        {
+            await _twitch.ConnectAsync(clientId);
+            result["ok"] = true;
+        }
+        catch (OperationCanceledException)
+        {
+            result["ok"] = false;
+            result["error"] = "Abgebrochen.";
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["error"] = ex.Message;
+            Log.Write("Twitch-Anmeldung: " + ex.Message);
+        }
+        _ctx.PostToSettings(result);
+        if (result["ok"]?.GetValue<bool>() == true) _ctx.ActivateSettings();
+    }
+
+    public void Dispose() => _twitch.Dispose();
+}
+
+/// <summary>Discord-Client ueber lokales RPC. Widgets mit "auth": "discord".</summary>
+internal sealed class DiscordIntegration : IHostIntegration
+{
+    private readonly IHostContext _ctx;
+    private readonly DiscordService _discord;
+
+    public DiscordIntegration(IHostContext ctx)
+    {
+        _ctx = ctx;
+        _discord = new DiscordService(ctx.Ui);
+        _discord.Changed += () => Changed?.Invoke();
+    }
+
+    public string Name => "discord";
+    public event Action? Changed;
+
+    public JsonNode StateFor(string widgetId, bool forSettings) => _discord.State();
+
+    public bool HandleWidgetRequest(string widgetId, string type, JsonObject request)
+    {
+        if (type != "discord") return false;
+        _ = _discord.Command(request);
+        return true;
+    }
+
+    public bool HandleSettingsMessage(string type, JsonObject message)
+    {
+        switch (type)
+        {
+            case "discordConnect":
+                _ = Connect(HostIntegrations.Text(message["clientId"]) ?? "", HostIntegrations.Text(message["clientSecret"]) ?? "");
+                return true;
+            case "discordDisconnect": _discord.Disconnect(); return true;
+            default: return false;
+        }
+    }
+
+    private async Task Connect(string clientId, string clientSecret)
+    {
+        var result = new JsonObject { ["type"] = "discordResult" };
+        try
+        {
+            await _discord.ConnectAsync(clientId, clientSecret);
+            result["ok"] = true;
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["error"] = ex is TimeoutException ? "Discord läuft nicht oder hat nicht geantwortet." : ex.Message;
+            Log.Write("Discord-Anmeldung: " + ex.Message);
+        }
+        _ctx.PostToSettings(result);
+        Changed?.Invoke();
+    }
+
+    public void Dispose() => _discord.Dispose();
+}
+
+/// <summary>
+/// Spotify-Anmeldung (Authorization Code Flow). Liefert nur den Verbindungscode an die Einstellungen;
+/// der landet in den Widget-Einstellungen (Eigenschaft vom Typ "spotify"), das Widget spricht selbst mit Spotify.
+/// </summary>
+internal sealed class SpotifyIntegration(IHostContext ctx) : IHostIntegration
+{
+    private CancellationTokenSource? _cts;
+
+    public string? Name => null;
+    public event Action? Changed { add { } remove { } }
+
+    public JsonNode? StateFor(string widgetId, bool forSettings) => null;
+
+    public bool HandleSettingsMessage(string type, JsonObject message)
+    {
+        switch (type)
+        {
+            case "spotifyConnect": _ = Connect(message); return true;
+            case "spotifyCancel": _cts?.Cancel(); return true;
+            default: return false;
+        }
+    }
+
+    public void SettingsClosed() => _cts?.Cancel();
+
+    private async Task Connect(JsonObject msg)
+    {
+        var widgetId = HostIntegrations.Text(msg["widgetId"]) ?? "";
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        var result = new JsonObject { ["type"] = "spotifyResult", ["widgetId"] = widgetId };
+        try
+        {
+            var code = await SpotifyConnect.ConnectAsync(
+                HostIntegrations.Text(msg["clientId"]) ?? "", HostIntegrations.Text(msg["clientSecret"]) ?? "", _cts.Token);
+            result["ok"] = true;
+            result["code"] = code;
+        }
+        catch (OperationCanceledException)
+        {
+            result["ok"] = false;
+            result["error"] = "Abgebrochen.";
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["error"] = ex.Message;
+            Log.Write("Spotify-Anmeldung: " + ex.Message);
+        }
+        ctx.PostToSettings(result);
+        if (result["ok"]?.GetValue<bool>() == true) ctx.ActivateSettings();
+    }
+
+    public void Dispose() => _cts?.Cancel();
+}
+
+/// <summary>
+/// Fenster andocken (Widgets mit "native": "window"): Fensterliste, Andocken, Loesen.
+/// Die Platzierung selbst (Kacheln, Seiten) macht TrayApp ueber WindowDock.SetTargets.
+/// </summary>
+internal sealed class WindowIntegration : IHostIntegration
+{
+    private readonly IHostContext _ctx;
+    private readonly WindowDock _windows;
+    private readonly Dictionary<string, JsonArray> _lists = new();
+
+    public WindowIntegration(IHostContext ctx, WindowDock windows)
+    {
+        _ctx = ctx;
+        _windows = windows;
+        _windows.Changed += () => Changed?.Invoke();
+    }
+
+    public string Name => "window";
+    public event Action? Changed;
+
+    public JsonNode StateFor(string widgetId, bool forSettings)
+    {
+        var st = _windows.State(widgetId);
+        if (_lists.TryGetValue(widgetId, out var list)) st["list"] = list.DeepClone();
+        return st;
+    }
+
+    public bool HandleWidgetRequest(string widgetId, string type, JsonObject request)
+    {
+        switch (type)
+        {
+            case "windowList":
+                _lists[widgetId] = _windows.ListWindows(request["browsersOnly"]?.GetValue<bool>() != false);
+                Changed?.Invoke();
+                return true;
+            case "dockWindow" when long.TryParse(HostIntegrations.Text(request["hwnd"]), out var hwnd):
+                _lists.Remove(widgetId);
+                _ctx.UpdateDocks();
+                _windows.Dock(widgetId, new IntPtr(hwnd));
+                Changed?.Invoke();
+                return true;
+            case "undockWindow":
+                _windows.Undock(widgetId);
+                Changed?.Invoke();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>WindowDock gehoert TrayApp (Platzierung) und wird dort freigegeben.</summary>
+    public void Dispose() { }
+}

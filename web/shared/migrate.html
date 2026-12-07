@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<!--
+  Einmaliger Umzug des localStorage von der Shell-Origin auf die Widget-Origin (siehe web/shell/index.html,
+  startMigration). Laeuft unsichtbar auf der Widget-Origin und nimmt Daten nur von der einbettenden Shell an.
+-->
+<html lang="de">
+<head><meta charset="UTF-8"><title>Umzug</title></head>
+<body>
+<script>
+  (function () {
+    'use strict';
+    var shell = (location.ancestorOrigins && location.ancestorOrigins[0]) || null;
+    if (!shell || window.parent === window) return;
+    window.addEventListener('message', function (e) {
+      if (e.origin !== shell || e.source !== window.parent || !e.data || e.data.type !== 'deck:migrate') return;
+      var items = e.data.items || {};
+      Object.keys(items).forEach(function (k) {
+        // Vorhandene Werte nicht ueberschreiben
+        try { if (localStorage.getItem(k) === null) localStorage.setItem(k, String(items[k])); } catch (x) { }
+      });
+      window.parent.postMessage({ type: 'deck:migrate-done' }, shell);
+    });
+    window.parent.postMessage({ type: 'deck:migrate-ready' }, shell);
+  })();
+</script>
+</body>
+</html>

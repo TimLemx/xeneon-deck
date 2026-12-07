@@ -1,0 +1,192 @@
+# Widgets entwickeln
+
+*Deutsch · [English](WIDGETS.en.md)*
+
+Ein Widget ist ein Ordner mit einer HTML-Seite unter `web/widgets/<typ>/`. Xeneon Deck zeigt jedes Widget in einer eigenen Kachel (iframe) auf dem Edge. Die Einstellungen beschreibt `widget.json`, den Dialog dafür baut die App selbst. C# braucht man nur, wenn das Widget etwas vom Windows-Host braucht (siehe [Host-Funktionen](#host-funktionen)).
+
+## Schnellstart
+
+```powershell
+./tools/new-widget.ps1 -Type pomodoro -Name "Pomodoro"
+dotnet run --project src/XeneonDeck
+```
+
+Das Skript kopiert `templates/widget/` nach `web/widgets/pomodoro/`. Mit `dotnet run` läuft die App direkt auf dem Quellordner `web/`. Jede gespeicherte Änderung lädt das Edge neu, eine Änderung an `widget.json` auch die Einstellungen. Das neue Widget steht danach in den Einstellungen unter **+ Widget**.
+
+Ordner, deren Name mit `_` oder `.` beginnt, werden ignoriert. So lässt sich ein Widget zum Ausprobieren abschalten, ohne es zu löschen.
+
+## Dateien
+
+```
+web/widgets/<typ>/
+  widget.json   Manifest: Name, Größe, Einstellungen (Pflicht)
+  index.html    Die Oberfläche (Pflicht)
+  icon.svg      Symbol für Menü und Layout-Editor (empfohlen)
+  *.css, *.js   Beliebige weitere Dateien, relativ einbinden
+```
+
+Der Ordnername ist der **Widget-Typ**. Er steht in der Konfiguration jeder Instanz (`"type": "pomodoro"`) und darf sich nach der Veröffentlichung nicht mehr ändern. Erlaubt sind Kleinbuchstaben, Ziffern und `-`.
+
+Gemeinsame Dateien unter `/shared/` (absolute Pfade):
+
+| Datei | Zweck |
+|---|---|
+| `/shared/deck.js` | Brücke zur App: Einstellungen, Host-Zustand, Gesten. **Pflicht.** |
+| `/shared/widget.css` | Optionales Grundgerüst: transparente Seite, `.deck-bg`, `.deck-btn`, Theme-Variablen |
+| `/shared/widget.schema.json` | JSON-Schema für `widget.json`. Mit `"$schema": "../../shared/widget.schema.json"` gibt es Autovervollständigung im Editor. |
+
+## widget.json
+
+```json
+{
+  "$schema": "../../shared/widget.schema.json",
+  "name": "Pomodoro",
+  "description": "Ein Satz für das „+ Widget“-Menü.",
+  "icon": "icon.svg",
+  "defaultSize": { "w": 760, "h": 720 },
+  "minSize": { "w": 240, "h": 160 },
+  "properties": [
+    { "group": "Timer", "key": "minutes", "label": "Minuten", "type": "slider", "default": 25, "min": 5, "max": 60, "unit": " min" },
+    { "group": "Aussehen", "key": "transparency", "label": "Transparenz", "type": "slider", "invert": true, "default": 50, "min": 0, "max": 100, "unit": "%" },
+    { "group": "Aussehen", "key": "textColor", "label": "Textfarbe", "type": "color", "default": "#ffffff" },
+    { "group": "Aussehen", "key": "accentColor", "label": "Akzentfarbe", "type": "color", "default": "#7c9cff" },
+    { "group": "Aussehen", "key": "backgroundColor", "label": "Hintergrundfarbe", "type": "color", "default": "#000000" }
+  ]
+}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `name`, `description` | Anzeige im Menü und im Layout-Editor |
+| `icon` | Pfad relativ zum Widget-Ordner |
+| `defaultSize`, `minSize` | In Edge-Pixeln. Das Edge hat 2560×720, das Raster im Editor ist 80 px. |
+| `properties` | Einstellungen, siehe unten |
+| `auth` | `"twitch"` oder `"discord"`: Der Host schickt die Anmeldung über `Deck.onHost` |
+| `native` | `"streamdeck"` oder `"window"`: Der Host dockt ein natives Fenster in die Kachel. Solche Widgets lassen sich nicht stapeln. |
+
+### Eigenschaften (`properties`)
+
+Jede Eigenschaft hat `key`, `type` und meist `label`, `group`, `default` und optional `help` (kleiner Text unter dem Label). Eigenschaften mit derselben `group` stehen direkt hintereinander unter einer Überschrift.
+
+| `type` | Wert im Widget | Zusatzfelder |
+|---|---|---|
+| `text` | String | `secret`: Passwortfeld, verschlüsselt gespeichert |
+| `number` | Zahl | – |
+| `switch` | `true` / `false` | – |
+| `select` | `value` der gewählten Option | `options: [{ value, label }]` |
+| `color` | `"#rrggbb"` | – |
+| `slider` | Zahl | `min` (0), `max` (100), `step` (1), `unit`, `invert` |
+| `weblogin` | – (nur Knopf) | `url` (https), `title`, `button`: öffnet ein normales Fenster mit Tastatur im gemeinsamen Browser-Profil, z. B. für Google-Login |
+| `spotify`, `twitch`, `discord` | fest eingebaut | Anmelde-Boxen der mitgelieferten Widgets |
+
+`invert` beim Slider: gespeichert wird `min + max - angezeigt`. So speichert `transparency` die **Deckkraft** (0–100), der Nutzer stellt aber „Transparenz“ ein.
+
+Das Widget bekommt immer alle Schlüssel: eigene Werte, sonst `default`. Fehlt ein Schlüssel (z. B. nach einem Update neu dazugekommen), greift der Fallback in `Deck.get(key, fallback)`.
+
+Werte stehen in `%APPDATA%\XeneonDeck\config.json`. Für API-Schlüssel und Tokens `"secret": true` setzen (nur bei `text`): Das Feld wird als Passwortfeld angezeigt, und der Wert steht verschlüsselt (Windows-DPAPI, nur für dieses Windows-Konto lesbar) in der Datei. Das Widget bekommt ihn im Klartext.
+
+## Die Widget-API (`/shared/deck.js`)
+
+```html
+<script src="/shared/deck.js"></script>
+<script>
+  Deck.onSettings(function (s) {
+    // Beim Start und nach jeder Änderung in den Einstellungen
+    title.textContent = Deck.get('title', 'Hallo');
+  });
+</script>
+```
+
+### Einstellungen und Zustand
+
+| Funktion | Beschreibung |
+|---|---|
+| `Deck.onSettings(fn)` | `fn(settings)` beim Start und bei jeder Änderung. Kann mehrfach registriert werden. |
+| `Deck.get(key, fallback)` | Wert oder `fallback`, wenn leer (`undefined`, `null`, `''`) |
+| `Deck.bool(key, fallback)` | als Boolean |
+| `Deck.num(key, fallback, min?, max?)` | als Zahl, begrenzt |
+| `Deck.settings` | alle Werte als Objekt |
+| `Deck.id` | Id dieser Instanz (z. B. `"pomodoro-x7k2ab"`), gültig ab dem ersten `onSettings` |
+| `Deck.load(key, fallback, legacyKey?)` / `Deck.save(key, value)` | Dauerhafter Speicher je Instanz (JSON in `localStorage`). Erst ab `onSettings` verwenden. `legacyKey`: alter Schlüssel, der gelesen wird, solange es noch keinen eigenen Wert gibt. |
+| `Deck.onHost(fn)` | `fn(data)`: Zustand vom Host, nur bei Widgets mit `auth` oder `native` |
+| `Deck.standalone` | `true`, wenn die Seite ohne App geöffnet ist |
+
+> **Achtung `localStorage`:** Alle Widgets laufen auf derselben Origin (`https://widgets.xeneon.example`) und teilen sich `localStorage`, auch zwei Instanzen desselben Widgets. Deshalb `Deck.load`/`Deck.save` nehmen. Gemeinsame Daten mit Absicht (z. B. ein Cache für alle Instanzen) bekommen einen Schlüssel mit dem Widget-Typ als Präfix.
+
+### Bitten an Shell und Host
+
+| Funktion | Beschreibung |
+|---|---|
+| `Deck.log(text)` | Zeile in `%LOCALAPPDATA%\XeneonDeck\log.txt` |
+| `Deck.clear(on)` | Glas-Effekt (Unschärfe) der Kachel aus. Nötig für manche eingebettete Videoplayer. |
+| `Deck.browser({ rect, url, mobile, zoom })` | Der Host legt ein echtes WebView2-Fenster über `rect`. Für Seiten, die sich nicht im iframe einbetten lassen (YouTube). |
+| `Deck.browserCmd(action)` | `back`, `forward`, `reload`, `home`, `volume:0.5` oder eine https-URL |
+| `Deck.swipeZone(rect \| null)` | Über dieser Fläche erkennt der Host Wischgesten selbst (für Flächen, die Touch schlucken, z. B. Videoplayer oder das Browserfenster) |
+| `Deck.tapZones([{ id, x, y, w, h }])` + `Deck.onTap(fn)` | Der Host erkennt Antippen auf diesen Knöpfen selbst und ruft `fn(id)`. Für Knöpfe direkt neben angedockten fremden Fenstern. |
+| `Deck.rect(element)` | `{ x, y, w, h }` eines Elements, passend für die Funktionen oben |
+| `Deck.embedHosts()` | Hostnamen des Widgets und aller einbettenden Seiten, z. B. für den `parent`-Parameter des Twitch-Players |
+| `Deck.request({ type, ... })` | Allgemeine Form, alle obigen bauen darauf auf. Andere Typen gehen an den Host (`TrayApp.HandleWidgetRequest` → Integrationen). |
+
+Alle Rechtecke sind in Pixeln relativ zur linken oberen Ecke des Widgets. Nach einer Größenänderung (`resize`) neu melden.
+
+### Theme
+
+Mit `<html data-deck-theme>` setzt `deck.js` vor jedem `onSettings` die CSS-Variablen:
+
+| Eigenschaft | CSS-Variable |
+|---|---|
+| `textColor` | `--text-color` |
+| `accentColor` | `--accent-color` |
+| `backgroundColor` | `--bg-color` |
+| `transparency` (0–100) | `--bg-opacity` (0–1) |
+
+`/shared/widget.css` benutzt diese Variablen für `body` und die Hintergrundebene `.deck-bg`.
+
+## Regeln für das Edge
+
+- **Transparenter Hintergrund.** `html` und `body` bleiben transparent. Den eigenen Hintergrund als eigene Ebene (`<div class="deck-bg">`) mit `opacity: var(--bg-opacity)` anlegen. So scheint der Windows-Hintergrund durch, und der Glas-Effekt der Shell wirkt. Ein Widget sollte die vier Standard-Eigenschaften `transparency`, `textColor`, `accentColor` und `backgroundColor` haben, dann sieht alles einheitlich aus.
+- **Jede Kachelgröße.** Kacheln können von `minSize` bis 2560×720 alles sein, hoch oder breit. Größen mit `vmin`, `%` und `clamp()` angeben und bei Bedarf per `ResizeObserver` das Layout umschalten. Die Kachelgröße in CSS-Pixeln entspricht den Edge-Pixeln.
+- **Touch zuerst.** Knöpfe mindestens etwa 56 px groß. Kein Hover als einzige Bedienung. `user-select: none`.
+- **Keine Tastatur.** Das Edge-Fenster bekommt nie den Fokus, solange die Maus gesperrt ist (Standard). Texteingaben gehören in `widget.json`, nicht ins Widget. Für Anmeldungen gibt es `weblogin`.
+- **Gesten gehören der App.** Waagerecht wischen wechselt die Seite, senkrecht den Widget-Stapel. Scrollbare Bereiche (`overflow: auto`) scrollen zuerst, erst am Ende wechselt der Stapel. Elemente, die selbst ziehen, brauchen `data-noswipe` oder rufen `setPointerCapture` auf. `input`, `select` und `textarea` (also auch `<input type="range">`) sind automatisch ausgenommen.
+- **Fokus nicht festhalten.** Nach dem Antippen den Fokus nicht auf Knöpfen lassen, sonst kann der Browser bei einem späteren Fokuswechsel versteckte Bereiche ins Bild scrollen. Die Uhr zeigt ein Beispiel.
+- **Netzwerk.** `fetch` funktioniert wie in Chrome. Es gelten die normalen CORS-Regeln. APIs ohne CORS-Freigabe brauchen eine Host-Funktion.
+- **Unsichtbar heißt nicht pausiert.** Widgets auf anderen Seiten oder hinten im Stapel laufen weiter. Teure Animationen bei `document.visibilityState` bzw. per `IntersectionObserver` drosseln.
+- **Eigene Origin.** Widgets laufen unter `https://widgets.xeneon.example`, die Shell unter `https://deck.xeneon.example`. Ein Widget kommt weder an die Shell noch an die Host-Schnittstelle (`chrome.webview`), sondern spricht nur über `deck.js`. Pfade wie `/shared/deck.js` funktionieren wie gewohnt.
+- **Vertrauen.** Widgets untereinander sind nicht getrennt: Sie teilen sich `localStorage` und können sich gegenseitig erreichen. Ein Widget mit `auth` bekommt außerdem echte Tokens. Nur Widgets aus vertrauenswürdigen Quellen installieren.
+
+## Testen
+
+- **In der App:** `dotnet run --project src/XeneonDeck`, Live-Neuladen ist aktiv. DevTools für das Edge über das Tray-Menü **Entwicklertools (Edge)** oder im Entwicklermodus in den Einstellungen unter „Allgemein“. Jedes Widget ist dort ein eigener Frame.
+- **Im Browser:** `web/` über einen lokalen Server ausliefern, z. B. `python -m http.server -d web 8080`, dann `http://localhost:8080/widgets/<typ>/index.html` öffnen. `deck.js` liest dann die `default`-Werte aus `widget.json`. Host-Funktionen gibt es dort nicht.
+- **Log:** `%LOCALAPPDATA%\XeneonDeck\log.txt`, im Tray-Menü **Log-Datei öffnen**. Fehlerhafte `widget.json` steht dort.
+
+## Host-Funktionen
+
+Braucht ein Widget etwas, das eine Webseite nicht kann (Windows-APIs, Named Pipes, OAuth mit Secret, fremde Fenster), kommt das als **Integration** in den C#-Host. `TrayApp` muss dafür nicht geändert werden. Vorbilder in `src/XeneonDeck/Integrations/HostIntegrations.cs`: `TwitchIntegration` (Anmeldung und Token), `DiscordIntegration` (Befehle), `SpotifyIntegration` (nur Einstellungen), `WindowIntegration` (fremde Fenster).
+
+1. **Integration schreiben:** eine Klasse, die `IHostIntegration` umsetzt (`Integrations/IHostIntegration.cs`):
+   - `Name`: Wert, den Widgets als `"auth"` oder `"native"` im Manifest angeben.
+   - `StateFor(widgetId, forSettings)`: Zustand für das Widget, kommt dort als `Deck.onHost(d => d[Name])` an. Bei `forSettings` keine Tokens liefern.
+   - `Changed`: auslösen, wenn sich der Zustand ändert. Der Host bündelt und verteilt ihn.
+   - `HandleWidgetRequest`: `Deck.request({ type: '...' })` des Widgets, `true` = erledigt.
+   - `HandleSettingsMessage`: Nachrichten der Einstellungsseite (z. B. `"meinConnect"`).
+   - Über `IHostContext`: Nachrichten an die Einstellungen schicken, Anmeldefenster öffnen, Einstellungen nach vorne holen.
+2. **Registrieren:** eine Zeile in `HostIntegrations.Create`.
+3. **Manifest-Wert** in `web/shared/widget.schema.json` bei `auth` bzw. `native` ergänzen.
+4. **Einrichtung in den Einstellungen** (Anmelden, Client-ID): eigenen Eigenschafts-Typ in `web/settings/integrations.js` registrieren (`DeckSettingsTypes.<typ> = { html, click, input, message }`) und im Schema bei `type` ergänzen.
+5. **Geheimnisse** in eigenen Dateien mit `SecureStore.WriteFile`/`ReadFile` speichern (DPAPI), nie im Klartext.
+
+Den Nachrichtenfluss beschreibt [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Checkliste vor dem Veröffentlichen
+
+- [ ] Ordnername = Typ, endgültig gewählt
+- [ ] `widget.json` mit `$schema`, `name`, `description`, `icon`, sinnvollem `defaultSize`/`minSize`
+- [ ] Standard-Eigenschaften `transparency`, `textColor`, `accentColor`, `backgroundColor`
+- [ ] Sieht bei `minSize`, bei 760×720 und bei 2560×720 gut aus
+- [ ] Bedienbar nur mit Touch, ohne Tastatur
+- [ ] Wischen über das Widget wechselt Seite und Stapel; eigene Ziehbereiche mit `data-noswipe`
+- [ ] Gespeicherte Daten über `Deck.load`/`Deck.save`
+- [ ] API-Schlüssel als `text` mit `"secret": true`
+- [ ] Keine Fehler in der DevTools-Konsole und keine Meldungen im Log

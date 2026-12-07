@@ -1,0 +1,69 @@
+/*
+ * Xeneon Deck – Grundgeruest fuer Widgets (optional). Doku: docs/WIDGETS.md
+ *
+ *   <html lang="de" data-deck-theme>
+ *   <link rel="stylesheet" href="/shared/widget.css">
+ *   <body><div class="deck-bg"></div> ... </body>
+ *
+ * - html/body sind transparent: Der Windows-Hintergrund und der Glas-Effekt der Shell scheinen durch.
+ * - .deck-bg ist die eigene Hintergrundebene; ihre Deckkraft kommt aus der Eigenschaft "transparency".
+ * - Die Farben kommen per data-deck-theme automatisch aus textColor / accentColor / backgroundColor.
+ */
+:root {
+  --text-color: #ffffff;
+  --accent-color: #7c9cff;
+  --bg-color: #000000;
+  --bg-opacity: .6;
+  --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  position: relative;
+  isolation: isolate; /* .deck-bg (z-index -1) bleibt hinter dem Inhalt, aber im body */
+  font-family: var(--font);
+  color: var(--text-color);
+  /* Touch-Bedienung: kein Markieren, kein Kontextmenue-Gefuehl */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.deck-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--bg-color);
+  opacity: var(--bg-opacity);
+  pointer-events: none;
+}
+
+/* Grosse, touchfreundliche Knoepfe */
+.deck-btn {
+  min-height: 56px;
+  min-width: 56px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-color);
+  background: color-mix(in srgb, var(--text-color) 12%, transparent);
+  cursor: pointer;
+  transition: transform .12s ease, background .12s ease;
+}
+.deck-btn:active { transform: scale(.94); background: color-mix(in srgb, var(--text-color) 24%, transparent); }
+.deck-btn.accent { background: var(--accent-color); }

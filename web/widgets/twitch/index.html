@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="de" data-deck-theme>
+<head>
+  <meta charset="UTF-8">
+  <title>Twitch</title>
+  <script src="/shared/deck.js"></script>
+  <style>
+    :root {
+      --text-color: #fff; --accent-color: #a970ff; --bg-color: #0e0e10; --bg-opacity: .75;
+      --card: 300px;
+      --pad: clamp(12px, 2.6vmin, 26px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+    body {
+      font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+      color: var(--text-color);
+      user-select: none;
+    }
+    .bg { position: absolute; inset: 0; background: var(--bg-color); opacity: var(--bg-opacity); }
+
+    /* ---------- Liste ---------- */
+    .list-view { position: absolute; inset: 0; display: flex; flex-direction: column; }
+    header {
+      display: flex; align-items: center; gap: 12px;
+      padding: var(--pad) var(--pad) calc(var(--pad) * .6);
+    }
+    header h1 { margin: 0; font-size: clamp(18px, 3.6vmin, 30px); font-weight: 650; letter-spacing: -.01em; }
+    .live-dot { width: .55em; height: .55em; border-radius: 50%; background: #eb0400; box-shadow: 0 0 10px #eb0400; font-size: clamp(18px, 3.6vmin, 30px); }
+    .count { color: color-mix(in srgb, var(--text-color) 60%, transparent); font-size: clamp(13px, 2.4vmin, 18px); }
+    .spacer { flex: 1; }
+    .icon-btn {
+      width: clamp(36px, 6.4vmin, 52px); height: clamp(36px, 6.4vmin, 52px); border-radius: 50%;
+      border: 0; display: grid; place-items: center; cursor: pointer;
+      background: color-mix(in srgb, var(--text-color) 10%, transparent); color: var(--text-color);
+    }
+    .icon-btn:active { transform: scale(.94); }
+    .icon-btn svg { width: 52%; height: 52%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .icon-btn.spin svg { animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .grid {
+      flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--card), 100%), 1fr));
+      gap: calc(var(--pad) * .8); align-content: start;
+      padding: 0 var(--pad) var(--pad);
+      scrollbar-width: none;
+    }
+    .grid::-webkit-scrollbar { display: none; }
+    .card { cursor: pointer; min-width: 0; transition: transform .15s ease; }
+    .card:active { transform: scale(.97); }
+    .thumb {
+      position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden;
+      background: color-mix(in srgb, var(--text-color) 8%, transparent);
+    }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .badge {
+      position: absolute; top: 8px; left: 8px; padding: 2px 7px; border-radius: 5px;
+      background: #eb0400; color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .04em;
+    }
+    .viewers {
+      position: absolute; bottom: 8px; left: 8px; padding: 2px 8px; border-radius: 5px;
+      background: rgba(0, 0, 0, .7); font-size: 13px; font-variant-numeric: tabular-nums;
+    }
+    .uptime { left: auto; right: 8px; }
+    .meta { display: flex; gap: 10px; padding-top: 9px; }
+    .avatar { width: 38px; height: 38px; border-radius: 50%; flex: none; object-fit: cover; background: color-mix(in srgb, var(--text-color) 12%, transparent); }
+    .meta-text { min-width: 0; }
+    .name { font-weight: 650; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .title, .game { font-size: 13.5px; color: color-mix(in srgb, var(--text-color) 65%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .game { color: var(--accent-color); }
+
+    .msg {
+      position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; padding: 8vmin; text-align: center;
+    }
+    .msg h2 { margin: 0; font-size: clamp(18px, 4.4vmin, 32px); font-weight: 650; }
+    .msg p { margin: 0; font-size: clamp(14px, 2.8vmin, 20px); opacity: .7; line-height: 1.45; max-width: 640px; }
+    .msg svg { width: clamp(44px, 10vmin, 84px); height: auto; }
+    body.state-msg .msg { display: flex; }
+    body.state-msg .grid { display: none; }
+
+    /* ---------- Player ----------
+       Twitch schwaerzt/verwischt das Video, sobald etwas darueber liegt.
+       Darum liegt die Steuerung als eigene Leiste NEBEN dem Video. */
+    :root { --btn: clamp(52px, 10vmin, 80px); }
+    .player-view { position: absolute; inset: 0; display: none; background: #000; }
+    body.playing .player-view { display: flex; }
+    body.playing .list-view { visibility: hidden; }
+    .video { position: relative; flex: 1; min-width: 0; }
+    #player, #player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    #chat { border: 0; display: none; height: 100%; width: clamp(300px, 26%, 380px); flex: none; }
+    body.with-chat #chat { display: block; }
+
+    .side {
+      flex: none; width: calc(var(--btn) + 28px); display: flex; flex-direction: column; align-items: center;
+      gap: clamp(8px, 1.6vmin, 14px); padding: 14px 0; background: #0e0e10;
+    }
+    .cbtn {
+      width: var(--btn); height: var(--btn); flex: none; border-radius: 50%; border: 0; cursor: pointer;
+      display: grid; place-items: center; color: #fff; background: rgba(255, 255, 255, .12);
+    }
+    .cbtn:active { transform: scale(.92); background: rgba(255, 255, 255, .28); }
+    .cbtn svg { width: 46%; height: 46%; fill: currentColor; }
+    .cbtn.main { background: var(--accent-color); }
+    .vol { flex: 1; min-height: 80px; width: var(--btn); position: relative; touch-action: none; cursor: pointer; }
+    .vol .track { position: absolute; top: 0; bottom: 0; left: 50%; width: 14px; margin-left: -7px; border-radius: 7px; background: rgba(255, 255, 255, .22); overflow: hidden; }
+    .vol .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent-color); }
+    .vol .knob { position: absolute; left: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+    .vol-val { font-variant-numeric: tabular-nums; font-size: clamp(13px, 2.4vmin, 17px); opacity: .85; }
+  </style>
+</head>
+<body class="state-msg">
+  <div class="bg"></div>
+
+  <section class="list-view">
+    <header>
+      <span class="live-dot"></span>
+      <h1>Live</h1>
+      <span class="count" id="count"></span>
+      <span class="spacer"></span>
+      <button class="icon-btn" id="btnRefresh" title="Aktualisieren">
+        <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>
+      </button>
+    </header>
+    <div class="grid" id="grid"></div>
+    <div class="msg" id="msg">
+      <svg viewBox="0 0 64 64"><path d="M19 14l-5 9v27h11v6h6l6-6h9l10-10V14H19zm31 24l-6 6H34l-6 6v-6h-8V19h30v19z" fill="#a970ff"/><rect x="31" y="25" width="4" height="11" rx="1" fill="#a970ff"/><rect x="41" y="25" width="4" height="11" rx="1" fill="#a970ff"/></svg>
+      <h2 id="msgTitle">Twitch verbinden</h2>
+      <p id="msgText">In den Xeneon-Deck-Einstellungen beim Twitch-Widget auf „Mit Twitch verbinden“ tippen.</p>
+    </div>
+  </section>
+
+  <section class="player-view">
+    <div class="video"><div id="player"></div></div>
+    <iframe id="chat"></iframe>
+    <div class="side">
+      <button class="cbtn" id="btnBack" title="Zurück zur Liste"><svg viewBox="0 0 24 24"><path d="M15.4 4.6L8 12l7.4 7.4-1.8 1.8L4.4 12l9.2-9.2z"/></svg></button>
+      <button class="cbtn main" id="btnPlay" title="Wiedergabe/Pause"></button>
+      <button class="cbtn" id="btnMute" title="Stumm"></button>
+      <button class="cbtn" id="btnVolUp" title="Lauter"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="3" rx="1.5"/><rect x="10.5" y="5" width="3" height="14" rx="1.5"/></svg></button>
+      <div class="vol" id="vol"><div class="track"><div class="fill" id="volFill"></div></div><div class="knob" id="volKnob"></div></div>
+      <button class="cbtn" id="btnVolDown" title="Leiser"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="3" rx="1.5"/></svg></button>
+      <span class="vol-val" id="volVal"></span>
+      <button class="cbtn" id="btnChat" title="Chat ein/aus"><svg viewBox="0 0 24 24"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg></button>
+    </div>
+  </section>
+
+  <script>
+    var $ = function (id) { return document.getElementById(id); };
+    var HELIX = 'https://api.twitch.tv/helix';
+    var auth = null;                 // { connected, clientId, token, userId, login }
+    var streams = [], avatars = {}, loading = false, pollTimer = null, lastLoad = 0, current = null;
+    var fmtNum = new Intl.NumberFormat('de-DE');
+
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+    // ---- Einstellungen ----
+    Deck.onSettings(function () {
+      document.documentElement.style.setProperty('--card', Deck.num('cardSize', 300, 160, 800) + 'px');
+      updateChat();
+    });
+
+    // ---- Anmeldung kommt vom Host ----
+    Deck.onHost(function (s) {
+      var next = s && s.twitch;
+      var was = auth && auth.connected && auth.userId;
+      auth = next || { connected: false };
+      if (!auth.connected) {
+        streams = [];
+        showMsg('Twitch verbinden', 'In den Xeneon-Deck-Einstellungen beim Twitch-Widget auf „Mit Twitch verbinden“ tippen.');
+        return;
+      }
+      // Neuer Token (z. B. nach Erneuerung) oder erstmals verbunden -> laden
+      if (!was || Date.now() - lastLoad > 15000) load();
+    });
+
+    function showMsg(title, text) {
+      document.body.classList.add('state-msg');
+      $('msgTitle').textContent = title;
+      $('msgText').textContent = text;
+      $('count').textContent = '';
+    }
+
+    async function helix(path) {
+      var r = await fetch(HELIX + path, { headers: { 'Client-Id': auth.clientId, 'Authorization': 'Bearer ' + auth.token } });
+      if (r.status === 401) { Deck.request({ type: 'twitchRefresh' }); throw { auth: true }; }
+      if (!r.ok) throw { status: r.status };
+      return r.json();
+    }
+
+    async function load() {
+      if (!auth || !auth.connected || loading) return;
+      loading = true;
+      $('btnRefresh').classList.add('spin');
+      try {
+        var all = [], cursor = null;
+        for (var i = 0; i < 3; i++) {
+          var j = await helix('/streams/followed?user_id=' + encodeURIComponent(auth.userId) + '&first=100' + (cursor ? '&after=' + cursor : ''));
+          all = all.concat(j.data || []);
+          cursor = j.pagination && j.pagination.cursor;
+          if (!cursor) break;
+        }
+        streams = all;
+        lastLoad = Date.now();
+        await loadAvatars();
+        render();
+      } catch (e) {
+        if (e && e.auth) showMsg('Anmeldung wird erneuert …', 'Einen Moment.');
+        else if (!streams.length) showMsg('Twitch nicht erreichbar', 'Neuer Versuch in Kürze.');
+      } finally {
+        loading = false;
+        $('btnRefresh').classList.remove('spin');
+        clearTimeout(pollTimer);
+        pollTimer = setTimeout(load, 60000);
+      }
+    }
+
+    async function loadAvatars() {
+      var missing = streams.map(function (s) { return s.user_id; }).filter(function (id) { return !avatars[id]; });
+      for (var i = 0; i < missing.length; i += 100) {
+        try {
+          var j = await helix('/users?' + missing.slice(i, i + 100).map(function (id) { return 'id=' + id; }).join('&'));
+          (j.data || []).forEach(function (u) { avatars[u.id] = u.profile_image_url; });
+        } catch (e) { break; }
+      }
+    }
+
+    function uptime(iso) {
+      var m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+      var h = Math.floor(m / 60);
+      return h ? h + ':' + String(m % 60).padStart(2, '0') + ' h' : m + ' min';
+    }
+
+    function render() {
+      if (!streams.length) {
+        showMsg('Gerade ist niemand live', 'Sobald ein Kanal, dem du folgst, live geht, erscheint er hier.');
+        return;
+      }
+      document.body.classList.remove('state-msg');
+      $('count').textContent = streams.length + (streams.length === 1 ? ' Kanal' : ' Kanäle');
+      var bust = Math.floor(Date.now() / 60000);
+      $('grid').innerHTML = streams.map(function (s, i) {
+        var thumb = (s.thumbnail_url || '').replace('{width}', '480').replace('{height}', '270') + '?t=' + bust;
+        var av = avatars[s.user_id];
+        return '<div class="card" data-i="' + i + '">' +
+          '<div class="thumb"><img loading="lazy" alt="" src="' + esc(thumb) + '">' +
+            '<span class="badge">LIVE</span>' +
+            '<span class="viewers">' + fmtNum.format(s.viewer_count || 0) + ' Zuschauer</span>' +
+            '<span class="viewers uptime">' + uptime(s.started_at) + '</span></div>' +
+          '<div class="meta">' + (av ? '<img class="avatar" alt="" src="' + esc(av) + '">' : '<div class="avatar"></div>') +
+            '<div class="meta-text"><div class="name">' + esc(s.user_name) + '</div>' +
+            '<div class="game">' + esc(s.game_name || '') + '</div>' +
+            '<div class="title">' + esc(s.title || '') + '</div></div></div>' +
+        '</div>';
+      }).join('');
+    }
+
+    // Antippen (kein Wischen/Scrollen) startet den Stream
+    var down = null;
+    $('grid').addEventListener('pointerdown', function (e) { down = { x: e.clientX, y: e.clientY }; });
+    $('grid').addEventListener('click', function (e) {
+      if (down && (Math.abs(e.clientX - down.x) > 12 || Math.abs(e.clientY - down.y) > 12)) return;
+      var card = e.target.closest('.card');
+      if (card) act('card:' + card.dataset.i);
+    });
+
+    // ---- Player (offizielle Twitch Embed API, grosse Touch-Steuerung daneben) ----
+    var ICON = {
+      play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>',
+      pause: '<svg viewBox="0 0 24 24"><rect x="5.5" y="4" width="4.5" height="16" rx="1"/><rect x="14" y="4" width="4.5" height="16" rx="1"/></svg>',
+      vol: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+      muted: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>'
+    };
+    var player = null, apiLoading = null, chatOverride = null;
+    var volume = 0.5, muted = false, paused = false;
+    // Gespeicherte Lautstaerke (je Widget, frueher gemeinsam unter "twitchVolume")
+    var volumeLoaded = false;
+    Deck.onSettings(function () {
+      if (volumeLoaded) return;
+      volumeLoaded = true;
+      volume = Math.max(0, Math.min(1, Number(Deck.load('volume', 0.5, 'twitchVolume')) || 0));
+      applyVolume(); renderControls();
+    });
+
+    function loadApi() {
+      if (window.Twitch && Twitch.Player) return Promise.resolve();
+      if (!apiLoading) apiLoading = new Promise(function (ok, fail) {
+        var sc = document.createElement('script');
+        sc.src = 'https://player.twitch.tv/js/embed/v1.js';
+        sc.onload = ok; sc.onerror = function () { apiLoading = null; fail(); };
+        document.head.appendChild(sc);
+      });
+      return apiLoading;
+    }
+
+    async function play(s) {
+      if (!s) return;
+      current = s;
+      chatOverride = null;
+      muted = Deck.bool('startMuted', false);
+      paused = false;
+      document.body.classList.add('playing');
+      Deck.clear(true);
+      reportZone();
+      updateChat();
+      renderControls();
+      try { await loadApi(); } catch (e) { return; }
+      if (current !== s) return;
+      if (player) {
+        player.setChannel(s.user_login);
+        try { player.play(); } catch (e) {}
+      } else {
+        $('player').innerHTML = '';
+        player = new Twitch.Player('player', {
+          width: '100%', height: '100%', channel: s.user_login,
+          parent: Deck.embedHosts(), autoplay: true, muted: muted
+        });
+        player.addEventListener(Twitch.Player.READY, function () { applyVolume(); try { player.play(); } catch (e) {} });
+        player.addEventListener(Twitch.Player.PLAY, function () { paused = false; renderControls(); });
+        player.addEventListener(Twitch.Player.PLAYING, function () { paused = false; applyVolume(); renderControls(); });
+        player.addEventListener(Twitch.Player.PAUSE, function () { paused = true; renderControls(); });
+      }
+      applyVolume();
+    }
+
+    function stop() {
+      current = null;
+      if (player) { try { player.pause(); } catch (e) {} }
+      $('player').innerHTML = '';
+      player = null;
+      $('chat').src = 'about:blank';
+      document.body.classList.remove('playing', 'with-chat');
+      Deck.clear(false);
+      Deck.swipeZone(null);
+      load();
+    }
+
+    function applyVolume() {
+      if (!player) return;
+      try { player.setVolume(volume); player.setMuted(muted); } catch (e) {}
+    }
+
+    function setVolume(v) {
+      volume = Math.max(0, Math.min(1, Math.round(v * 100) / 100));
+      if (volume > 0 && muted) muted = false;
+      Deck.save('volume', volume);
+      applyVolume();
+      renderControls();
+    }
+
+    function renderControls() {
+      $('btnPlay').innerHTML = paused ? ICON.play : ICON.pause;
+      $('btnMute').innerHTML = muted || volume === 0 ? ICON.muted : ICON.vol;
+      var shown = muted ? 0 : volume;
+      $('volFill').style.height = (shown * 100) + '%';
+      $('volKnob').style.top = ((1 - shown) * 100) + '%';
+      $('volVal').textContent = muted ? 'stumm' : Math.round(volume * 100) + ' %';
+    }
+
+    // Knoepfe: Neben einem angedockten Fenster (Fenster-Widget) gibt Windows einen echten Finger oft an
+    // das fremde Fenster. Deshalb meldet das Widget seine Knoepfe dem Host, der Tipps selbst erkennt (Deck.onTap).
+    var ACTIONS = {
+      btnRefresh: load,
+      btnBack: stop,
+      btnPlay: function () {
+        if (!player) return;
+        if (paused) player.play(); else player.pause();
+        paused = !paused; renderControls();
+      },
+      btnMute: function () {
+        muted = !muted;
+        if (!muted && volume === 0) volume = 0.3;
+        applyVolume(); renderControls();
+      },
+      btnVolDown: function () { setVolume((muted ? 0 : volume) - 0.1); },
+      btnVolUp: function () { setVolume((muted ? 0 : volume) + 0.1); },
+      btnChat: function () {
+        chatOverride = !document.body.classList.contains('with-chat');
+        updateChat();
+      }
+    };
+    var lastAct = {};
+    function act(id) {
+      var now = Date.now();
+      if (now - (lastAct[id] || 0) < 700) return;   // normaler Klick + Host-Tipp = nur einmal
+      lastAct[id] = now;
+      if (id.indexOf('card:') === 0) { if (!current) play(streams[+id.slice(5)]); }
+      else if (ACTIONS[id]) ACTIONS[id]();
+    }
+    Object.keys(ACTIONS).forEach(function (id) { $(id).addEventListener('click', function () { act(id); }); });
+    Deck.onTap(act);
+
+    var lastZones = '';
+    function reportTaps() {
+      var zones = [];
+      function add(id, r, clip) {
+        var x1 = r.left, y1 = r.top, x2 = r.right, y2 = r.bottom;
+        if (clip) { x1 = Math.max(x1, clip.left); y1 = Math.max(y1, clip.top); x2 = Math.min(x2, clip.right); y2 = Math.min(y2, clip.bottom); }
+        if (x2 - x1 > 4 && y2 - y1 > 4) zones.push({ id: id, x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
+      }
+      if (current) {
+        ['btnBack', 'btnPlay', 'btnMute', 'btnVolUp', 'btnVolDown', 'btnChat'].forEach(function (id) { add(id, $(id).getBoundingClientRect()); });
+      } else {
+        add('btnRefresh', $('btnRefresh').getBoundingClientRect());
+        var g = $('grid').getBoundingClientRect();
+        Array.prototype.forEach.call($('grid').querySelectorAll('.card'), function (c) { add('card:' + c.dataset.i, c.getBoundingClientRect(), g); });
+      }
+      var key = JSON.stringify(zones);
+      if (key === lastZones) return;
+      lastZones = key;
+      Deck.tapZones(zones);
+    }
+    // Layout/Liste aendern sich an vielen Stellen (Laden, Chat, Scrollen): regelmaessig abgleichen, nur Aenderungen senden
+    setInterval(reportTaps, 500);
+    $('grid').addEventListener('scroll', function () { reportTaps(); }, { passive: true });
+
+    // Senkrechter Lautstaerkeregler (Pointer-Capture = kein Seitenwechsel beim Ziehen)
+    (function () {
+      var el = $('vol'), dragging = false;
+      function at(e) {
+        var r = el.getBoundingClientRect();
+        setVolume(1 - (e.clientY - r.top) / r.height);
+      }
+      el.addEventListener('pointerdown', function (e) { dragging = true; el.setPointerCapture(e.pointerId); at(e); });
+      el.addEventListener('pointermove', function (e) { if (dragging) at(e); });
+      el.addEventListener('pointerup', function () { dragging = false; });
+      el.addEventListener('pointercancel', function () { dragging = false; });
+    })();
+
+    function updateChat() {
+      if (!current) return;
+      var mode = Deck.get('showChat', 'auto');
+      var on = chatOverride !== null ? chatOverride
+        : mode === 'on' || (mode === 'auto' && window.innerWidth / window.innerHeight >= 2.1 && window.innerWidth >= 1100);
+      document.body.classList.toggle('with-chat', on);
+      setTimeout(reportZone, 0);
+      var want = on ? 'https://www.twitch.tv/embed/' + encodeURIComponent(current.user_login) + '/chat?parent=' + Deck.embedHosts().join('&parent=') + '&darkpopout' : 'about:blank';
+      if ($('chat').getAttribute('src') !== want) $('chat').src = want;
+    }
+
+    // Video-Bereich melden: dort erkennt der Host Wischgesten (der Twitch-Player schluckt die Beruehrung)
+    function reportZone() {
+      if (!current) return;
+      Deck.swipeZone(Deck.rect(document.querySelector('.video')));
+    }
+
+    window.addEventListener('resize', function () { updateChat(); reportZone(); });
+    renderControls();
+  </script>
+</body>
+</html>

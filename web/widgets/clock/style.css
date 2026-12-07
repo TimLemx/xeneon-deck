@@ -1,0 +1,464 @@
+:root {
+  --text-color: #ffffff;
+  --accent-color: #7c9cff;
+  --bg-color: #000000;
+  --bg-opacity: 1;
+
+  /* Layout-Token (horizontal, breite Slots) */
+  --dial: min(80vh, 34vw);
+  --fs: min(30vh, 13.5vw);
+  --gap: min(7vh, 4.5vw);
+}
+
+html { overflow: hidden; }
+
+html, body {
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  background: transparent;
+}
+
+body {
+  font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.widget-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  color: var(--text-color);
+}
+
+/* ---------- Hintergrund (nur dieser wird transparent) ---------- */
+.widget-background {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-color: var(--bg-color);
+  opacity: var(--bg-opacity);
+  transition: opacity .25s ease;
+}
+.glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 90% at 18% 40%, color-mix(in srgb, var(--accent-color) 22%, transparent), transparent 70%),
+    radial-gradient(50% 80% at 92% 110%, color-mix(in srgb, var(--accent-color) 12%, transparent), transparent 70%);
+}
+
+.main-content {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 6vh 5vw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap);
+}
+
+/* ---------- Analog ---------- */
+.dial {
+  flex: none;
+  width: var(--dial);
+  height: var(--dial);
+  overflow: visible;
+}
+.dial-face {
+  fill: color-mix(in srgb, var(--text-color) 5%, transparent);
+}
+.dial-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-color) 9%, transparent);
+  stroke-width: 3.2;
+}
+.dial-progress {
+  fill: none;
+  stroke: var(--accent-color);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-dasharray: 100 200;
+  stroke-dashoffset: 100;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent-color) 80%, transparent));
+}
+.dot       { fill: color-mix(in srgb, var(--text-color) 30%, transparent); }
+.dot.major { fill: var(--text-color); }
+.hand { stroke-linecap: round; }
+.hand-hour   { stroke: var(--text-color); stroke-width: 9; }
+.hand-minute { stroke: color-mix(in srgb, var(--text-color) 78%, transparent); stroke-width: 5.5; }
+.hub       { fill: var(--accent-color); }
+.hub-inner { fill: var(--bg-color); }
+
+/* ---------- Digital ---------- */
+.digital {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.time {
+  display: flex;
+  align-items: center;
+  font-size: var(--fs);
+  line-height: .86;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hh {
+  font-weight: 700;
+}
+.mm {
+  font-weight: 250;
+  background: linear-gradient(160deg, var(--accent-color) 10%, color-mix(in srgb, var(--accent-color) 45%, var(--text-color)) 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+/* Doppelpunkt als zwei Punkte */
+.sep {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .16em;
+  margin: 0 .1em;
+  height: .7em;
+}
+.sep i {
+  display: block;
+  width: .085em;
+  height: .085em;
+  border-radius: 50%;
+  background: var(--accent-color);
+}
+.side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-self: stretch;
+  gap: .3em;
+  margin-left: .22em;
+  padding: .08em 0;
+  font-size: .19em;
+  letter-spacing: .04em;
+}
+.pill {
+  box-sizing: border-box;
+  min-width: 2.7em;
+  padding: .32em .6em .38em;
+  border-radius: 99px;
+  text-align: center;
+  line-height: 1;
+}
+.pill-sec {
+  font-weight: 600;
+  color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent-color) 45%, transparent);
+}
+.pill-ampm {
+  font-weight: 600;
+  letter-spacing: .12em;
+  color: color-mix(in srgb, var(--text-color) 70%, transparent);
+  background: color-mix(in srgb, var(--text-color) 9%, transparent);
+  visibility: hidden;
+}
+.h12 .pill-ampm { visibility: visible; }
+
+.date {
+  display: flex;
+  align-items: center;
+  gap: .55em;
+  margin-top: calc(var(--fs) * .16);
+  /* --dfs setzt fit() so, dass das Datum so breit wie die Uhrzeit wird */
+  font-size: var(--dfs, calc(var(--fs) * .2));
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+.weekday { font-weight: 600; }
+.day     { font-weight: 400; opacity: .6; }
+.date-dot {
+  width: .32em;
+  height: .32em;
+  border-radius: 50%;
+  background: var(--accent-color);
+}
+
+/* ---------- Modi ---------- */
+.mode-digital { --fs: min(52vh, 21vw); }
+.mode-digital .dial { display: none; }
+.mode-digital .digital { align-items: center; }
+
+.mode-analog { --dial: min(86vh, 86vw); }
+.mode-analog .digital { display: none; }
+
+.no-seconds .pill-sec,
+.no-seconds .dial-progress { display: none; }
+.no-seconds:not(.h12) .side { display: none; }
+.no-date .date { display: none; }
+
+/* ---------- Kompaktere / hohe Slots (M-H, M-V, L-V …) ---------- */
+@media (max-aspect-ratio: 7/5) {
+  .main-content { flex-direction: column; padding: 5vh 6vw; }
+  :root { --dial: min(48vh, 70vw); --fs: min(16vh, 19vw); --gap: 4vh; }
+  .digital { align-items: center; }
+  .mode-digital { --fs: min(30vh, 23vw); }
+  .mode-analog { --dial: min(86vh, 86vw); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+
+/* ================================================================
+   Seiten (Uhr oben, Timer darunter) – wie beim Wetter-Widget
+   ================================================================ */
+[hidden] { display: none !important; }
+
+.pager {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+}
+.pager::-webkit-scrollbar { display: none; }
+.pager > .main-content,
+.pager > .tpage {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* Seitenanzeige am rechten Rand */
+.pdots {
+  position: absolute;
+  z-index: 2;
+  right: max(3px, 1vmin);
+  top: 50%;
+  transform: translateY(-50%);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.pdots.on { display: flex; }
+.pdots i { display: block; padding: 3px; cursor: pointer; }
+.pdots i::before {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 3px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--text-color) 35%, transparent);
+  transition: height .25s ease, background .25s ease;
+}
+.pdots i.on::before { height: 14px; background: var(--accent-color); }
+
+/* ---------- Restzeit-Anzeige auf der Uhr-Seite ---------- */
+.tbadge {
+  position: absolute;
+  right: max(14px, 2.4vmin);
+  bottom: max(8px, 2vmin);
+  display: none;
+  align-items: center;
+  gap: .4em;
+  padding: .3em .7em .3em .5em;
+  border: 0;
+  border-radius: 99px;
+  font: inherit;
+  font-size: max(11px, 3.4vmin);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent-color) 45%, transparent);
+  cursor: pointer;
+}
+.tbadge.on { display: flex; }
+.tbadge.paused { opacity: .6; }
+.tbadge svg {
+  width: 1.15em;
+  height: 1.15em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.t-done .tbadge { animation: tblink 1s steps(2, start) infinite; }
+
+/* ---------- Timer-Seite ---------- */
+.tpage {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  container-type: size;
+}
+.tin {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: max(10px, 5cqmin) max(18px, 6cqmin);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqmin;
+  /* hoch/quadratisch: Ring oben, Bedienung darunter */
+  --td: min(46cqh, 78cqw);
+  --cf: clamp(10px, min(4.6cqw, 3.4cqh), 30px);
+}
+.tctrl { width: min(100%, 26em); }
+
+@container (min-aspect-ratio: 6/5) {
+  .tin {
+    flex-direction: row;
+    gap: 6cqmin;
+    --td: min(84cqh, 44cqw);
+    --cf: clamp(10px, min(2.3cqw, 6.4cqh), 30px);
+  }
+  .tctrl { width: min(44cqw, 26em); }
+}
+
+/* Ring mit Restzeit */
+.tdial {
+  position: relative;
+  flex: none;
+  width: var(--td);
+  height: var(--td);
+}
+.tdial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.t-face  { fill: color-mix(in srgb, var(--text-color) 5%, transparent); }
+.t-track { fill: none; stroke: color-mix(in srgb, var(--text-color) 9%, transparent); stroke-width: 4; }
+.t-prog {
+  fill: none;
+  stroke: var(--accent-color);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 100 200;
+  stroke-dashoffset: 0;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent-color) 80%, transparent));
+  transition: stroke-dashoffset .3s ease;
+}
+.t-active .t-prog { transition: none; }
+
+.tread {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--td) * .02);
+  text-align: center;
+}
+.tlabel {
+  font-size: calc(var(--td) * .065);
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--accent-color);
+}
+.ttime {
+  font-size: calc(var(--td) * .22);
+  line-height: 1;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ttime.long { font-size: calc(var(--td) * .165); }
+.tsub {
+  font-size: calc(var(--td) * .06);
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--text-color) 60%, transparent);
+}
+
+.t-done .t-prog { stroke-dashoffset: 0 !important; animation: tpulse 1s ease-in-out infinite; }
+.t-done .ttime  { color: var(--accent-color); animation: tblink 1s steps(2, start) infinite; }
+.t-done .tdial  { cursor: pointer; }
+
+/* Bedienung */
+.tctrl {
+  display: flex;
+  flex-direction: column;
+  gap: .7em;
+  font-size: var(--cf);
+}
+.tadj, .tpre, .tact { display: grid; gap: .5em; }
+.tadj { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tpre { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); }
+.tact { grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); }
+
+.tbtn {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45em;
+  min-width: 0;
+  padding: .62em .3em;
+  border: 0;
+  border-radius: 99px;
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-color);
+  background: color-mix(in srgb, var(--text-color) 10%, transparent);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .15s ease, transform .1s ease, opacity .2s ease;
+}
+.tbtn:active { transform: scale(.94); background: color-mix(in srgb, var(--text-color) 20%, transparent); }
+.tpre .tbtn {
+  color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 13%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent-color) 35%, transparent);
+}
+.tact .tbtn { padding: .8em .6em; }
+.tbtn.primary {
+  color: var(--bg-color);
+  background: var(--accent-color);
+  box-shadow: 0 0 1.2em color-mix(in srgb, var(--accent-color) 35%, transparent);
+}
+.tbtn.primary:active { background: color-mix(in srgb, var(--accent-color) 80%, var(--text-color)); }
+.tbtn:disabled { opacity: .3; pointer-events: none; }
+.tbtn svg {
+  width: 1.3em;
+  height: 1.3em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tbtn svg .fill { fill: currentColor; stroke: none; }
+
+/* Laufender Timer: Schnellwahl wuerde ihn verwerfen – erst nach Zuruecksetzen */
+.t-active:not(.t-done) .tpre { opacity: .35; pointer-events: none; }
+.locked .tadj { opacity: .3; pointer-events: none; }
+
+/* Wenig Hoehe: Schnellwahl weglassen */
+@container (max-height: 300px) {
+  .tpre { display: none; }
+}
+@container (max-height: 300px) and (max-aspect-ratio: 6/5) {
+  .tin { --td: min(40cqh, 78cqw); --cf: clamp(9px, min(4.6cqw, 5cqh), 30px); }
+}
+
+@keyframes tblink { 50% { opacity: .35; } }
+@keyframes tpulse {
+  50% { stroke: color-mix(in srgb, var(--accent-color) 40%, var(--text-color)); filter: drop-shadow(0 0 8px var(--accent-color)); }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Elegant Clock",
+  "description": "Minimalistische Uhr: analog, digital oder kombiniert – mit Datum und Akzentfarbe.",
+  "icon": "icon.svg",
+  "defaultSize": {"w":760,"h":720},
+  "minSize": {"w":240,"h":160},
+  "properties": [
+    {"group":"Uhr","key":"clockStyle","label":"Stil","type":"select","default":"combined","options":[{"value":"combined","label":"Kombiniert"},{"value":"digital","label":"Digital"},{"value":"analog","label":"Analog"}]},
+    {"group":"Uhr","key":"use24h","label":"24-Stunden-Format","type":"switch","default":true},
+    {"group":"Uhr","key":"showSeconds","label":"Sekunden anzeigen","type":"switch","default":true},
+    {"group":"Uhr","key":"showDate","label":"Datum anzeigen","type":"switch","default":true},
+    {"group":"Uhr","key":"smoothSeconds","label":"Fließende Sekunden","type":"switch","default":true},
+    {"group":"Timer","key":"timerEnabled","label":"Timer","type":"switch","default":true,"help":"Zweite Seite – nach unten scrollen bzw. wischen"},
+    {"group":"Timer","key":"timerPresets","label":"Schnellwahl","type":"text","default":"1, 3, 5, 10, 15, 30","help":"Minuten, durch Komma getrennt (0.5 = 30 Sekunden)"},
+    {"group":"Timer","key":"timerSound","label":"Signalton","type":"switch","default":true},
+    {"group":"Timer","key":"timerBadge","label":"Restzeit auf der Uhr-Seite","type":"switch","default":true,"help":"Kleine Anzeige, solange ein Timer läuft"},
+    {"group":"Aussehen","key":"transparency","label":"Transparenz","type":"slider","default":45,"min":0,"max":100,"step":1,"unit":"%","help":"Wie stark der Windows-Hintergrund durchscheint","invert":true},
+    {"group":"Aussehen","key":"textColor","label":"Textfarbe","type":"color","default":"#ffffff"},
+    {"group":"Aussehen","key":"accentColor","label":"Akzentfarbe","type":"color","default":"#7c9cff"},
+    {"group":"Aussehen","key":"backgroundColor","label":"Hintergrundfarbe","type":"color","default":"#000000"}
+  ]
+}

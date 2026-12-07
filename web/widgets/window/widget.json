@@ -1,0 +1,57 @@
+{
+  "name": "Fenster andocken",
+  "description": "Ein offenes Fenster (z. B. Firefox oder Chrome) per Antippen in diese Kachel holen – passt sich automatisch der Größe an.",
+  "icon": "icon.svg",
+  "native": "window",
+  "defaultSize": {
+    "w": 1280,
+    "h": 720
+  },
+  "minSize": {
+    "w": 400,
+    "h": 300
+  },
+  "properties": [
+    {
+      "group": "Fenster",
+      "key": "showBar",
+      "label": "Leiste über dem Fenster",
+      "help": "Mit Lösen/Wechseln – ohne Leiste füllt das Fenster die ganze Kachel",
+      "type": "switch",
+      "default": true
+    },
+    {
+      "group": "Aussehen",
+      "key": "transparency",
+      "label": "Transparenz",
+      "type": "slider",
+      "invert": true,
+      "default": 50,
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "unit": "%"
+    },
+    {
+      "group": "Aussehen",
+      "key": "textColor",
+      "label": "Textfarbe",
+      "type": "color",
+      "default": "#ffffff"
+    },
+    {
+      "group": "Aussehen",
+      "key": "accentColor",
+      "label": "Akzentfarbe",
+      "type": "color",
+      "default": "#5aa2ff"
+    },
+    {
+      "group": "Aussehen",
+      "key": "backgroundColor",
+      "label": "Hintergrundfarbe",
+      "type": "color",
+      "default": "#101114"
+    }
+  ]
+}
