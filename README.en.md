@@ -118,12 +118,13 @@ Events as a list and, if there is room, with a month overview. Tap for details. 
 | Provider | How |
 |---|---|
 | **Apple iCloud** (iPhone calendar) | Apple ID and an **app-specific password** (account.apple.com → Sign-In and Security). Not your normal password. |
+| **Apple iCloud without a password** | Public link of a single calendar (iPhone: Calendars → ⓘ → "Public Calendar") |
 | **Google** | The calendar's "Secret address in iCal format" (Google Calendar → Settings → calendar → Integrate calendar) |
 | **Microsoft / Outlook** (also the calendar in Windows) | Publish the calendar in Outlook on the web and enter the ICS link |
 | **Other CalDAV servers** (Nextcloud, Posteo, mailbox.org, GMX, web.de, Fastmail …) | Server address, user, password |
 | **ICS subscriptions** (holidays, bin collection, clubs …) | Address of the subscription |
 
-Security: Xeneon Deck only reads; it changes nothing in your calendar. Passwords and calendar links are stored encrypted (Windows DPAPI) in `%APPDATA%\XeneonDeck\calendar.json` and only go to the provider over HTTPS, never to widgets. The app-specific password can be revoked at Apple at any time. The Windows calendar app itself cannot be read by other apps, but its accounts (Microsoft, Google, iCloud) can be connected here directly. Technical details: [WIDGETS.en.md](docs/WIDGETS.en.md#calendar-data-format).
+Security: Xeneon Deck only reads; it changes nothing in your calendar, and the code cannot send write requests at all. At Apple, an app-specific password generally also allows mail and contacts (but not your Apple ID, photos or iCloud Drive), so Xeneon Deck only sends it to Apple's calendar servers (`caldav.icloud.com`). If you want to hand over no password at all, use the public link: it shows only that one calendar, but anyone who knows the link can read it. Passwords and calendar links are stored encrypted (Windows DPAPI) in `%APPDATA%\XeneonDeck\calendar.json` and only go to the provider over HTTPS, never to widgets. The app-specific password can be revoked at Apple at any time. The Windows calendar app itself cannot be read by other apps, but its accounts (Microsoft, Google, iCloud) can be connected here directly. Technical details: [WIDGETS.en.md](docs/WIDGETS.en.md#calendar-data-format).
 
 ## System monitor
 

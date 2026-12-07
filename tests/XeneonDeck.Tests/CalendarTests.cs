@@ -118,7 +118,21 @@ public class CalDavTests
         Assert.Equal("https://p42-caldav.icloud.com/123/calendars/privat/", cal.Url);
         var data = await client.EventsAsync(new Uri(cal.Url), DateTime.UtcNow, DateTime.UtcNow.AddDays(30), default);
         Assert.Contains("SUMMARY:Termin", Assert.Single(data));
-        Assert.All(fake.Requests, r => Assert.True(r.Auth, r.Url));   // alle Anfragen bei *.icloud.com mit Anmeldung
+        Assert.All(fake.Requests, r => Assert.True(r.Auth, r.Url));   // alle Anfragen an Apples Kalender-Server mit Anmeldung
+        Assert.All(fake.Requests, r => Assert.Contains(r.Method, new[] { "GET", "PROPFIND", "REPORT" }));   // nur lesen
+    }
+
+    [Theory]
+    [InlineData("https://caldav.icloud.com/", true)]
+    [InlineData("https://p42-caldav.icloud.com:443/123/", true)]
+    [InlineData("https://www.icloud.com/", false)]          // andere iCloud-Dienste bekommen das Passwort nicht
+    [InlineData("https://p42-contacts.icloud.com/", false)]
+    [InlineData("https://caldav.icloud.com.evil.example/", false)]
+    [InlineData("http://caldav.icloud.com/", false)]
+    public void ICloudPasswort_NurAnKalenderServer(string url, bool allowed)
+    {
+        using var client = new CalDavClient(new Uri("https://caldav.icloud.com/"), "u", "p", new FakeHandler(_ => new HttpResponseMessage()));
+        Assert.Equal(allowed, client.MaySendCredentials(new Uri(url)));
     }
 
     [Fact]

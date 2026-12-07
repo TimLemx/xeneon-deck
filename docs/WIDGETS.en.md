@@ -248,7 +248,7 @@ A widget with `"host": "calendar"` and `"api": 2` receives all events of all con
 
 `start`/`end` are local time without a zone (`"2026-12-07T15:00:00"`), all-day events use dates (`"2026-12-24"`, `end` exclusive). Recurrences are already expanded. The range runs from the start of the week before the current month's first day to four months later. Syncing happens when a widget sends `Deck.request({ type: 'calendarRefresh' })`, at most once a minute; the bundled widget asks at start and every 5 minutes.
 
-How the connection works (`CalendarService.cs`, `CalDav.cs`): CalDAV (iCloud, Nextcloud …) with user and password, or an ICS link (Google, Outlook, subscriptions). `https` only, certificates are checked normally, and on redirects credentials only go to hosts of the same domain. Accounts are stored DPAPI-encrypted in `%APPDATA%\XeneonDeck\calendar.json`. ICS links count as secrets themselves: they appear neither in the settings nor in the log. Read-only.
+How the connection works (`CalendarService.cs`, `CalDav.cs`): CalDAV (iCloud, Nextcloud …) with user and password, or an ICS link (Google, Outlook, subscriptions). `https` only, certificates are checked normally, and on redirects credentials only go to hosts of the same domain, for iCloud only to `caldav.icloud.com` or `pNN-caldav.icloud.com`. The client only ever sends `GET`, `PROPFIND` and `REPORT`. Accounts are stored DPAPI-encrypted in `%APPDATA%\XeneonDeck\calendar.json`. ICS links count as secrets themselves: they appear neither in the settings nor in the log. Read-only.
 
 ## Checklist before publishing
 

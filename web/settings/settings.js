@@ -741,11 +741,13 @@
         var groups = [], cur = null;
         (m.properties || []).forEach(function (p) {
           if (!cur || p.group !== cur.title) groups.push(cur = { title: p.group, body: '' });
+          // Boxen mit eigener Oberflaeche (Anmeldungen) wachsen beim Bedienen: volle Breite, sonst springen die Spalten um
+          if (window.DeckSettingsTypes && DeckSettingsTypes[p.type]) cur.wide = true;
           var v = settings[p.key];
           if (v === undefined) v = p['default'];
           cur.body += propHtml(p, v);
         });
-        groups.forEach(function (g) { html += grp(g.title || 'Einstellungen', g.body); });
+        groups.forEach(function (g) { html += grp(g.title || 'Einstellungen', g.body, g.wide); });
         var glass = it.glass === undefined ? 24 : it.glass;
         html += grp('Kachel',
           '<div class="row"><label>Glas-Unschärfe<span class="sub">Wirkt nur bei Transparenz</span></label>' +

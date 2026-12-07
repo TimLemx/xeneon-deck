@@ -248,7 +248,7 @@ Ein Widget mit `"host": "calendar"` und `"api": 2` bekommt über `Deck.onHost(d 
 
 `start`/`end` sind Ortszeit ohne Zone (`"2026-12-07T15:00:00"`), bei ganztägigen Terminen Datumswerte (`"2026-12-24"`, `end` exklusiv). Wiederholungen sind schon ausgerechnet. Der Zeitraum reicht vom Wochenbeginn vor dem aktuellen Monatsersten bis vier Monate danach. Abgeglichen wird, wenn ein Widget `Deck.request({ type: 'calendarRefresh' })` schickt, höchstens einmal pro Minute; das mitgelieferte Widget fragt beim Start und alle 5 Minuten.
 
-So funktioniert die Verbindung (`CalendarService.cs`, `CalDav.cs`): CalDAV (iCloud, Nextcloud …) mit Benutzer und Passwort, oder ein ICS-Link (Google, Outlook, Abos). Nur `https`, Zertifikate werden normal geprüft, Zugangsdaten gehen bei Weiterleitungen nur an Rechner derselben Domain. Konten liegen DPAPI-verschlüsselt in `%APPDATA%\XeneonDeck\calendar.json`. ICS-Links gelten selbst als Geheimnis: Sie stehen weder in den Einstellungen noch im Log. Nur lesend.
+So funktioniert die Verbindung (`CalendarService.cs`, `CalDav.cs`): CalDAV (iCloud, Nextcloud …) mit Benutzer und Passwort, oder ein ICS-Link (Google, Outlook, Abos). Nur `https`, Zertifikate werden normal geprüft, Zugangsdaten gehen bei Weiterleitungen nur an Rechner derselben Domain, bei iCloud nur an `caldav.icloud.com` bzw. `pNN-caldav.icloud.com`. Der Client schickt ausschließlich `GET`, `PROPFIND` und `REPORT`. Konten liegen DPAPI-verschlüsselt in `%APPDATA%\XeneonDeck\calendar.json`. ICS-Links gelten selbst als Geheimnis: Sie stehen weder in den Einstellungen noch im Log. Nur lesend.
 
 ## Checkliste vor dem Veröffentlichen
 

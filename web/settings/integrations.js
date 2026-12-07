@@ -242,7 +242,16 @@
       help: '1. Auf <a href="https://account.apple.com" target="_blank">account.apple.com</a> anmelden.<br>' +
         '2. „Anmelden und Sicherheit“ → „App-spezifische Passwörter“ → neues Passwort, z. B. „Xeneon Deck“.<br>' +
         '3. Apple-ID und dieses Passwort hier eintragen (nicht das normale Apple-ID-Passwort).<br>' +
-        'Xeneon Deck kann den Kalender nur lesen. Das Passwort lässt sich dort jederzeit widerrufen.'
+        'Xeneon Deck liest damit nur Kalender und schickt das Passwort nur an Apples Kalender-Server. Apple selbst erlaubt ' +
+        'mit so einem Passwort auch Mail und Kontakte, aber kein Ändern der Apple-ID, keine Fotos und kein iCloud Drive. ' +
+        'Es lässt sich dort jederzeit widerrufen. Ganz ohne Passwort: „Apple iCloud – öffentlicher Link“.'
+    },
+    icloudlink: {
+      label: 'Apple iCloud – öffentlicher Link', kind: 'ics', fields: ['url'], url: '', urlLabel: 'Link des Kalenders (webcal://…)',
+      help: 'Ohne Passwort, nur dieser eine Kalender, nur lesend:<br>' +
+        '1. Auf dem iPhone in der Kalender-App unten „Kalender“ tippen, beim Kalender auf ⓘ.<br>' +
+        '2. „Öffentlicher Kalender“ einschalten und „Link teilen …“ → kopieren (z. B. per AirDrop/Notiz auf den PC).<br>' +
+        'Nachteil: Wer den Link kennt, kann den Kalender lesen. Er wird verschlüsselt gespeichert; Ausschalten in der Kalender-App macht ihn ungültig.'
     },
     google: {
       label: 'Google Kalender', kind: 'ics', fields: ['url'], url: '', urlLabel: 'Privatadresse im iCal-Format',

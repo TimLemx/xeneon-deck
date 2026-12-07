@@ -118,12 +118,13 @@ Termine als Liste und, wenn Platz ist, mit Monatsübersicht. Antippen zeigt Deta
 | Anbieter | Weg |
 |---|---|
 | **Apple iCloud** (iPhone-Kalender) | Apple-ID und ein **app-spezifisches Passwort** (account.apple.com → Anmelden und Sicherheit). Nicht das normale Passwort. |
+| **Apple iCloud ohne Passwort** | Öffentlicher Link eines einzelnen Kalenders (iPhone: Kalender → ⓘ → „Öffentlicher Kalender“) |
 | **Google** | „Privatadresse im iCal-Format“ des Kalenders (Google Kalender → Einstellungen → Kalender → Kalender integrieren) |
 | **Microsoft / Outlook** (auch der Kalender in Windows) | Kalender in Outlook im Web veröffentlichen und den ICS-Link eintragen |
 | **Andere CalDAV-Server** (Nextcloud, Posteo, mailbox.org, GMX, web.de, Fastmail …) | Server-Adresse, Benutzer, Passwort |
 | **ICS-Abos** (Feiertage, Müllabfuhr, Vereine …) | Adresse des Abos |
 
-Sicherheit: Xeneon Deck liest nur, es ändert nichts im Kalender. Passwörter und Kalender-Links liegen verschlüsselt (Windows-DPAPI) in `%APPDATA%\XeneonDeck\calendar.json` und gehen nur per HTTPS an den Anbieter, nie an Widgets. Das app-spezifische Passwort lässt sich bei Apple jederzeit widerrufen. Die Windows-Kalender-App selbst kann eine fremde App nicht auslesen. Ihre Konten (Microsoft, Google, iCloud) lassen sich hier aber direkt verbinden. Technik: [WIDGETS.md](docs/WIDGETS.md#kalender-datenformat).
+Sicherheit: Xeneon Deck liest nur, es ändert nichts im Kalender. Der Code kann gar keine schreibenden Anfragen schicken. Ein app-spezifisches Apple-Passwort erlaubt bei Apple grundsätzlich auch Mail und Kontakte (nicht aber Apple-ID, Fotos oder iCloud Drive). Xeneon Deck schickt es deshalb nur an Apples Kalender-Server (`caldav.icloud.com`). Wer gar kein Passwort hergeben will, nimmt den öffentlichen Link: Der zeigt nur diesen einen Kalender, ist aber für jeden lesbar, der ihn kennt. Passwörter und Kalender-Links liegen verschlüsselt (Windows-DPAPI) in `%APPDATA%\XeneonDeck\calendar.json` und gehen nur per HTTPS an den Anbieter, nie an Widgets. Das app-spezifische Passwort lässt sich bei Apple jederzeit widerrufen. Die Windows-Kalender-App selbst kann eine fremde App nicht auslesen. Ihre Konten (Microsoft, Google, iCloud) lassen sich hier aber direkt verbinden. Technik: [WIDGETS.md](docs/WIDGETS.md#kalender-datenformat).
 
 ## System-Monitor
 

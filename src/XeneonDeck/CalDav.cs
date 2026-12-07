@@ -76,7 +76,18 @@ internal sealed class CalDavClient : IDisposable
         return string.Join('.', p[^Math.Min(take, p.Length)..]);
     }
 
-    internal bool MaySendCredentials(Uri u) => Site(u.Host) == _site && (u.Scheme == Uri.UriSchemeHttps || u.IsLoopback);
+    internal bool MaySendCredentials(Uri u)
+    {
+        if (u.Scheme != Uri.UriSchemeHttps && !u.IsLoopback || Site(u.Host) != _site) return false;
+        // Ein app-spezifisches Apple-Passwort gilt auch fuer Mail und Kontakte: nur an die Kalender-Server von Apple
+        return _site != "icloud.com" || ICloudCalDav.IsMatch(u.Host);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ICloudCalDav =
+        new(@"^(p\d+-)?caldav\.icloud\.com$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Nur lesende Anfragen; Schreiben (PUT, DELETE, MKCALENDAR ...) gibt es in diesem Client nicht.</summary>
+    private static readonly HashSet<string> ReadOnly = ["GET", "PROPFIND", "REPORT"];
 
     // ------------------------------------------------------------------ ICS
 
@@ -206,6 +217,7 @@ internal sealed class CalDavClient : IDisposable
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri url, string? body, string? depth, CancellationToken ct)
     {
+        if (!ReadOnly.Contains(method.Method)) throw new InvalidOperationException("Kalender werden nur gelesen: " + method.Method);
         for (var hop = 0; hop < 6; hop++)
         {
             CheckScheme(url);
