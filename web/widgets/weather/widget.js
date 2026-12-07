@@ -272,32 +272,13 @@ function renderDetails(c, d, wind) {
 }
 
 // ---------------------------------------------------------------- Blaettern
-var pager = $('pager'), idleTimer = null;
+// Blaettern, Punkte und Ruecksprung nach 45 s kommen aus Deck.pager (deck.js)
+var pager = $('pager');
 function pages() {
   return [$('main'), $('pgFacts'), $('pgHours'), $('pgDays')].filter(function (p, i) { return i === 0 || p.classList.contains('on'); });
 }
-function buildDots() {
-  var n = pages().length, dots = $('dots');
-  dots.classList.toggle('on', n > 1);
-  if (dots.children.length !== n) dots.innerHTML = new Array(n + 1).join('<i></i>');
-  updateDots();
-}
-function updateDots() {
-  var ps = pages(), y = pager.scrollTop + pager.clientHeight / 2, act = 0;
-  for (var i = 0; i < ps.length; i++) if (ps[i].offsetTop <= y) act = i;
-  var ds = $('dots').children;
-  for (var j = 0; j < ds.length; j++) ds[j].classList.toggle('on', j === act);
-}
-pager.addEventListener('scroll', function () {
-  updateDots();
-  // Nach einer Weile ohne Bedienung zurueck zur ersten Seite
-  clearTimeout(idleTimer);
-  if (pager.scrollTop > 0) idleTimer = setTimeout(function () { pager.scrollTo({ top: 0, behavior: 'smooth' }); }, 45000);
-}, { passive: true });
-$('dots').addEventListener('click', function (e) {
-  var p = pages()[Array.prototype.indexOf.call(this.children, e.target)];
-  if (p) pager.scrollTo({ top: p.offsetTop, behavior: 'smooth' });
-});
+var pagerCtl = Deck.pager(pager, { pages: pages, dots: $('dots') });
+function buildDots() { if (pagerCtl) pagerCtl.update(); }
 
 // Jetzt-Block so gross wie moeglich, ohne dass etwas abgeschnitten wird
 function fitNow() {

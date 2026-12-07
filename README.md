@@ -18,23 +18,15 @@ Eigene Widget-Oberfläche für den Corsair Xeneon Edge, ohne iCUE. Eine kleine W
 
 Weitere Widgets installieren: Einstellungen → **Allgemein → Eigene Widgets → Widget aus ZIP installieren…**
 
-## Aufbau
+## Dokumentation
 
-```
-src/XeneonDeck/      C#-Host: Tray, Edge-Fenster, Maus-Sperre, Touch, Fenster andocken, Dienste
-web/shell/           Oberfläche auf dem Edge (Widgets als iframes, Seiten, Stapel, Gesten)
-web/settings/        Einstellungen (Layout-Editor, Widget-Eigenschaften, Anmeldungen)
-web/shared/          deck.js (Widget-API), widget.css, widget.schema.json
-web/widgets/         Mitgelieferte Widgets: clock, spotify, weather, twitch, youtube, discord, streamdeck, window, sysmon
-templates/widget/    Vorlage für neue Widgets
-tools/               new-widget.ps1, check-web.js
-tests/               Unit-Tests (XeneonDeck.Tests), WebView2-Test (XeneonDeck.WebTests)
-docs/                ARCHITECTURE.md, WIDGETS.md (WIDGETS.en.md)
-```
+| Datei | Inhalt |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Aufbau der App, Ordner und Dateien, Origins und Sicherheit, Nachrichten, Konfiguration |
+| [docs/WIDGETS.md](docs/WIDGETS.md) | Widgets entwickeln: Manifest, Eigenschaften, Widget-API, Host-Funktionen |
+| [docs/DESIGN.md](docs/DESIGN.md) | Gestaltung: Mindestgrößen auf dem Edge, Verhalten bei jeder Kachelgröße, Blättern, Einstellungsseite |
 
-Eigene Widgets liegen außerhalb des Quellcodes in `%APPDATA%\XeneonDeck\widgets\`.
-
-Details zu Aufbau, Konfiguration und Nachrichten: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Jede Information steht an genau einer dieser Stellen, die anderen verweisen darauf.
 
 ## Starten
 
@@ -50,12 +42,13 @@ Fertige Version bauen (braucht die .NET-10-Desktop-Runtime):
 dotnet publish src/XeneonDeck -c Release -r win-x64 --self-contained false -o publish
 ```
 
-Prüfen (läuft auch bei jedem Push auf GitHub):
+Prüfen, in dieser Reihenfolge (1–3 laufen auch bei jedem Push auf GitHub):
 
 ```
-node tools/check-web.js                                # Skripte, JSON, widget.json gegen das Schema
-dotnet test tests/XeneonDeck.Tests                     # Unit-Tests
-dotnet run --project tests/XeneonDeck.WebTests         # Ende-zu-Ende in WebView2 (nur lokal)
+node tools/check-web.js                                # 1. Skripte, JSON, widget.json gegen das Schema
+dotnet build XeneonDeck.sln -warnaserror               # 2. Bauen wie die CI
+dotnet test tests/XeneonDeck.Tests                     # 3. Unit-Tests
+dotnet run --project tests/XeneonDeck.WebTests         # 4. Ende-zu-Ende in WebView2 (nur lokal), Rückgabe = Anzahl Fehler
 ```
 
 Läuft die App gerade, ist die Debug-EXE gesperrt: dann mit `-c Release` bauen und testen.
@@ -106,7 +99,7 @@ Alles Weitere (Manifest, Property-Typen, Widget-API, Regeln für Touch und Trans
 
 ## Seiten
 
-Im Layout-Editor gibt es über der Vorschau die Tabs „Seite 1, Seite 2 …“ und „+ Seite“. Neue Widgets landen auf der gerade gewählten Seite. Per Rechtsklick lässt sich ein Element auf eine andere Seite verschieben. Auf dem Edge wechselst du die Seite mit einer Wischgeste nach links oder rechts, unten blenden dabei kurz Punkte ein. Schieberegler (`setPointerCapture`) und Elemente mit `data-noswipe` lösen kein Wischen aus. Liegt das Virtual Stream Deck auf einer anderen Seite, wird es weggeparkt.
+Im Layout-Editor gibt es über der Vorschau die Tabs „Seite 1, Seite 2 …“ und „+ Seite“. Neue Widgets landen auf der gerade gewählten Seite. Per Rechtsklick lässt sich ein Element auf eine andere Seite verschieben. Auf dem Edge wechselst du die Seite mit einer Wischgeste nach links oder rechts, unten blenden dabei kurz Punkte ein. Liegt das Virtual Stream Deck auf einer anderen Seite, wird es weggeparkt.
 
 ## Twitch
 
@@ -116,13 +109,13 @@ Im Layout-Editor gibt es über der Vorschau die Tabs „Seite 1, Seite 2 …“ 
 
 ## Wetter
 
-Daten von [Open-Meteo](https://open-meteo.com), ohne Anmeldung. In den Einstellungen den Ort eintragen, also Stadt oder PLZ. Das Layout passt sich der Kachel an: Bei hohen Kacheln steht alles untereinander, bei 16:9 gibt es Jetzt und 7 Tage oben und die Stunden unten, bei sehr breiten Kacheln drei Spalten. Was in einer kleinen Kachel keinen Platz hat, landet auf eigenen Seiten darunter: Details (gefühlt, Luftfeuchte, Wind, Sonne) mit der Stundenvorhersage darunter, dann die 7 Tage. Dorthin kommt man per Wischen nach oben oder unten oder mit dem Mausrad. Punkte am rechten Rand zeigen, welche Seite gerade zu sehen ist, und lassen sich antippen. Nach 45 s ohne Bedienung springt das Widget zurück zur ersten Seite.
+Daten von [Open-Meteo](https://open-meteo.com), ohne Anmeldung. In den Einstellungen den Ort eintragen, also Stadt oder PLZ. Das Layout passt sich der Kachel an: Bei hohen Kacheln steht alles untereinander, bei 16:9 gibt es Jetzt und 7 Tage oben und die Stunden unten, bei sehr breiten Kacheln drei Spalten. Was in einer kleinen Kachel keinen Platz hat, landet auf eigenen Seiten darunter: Details (gefühlt, Luftfeuchte, Wind, Sonne) mit der Stundenvorhersage darunter, dann die 7 Tage. Dorthin kommt man per Wischen nach oben oder unten, wie in [DESIGN.md](docs/DESIGN.md#blättern) beschrieben.
 
 ## System-Monitor
 
-CPU (gesamt und je Kern, Takt), Grafikkarte (Last, Speicher, bei NVIDIA auch Temperatur, Leistung, Takt und Lüfter), Arbeitsspeicher, Netzwerk und Laufwerke, mit Verlauf der letzten Minute. Die Bereiche lassen sich einzeln abschalten und verteilen sich automatisch auf die Kachel. Ab einstellbaren Grenzwerten (Last, GPU-Temperatur) wird die Anzeige rot.
+CPU (gesamt und je Kern, Takt), Grafikkarte (Last, Speicher, bei NVIDIA auch Temperatur, Leistung, Takt und Lüfter), Arbeitsspeicher, Netzwerk und Laufwerke, mit Verlauf der letzten Minute. Unter „Bereiche“ wählst du, was angezeigt wird und in welcher Reihenfolge. Die Bereiche füllen die Kachel ohne Lücken. Ist sie zu klein, verteilen sie sich auf Seiten. Ab einstellbaren Grenzwerten (Last, GPU-Temperatur) wird die Anzeige rot.
 
-Gemessen wird ohne Adminrechte und ohne zusätzliche Treiber: CPU und GPU-Last über die Windows-Leistungsindikatoren wie im Task-Manager, NVIDIA-Werte über NVML aus dem Grafiktreiber (`SystemMonitor.cs`). CPU-Temperaturen gibt es deshalb nicht. Die Messung läuft nur, solange ein System-Monitor im Layout ist, und kostet etwa 8 ms pro Sekunde.
+CPU-Temperaturen gibt es nicht: Windows liefert sie nur über Treiber mit Adminrechten. Wie und wie oft gemessen wird: [WIDGETS.md](docs/WIDGETS.md#system-monitor-datenformat).
 
 ## YouTube und Browser-Widgets
 
@@ -146,4 +139,4 @@ Das Widget `web/widgets/window/` (Manifest `"native": "window"`) holt mit `Windo
 
 Mehrere Widgets können sich eine Kachel teilen. Dazu im Layout-Editor per Rechtsklick auf ein Widget „Stapeln auf …“ wählen. Gestapelte Widgets übernehmen Position, Größe und Seite des vorderen Widgets (`"stack": "<id>"` in der Konfiguration). Wer die Kachel verschiebt, verschiebt den ganzen Stapel. Über das Menü oder die Eigenschaften gibt es „Im Stapel nach vorne“ und „Aus Stapel lösen“, am vorderen Widget außerdem „Stapel auflösen“. Wird das vordere Widget entfernt, rückt das nächste nach.
 
-Auf dem Edge wechselt senkrechtes Wischen das Widget, mit der Maus geht es auch per Mausrad. Rechts blenden dabei kurz Punkte ein. Hat ein Widget eigenen scrollbaren Inhalt (Twitch-Liste, Wetter-Seiten), scrollt zuerst dieser Inhalt. Erst am oberen oder unteren Ende wechselt der Stapel, die Prüfung macht `shared/deck.js`. Über Bereichen, die die Berührung selbst schlucken (Twitch-Video, gemeldet per `swipeZone`), erkennt der Host die Geste über Raw Input (`RawTouch.VSwipe`). Widgets mit `"native"` im Manifest (Virtual Stream Deck, Fenster andocken) lassen sich nicht stapeln.
+Auf dem Edge wechselt senkrechtes Wischen das Widget, mit der Maus geht es auch per Mausrad. Rechts blenden dabei kurz Punkte ein. Hat ein Widget eigenen scrollbaren Inhalt (Twitch-Liste, Wetter-Seiten), scrollt zuerst dieser Inhalt, erst an seinem Ende wechselt der Stapel. Widgets mit `"native"` im Manifest (Virtual Stream Deck, Fenster andocken) lassen sich nicht stapeln.

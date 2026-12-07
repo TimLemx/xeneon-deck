@@ -32,12 +32,14 @@ Die Seiten sind unter virtuellen Adressen erreichbar (`WebHost`):
 | `https://widgets.xeneon.example` | alte gemeinsame Widget-Origin | nur `/shared/migrate.html` (Umzug) | – |
 | `https://host.xeneon.example` | – | `/wallpaper`: Hintergrundbild | – |
 
+Die Widget-Domain steht an drei Stellen, die gleich bleiben müssen (ein Unit-Test prüft das): `WidgetCatalog.Domain`, `WIDGET_DOMAIN` in `web/shell/index.html` und `iconUrl` in `web/settings/settings.js`. Die Widget-Origins werden bewusst nicht per `SetVirtualHostNameToFolderMapping` auf einen Ordner gelegt.
+
 Jeder Widget-Typ hat damit eigenen `localStorage` und kommt weder an die Daten noch an die Dateien eines anderen Typs. Ein Widget kann unter seiner Origin keine Dateien eines anderen Widgets laden (sonst liefe fremder Code mit seinen Daten).
 
 Wer mit wem spricht:
 - Der Host nimmt Nachrichten nur von `deck.xeneon.example` an (`WebMessageReceived` prüft `Source`).
 - Die Shell nimmt von einer Kachel nur Nachrichten an, wenn sie aus deren iframe und von der Origin ihres Typs kommen.
-- `deck.js` und `migrate.html` sprechen nur mit dem obersten Fenster auf `deck.xeneon.example`. Bettet ein Widget ein anderes Widget oder `migrate.html` selbst ein, antworten diese nicht.
+- `deck.js` und `migrate.html` sprechen nur mit dem obersten Fenster auf `deck.xeneon.example` (`window.parent === window.top`, `location.ancestorOrigins[0]`). Bettet ein Widget ein anderes Widget oder `migrate.html` selbst ein, antworten diese nicht.
 
 Alle WebViews teilen sich ein Profil in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
 
@@ -45,9 +47,23 @@ Alle WebViews teilen sich ein Profil in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
 
 **Widget-API-Version:** `WidgetCatalog.ApiVersion` (C#) und `Deck.version` (`deck.js`) sind gleich und werden erhöht, wenn Widgets etwas Neues voraussetzen können. Ein Unit-Test prüft, dass beide übereinstimmen.
 
-**Umzug alter Daten** (`web/shell/index.html`, `startMigration`): Früher lagen Widget-Daten im `localStorage` der Shell bzw. der gemeinsamen Origin `widgets.xeneon.example`. Beim ersten Start sammelt die Shell sie ein (`deck:migrate-export` an `migrate.html` auf der alten Origin), ordnet jeden Schlüssel einem Typ zu (`deck:<id>:…` über die Konfiguration, alte Schlüssel wie `ytVolume` oder `spw.*` über eine feste Tabelle), schreibt sie per `deck:migrate-import` auf die Origin des Typs und löscht danach die alten Daten (`deck:migrate-clear`). Erst dann starten die Widgets. Merker: `deck:storage-moved-v2` im `localStorage` der Shell. Gelingt der Umzug nicht in 8 s, starten die Widgets trotzdem, und beim nächsten Start wird es erneut versucht.
+**Umzug alter Daten** (`web/shell/index.html`, `startMigration`): Früher lagen Widget-Daten im `localStorage` der Shell bzw. der gemeinsamen Origin `widgets.xeneon.example`. Beim ersten Start sammelt die Shell sie ein (`deck:migrate-export` an `migrate.html` auf der alten Origin), ordnet jeden Schlüssel einem Typ zu (`deck:<id>:…` über die Konfiguration, alte Schlüssel wie `ytVolume` oder `spw.*` über die Tabellen `LEGACY_KEYS`/`LEGACY_PREFIXES`; neue alte Speicherorte dort nachtragen), schreibt sie per `deck:migrate-import` auf die Origin des Typs und löscht danach die alten Daten (`deck:migrate-clear`). Erst dann starten die Widgets. Merker: `deck:storage-moved-v2` im `localStorage` der Shell. Gelingt der Umzug nicht in 8 s, starten die Widgets trotzdem, und beim nächsten Start wird es erneut versucht.
 
 ## Dateien
+
+```
+src/XeneonDeck/      C#-Host: Tray, Edge-Fenster, Maus-Sperre, Touch, Fenster andocken, Integrationen
+web/shell/           Oberfläche auf dem Edge
+web/settings/        Einstellungen
+web/shared/          deck.js (Widget-API), widget.css, widget.schema.json, migrate.html
+web/widgets/         Mitgelieferte Widgets: clock, spotify, weather, twitch, youtube, discord, streamdeck, window, sysmon
+templates/widget/    Vorlage für neue Widgets
+tools/               new-widget.ps1, check-web.js
+tests/               Unit-Tests, WebView2-Test
+docs/                ARCHITECTURE.md (diese Datei), WIDGETS.md, DESIGN.md, je mit englischer Fassung (außer dieser)
+```
+
+Eigene Widgets liegen außerhalb des Quellcodes in `%APPDATA%\XeneonDeck\widgets\`.
 
 ### Host (`src/XeneonDeck/`)
 
@@ -90,7 +106,8 @@ Alle WebViews teilen sich ein Profil in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
 | `settings/integrations.js` | Eigene Eigenschafts-Typen mit Oberfläche (Anmelde-Boxen Spotify, Twitch, Discord), registriert in `DeckSettingsTypes` |
 | `shared/deck.js` | Brücke für Widgets (siehe [WIDGETS.md](WIDGETS.md)) |
 | `shared/migrate.html` | Umzug von `localStorage`-Daten zwischen Origins (`deck:migrate-export`, `-import`, `-clear`), nur für die Shell |
-| `shared/widget.css`, `shared/widget.schema.json` | Grundgerüst und Schema für Widgets |
+| `shared/widget.css` | Grundgerüst für Widgets: transparente Seite, `.deck-bg`, `.deck-btn`, Mindestgrößen aus [DESIGN.md](DESIGN.md) |
+| `shared/widget.schema.json` | Schema für `widget.json` |
 | `widgets/<typ>/` | Die mitgelieferten Widgets (`index.html`, `widget.js`, `style.css`, `widget.json`, `icon.svg`) |
 
 ### Tests und Werkzeuge
@@ -98,7 +115,7 @@ Alle WebViews teilen sich ein Profil in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
 | Pfad | Aufgabe |
 |---|---|
 | `tests/XeneonDeck.Tests` | Unit-Tests (xUnit): `WidgetCatalog` (Laden, Auslieferung, Pfad-Ausbrüche), `SecureStore`, `ConfigStore`, Abgleich der Versionen und Domains zwischen C# und JS |
-| `tests/XeneonDeck.WebTests` | Ende-zu-Ende in echtem WebView2 (Fenster außerhalb des Bildschirms): Shell, Widgets, eigenes Widget, Umzug, Angriffe aus einem Widget, Einstellungsseite. Mit `-- --screenshots <ordner>` stattdessen Bilder der Einstellungen (`Screenshots.cs`). Braucht einen Desktop, läuft nur lokal. |
+| `tests/XeneonDeck.WebTests` | Ende-zu-Ende in echtem WebView2 (Fenster außerhalb des Bildschirms): Shell, Widgets, eigenes Widget, Umzug, Angriffe aus einem Widget, Einstellungsseite. Mit `-- --screenshots <ordner>` stattdessen Bilder der Einstellungen und des System-Monitors in mehreren Kachelgrößen (`Screenshots.cs`). Braucht einen Desktop, läuft nur lokal. |
 | `tools/check-web.js` | Syntax aller Skripte, JSON, `widget.json` gegen das Schema (ohne Abhängigkeiten) |
 | `tools/new-widget.ps1` | Neues Widget aus `templates/widget` anlegen (`-User`: im Ordner für eigene Widgets) |
 | `.github/workflows/ci.yml` | Bei jedem Push: `check-web.js`, Build mit Warnungen als Fehler, Unit-Tests |

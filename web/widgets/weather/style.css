@@ -11,14 +11,10 @@ body {
 .muted { color: color-mix(in srgb, var(--text-color) 62%, transparent); }
 
 .wrap { position: absolute; inset: 0; container-type: size; }
-/* Seiten zum Blaettern: Was nicht in die Kachel passt, liegt darunter */
-.pager {
-  position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
-  scroll-snap-type: y mandatory; scrollbar-width: none;
-}
-.pager::-webkit-scrollbar { display: none; }
+/* Seiten zum Blaettern (Verhalten und Punkte: .deck-pager/.deck-dots in /shared/widget.css) */
+.pager { position: absolute; inset: 0; }
 main {
-  position: relative; height: 100%; display: grid; scroll-snap-align: start; scroll-snap-stop: always; gap: 4cqmin 5cqmin;
+  position: relative; height: 100%; display: grid; gap: 4cqmin 5cqmin;
   padding: 6cqmin 6cqmin 5cqmin;
   padding: max(10px, 6cqmin) max(12px, 6cqmin) max(10px, 5cqmin);
   /* Standard (hoch/quadratisch): untereinander */
@@ -57,7 +53,6 @@ body.no-hours.no-days main { grid-template-rows: minmax(0, 1fr); grid-template-a
 .page {
   display: none; position: relative; height: 100%; flex-direction: column; justify-content: center; overflow: hidden;
   padding: max(10px, 6cqmin) max(16px, 6cqmin) max(10px, 5cqmin);
-  scroll-snap-align: start; scroll-snap-stop: always;
 }
 .page.on { display: flex; }
 .page > section { flex: 1 1 auto; }
@@ -65,18 +60,6 @@ body.no-hours.no-days main { grid-template-rows: minmax(0, 1fr); grid-template-a
 #pgDays .days { flex: 0 0 auto; overflow: visible; }
 .hours.nochart .chart { display: none; }
 
-/* Seitenanzeige am rechten Rand */
-.dots {
-  position: absolute; right: max(3px, 1cqmin); top: 50%; transform: translateY(-50%);
-  display: none; flex-direction: column; align-items: center; gap: 2px;
-}
-.dots.on { display: flex; }
-.dots i { display: block; padding: 3px; cursor: pointer; }
-.dots i::before {
-  content: ""; display: block; width: 5px; height: 5px; border-radius: 3px; pointer-events: none;
-  background: color-mix(in srgb, var(--text-color) 35%, transparent); transition: height .25s ease, background .25s ease;
-}
-.dots i.on::before { height: 14px; background: var(--accent-color); }
 
 /* ---------- Details (eigene Seite) ---------- */
 .dgrid { flex: 1 1 auto; display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); align-content: center; gap: .9em 1.2em; font-size: var(--xfs, 16px); }
@@ -132,7 +115,7 @@ body.no-hours.no-days main { grid-template-rows: minmax(0, 1fr); grid-template-a
 
 .msg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 10%; font-size: clamp(15px, 7vmin, 40px); }
 body.state-msg .msg { display: flex; }
-body.state-msg .pager, body.state-msg .dots { visibility: hidden; }
+body.state-msg .pager, body.state-msg .deck-dots { visibility: hidden; }
 
 /* Animationen */
 .rays { transform-origin: 32px 32px; animation: spin 40s linear infinite; }

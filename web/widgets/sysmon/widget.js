@@ -3,69 +3,67 @@
   'use strict';
 
   const HISTORY = 60;          // Sekunden Verlauf
-  const grid = document.getElementById('grid');
   const hist = { cpu: [], gpu: [], ram: [], down: [], up: [] };
   let data = null;
-  let panels = [];             // sichtbare Bereiche in Reihenfolge
-  let built = '';
 
   const nf1 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
   const nf0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  // ---------------------------------------------------------------- Einstellungen
-
-  Deck.onSettings(() => {
-    document.documentElement.style.setProperty('--warn-color', Deck.get('warnColor', '#ff5d5d'));
-    document.body.classList.toggle('no-history', !Deck.bool('showHistory', true));
-    document.body.classList.toggle('no-cores', !Deck.bool('showCores', true));
-    built = '';   // Aufbau neu (Bereiche ein/aus)
-    render();
-  });
-
-  Deck.onHost((d) => {
-    if (!d || !d.sysmon || d.sysmon.starting) return;
-    data = d.sysmon;
-    push(hist.cpu, data.cpu?.load);
-    push(hist.gpu, data.gpu?.load);
-    push(hist.ram, data.ram?.total ? data.ram.used / data.ram.total * 100 : null);
-    push(hist.down, data.net?.down);
-    push(hist.up, data.net?.up);
-    document.body.classList.add('ready');
-    render();
-  });
-
-  function push(arr, v) {
-    arr.push(typeof v === 'number' ? v : null);
-    if (arr.length > HISTORY) arr.shift();
-  }
-
   // ---------------------------------------------------------------- Aufteilung
+  // Regeln (keine leeren Felder, Mindestgroesse, dann Seiten): docs/DESIGN.md#responsive-widgets
 
-  /** Raster, in dem die Bereiche am groessten werden (leicht breite Felder bevorzugt). */
-  function fitGrid(n) {
-    const W = grid.clientWidth || innerWidth, H = grid.clientHeight || innerHeight;
-    let best = { cols: 1, rows: n, score: -1 };
-    for (let cols = 1; cols <= n; cols++) {
-      const rows = Math.ceil(n / cols);
-      const score = Math.min(W / cols / 1.2, H / rows) - (cols * rows - n) * 0.5;   // leere Felder leicht bestrafen
-      if (score > best.score) best = { cols, rows, score };
-    }
-    grid.style.setProperty('--cols', best.cols);
-    grid.style.setProperty('--rows', best.rows);
+  const MIN_W = 260, MIN_H = 170;   // kleinster Bereich, in dem Werte noch in Mindestschrift passen
+  const pager = document.getElementById('pager');
+  const pagerCtl = Deck.pager(pager);
+  let layoutKey = '';
+
+  // row-gap traegt --gap nur, damit es hier aufgeloest in px ankommt (der Pager selbst ist kein Raster)
+  function gapPx() { return parseFloat(getComputedStyle(pager).rowGap) || 8; }
+
+  /** n Bereiche auf r Zeilen verteilen, vordere Zeilen bekommen weniger (wichtige Bereiche werden groesser). */
+  function rowsOf(n, r) {
+    const out = [], base = Math.floor(n / r), extra = n % r;
+    for (let i = 0; i < r; i++) out.push(base + (i >= r - extra ? 1 : 0));
+    return out;
   }
-  new ResizeObserver(() => fitGrid(Math.max(1, panels.length))).observe(grid);
+
+  /** Beste Zeilenaufteilung fuer n Bereiche auf W x H; jede Zeile wird ganz gefuellt. */
+  function bestRows(n, W, H, gap) {
+    let best = null;
+    for (let r = 1; r <= n; r++) {
+      const rows = rowsOf(n, r), h = (H - gap * (r + 1)) / r;
+      const w = (W - gap * (Math.max(...rows) + 1)) / Math.max(...rows);   // schmalster Bereich
+      const score = Math.min(w / 1.3, h);                                    // leicht breite Bereiche bevorzugt
+      if (!best || score > best.score) best = { rows, w, h, score };
+    }
+    return best;
+  }
+
+  /** Seiten mit je einer Zeilenaufteilung; so wenige Seiten wie moeglich, alle Bereiche mindestens MIN_W x MIN_H. */
+  function plan(list) {
+    const W = pager.clientWidth || innerWidth, H = pager.clientHeight || innerHeight, gap = gapPx();
+    const fits = (k) => { const b = bestRows(k, W, H, gap); return b.w >= MIN_W && b.h >= MIN_H; };
+    let per = list.length;
+    while (per > 1 && !fits(per)) per--;
+    const pages = Math.ceil(list.length / per), even = Math.ceil(list.length / pages), out = [];
+    for (let i = 0; i < list.length; i += even) {
+      const part = list.slice(i, i + even);
+      out.push({ list: part, rows: bestRows(part.length, W, H, gap).rows });
+    }
+    return out;
+  }
+
 
   // ---------------------------------------------------------------- Aufbau
 
+  const KNOWN = ['cpu', 'gpu', 'ram', 'net', 'disks'];
+
+  /** Gewaehlte Bereiche in Reihenfolge; ohne GPU-Werte kein leerer Bereich. */
   function wanted() {
-    const list = [];
-    if (Deck.bool('showCpu', true)) list.push('cpu');
-    if (Deck.bool('showGpu', true) && (!data || data.gpu)) list.push('gpu');   // ohne GPU-Werte kein leerer Bereich
-    if (Deck.bool('showRam', true)) list.push('ram');
-    if (Deck.bool('showNet', true)) list.push('net');
-    if (Deck.bool('showDisks', false)) list.push('disks');
-    return list;
+    let list = Deck.get('sections', ['cpu', 'gpu', 'ram', 'net']);
+    if (!Array.isArray(list)) list = ['cpu', 'gpu', 'ram', 'net'];
+    return list.filter((k, i) => KNOWN.includes(k) && list.indexOf(k) === i && (k !== 'gpu' || !data || data.gpu));
   }
 
   const GAUGE = '<div class="gauge"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="44"/>' +
@@ -85,28 +83,57 @@
     disks: () => `<div class="head"><span class="label">Laufwerke</span></div><div class="disks"></div>`,
   };
 
-  function build(list) {
-    grid.innerHTML = list.map((k) => `<section class="panel" data-k="${k}">${TEMPLATES[k]()}</section>`).join('');
-    panels = list;
-    fitGrid(list.length);
+  /** Seiten bauen: je Seite ein Raster mit kgV(Bereiche je Zeile) Spalten, jeder Bereich spannt seinen Anteil. */
+  function build(pages) {
+    pager.innerHTML = pages.map((pg) => {
+      const cols = pg.rows.reduce((a, b) => a * b / gcd(a, b), 1);
+      let i = 0, html = '';
+      pg.rows.forEach((count) => {
+        for (let c = 0; c < count; c++, i++) {
+          const k = pg.list[i];
+          html += `<section class="panel" data-k="${k}" style="grid-column: span ${cols / count}">${TEMPLATES[k]()}</section>`;
+        }
+      });
+      return `<div class="grid" style="--cols:${cols};--rows:${pg.rows.length}">${html}</div>`;
+    }).join('');
+    document.body.classList.toggle('paged', pages.length > 1);
+    pagerCtl.update();
   }
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 
   // ---------------------------------------------------------------- Anzeige
 
   function render() {
-    const list = wanted();
-    const key = list.join(',');
-    if (key !== built) { built = key; build(list); }
+    const pages = plan(wanted());
+    const key = JSON.stringify(pages);
+    if (key !== layoutKey) { layoutKey = key; build(pages); }
     if (!data) return;
     const warnLoad = Deck.num('warnLoad', 90, 50, 100);
-    for (const el of grid.children) {
+    for (const el of pager.querySelectorAll('.panel')) {
       const k = el.dataset.k;
       if (k === 'cpu') cpu(el, warnLoad);
       else if (k === 'gpu') gpu(el, warnLoad);
       else if (k === 'ram') ram(el, warnLoad);
       else if (k === 'net') net(el);
       else if (k === 'disks') disks(el);
+      fit(el);
     }
+  }
+
+  /**
+   * Was nicht passt, wird weggelassen statt abgeschnitten oder verkleinert: Kennzahlen stehen nach Wichtigkeit,
+   * zuerst wird auf eine Spalte umgestellt, dann von hinten ausgeblendet. Ebenso Laufwerke.
+   */
+  function fit(el) {
+    const box = el.querySelector('.facts, .disks');
+    if (!box) return;
+    const items = Array.from(box.children);
+    items.forEach((x) => { x.hidden = false; });
+    if (box.classList.contains('facts')) {
+      box.classList.remove('one');
+      if (box.scrollWidth > box.clientWidth + 1) box.classList.add('one');
+    }
+    for (let i = items.length - 1; i >= 0 && (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1); i--) items[i].hidden = true;
   }
 
   function gauge(el, pct, warnLoad) {
@@ -245,4 +272,32 @@
       .replace(/\bCPU\b|\bProcessor\b|@.*$|with Radeon.*$|\d+-Core/gi, '')
       .replace(/\s+/g, ' ').trim();
   }
+
+  // ---------------------------------------------------------------- Start (zuletzt, damit alles oben schon definiert ist)
+
+  Deck.onSettings(() => {
+    document.documentElement.style.setProperty('--warn-color', Deck.get('warnColor', '#ff5d5d'));
+    document.body.classList.toggle('no-history', !Deck.bool('showHistory', true));
+    document.body.classList.toggle('no-cores', !Deck.bool('showCores', true));
+    render();
+  });
+
+  Deck.onHost((d) => {
+    if (!d || !d.sysmon || d.sysmon.starting) return;
+    data = d.sysmon;
+    push(hist.cpu, data.cpu?.load);
+    push(hist.gpu, data.gpu?.load);
+    push(hist.ram, data.ram?.total ? data.ram.used / data.ram.total * 100 : null);
+    push(hist.down, data.net?.down);
+    push(hist.up, data.net?.up);
+    document.body.classList.add('ready');
+    render();
+  });
+
+  function push(arr, v) {
+    arr.push(typeof v === 'number' ? v : null);
+    if (arr.length > HISTORY) arr.shift();
+  }
+
+  new ResizeObserver(() => render()).observe(pager);
 })();

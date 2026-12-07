@@ -4,6 +4,8 @@
 
 A widget is a folder with an HTML page. Xeneon Deck shows each widget in its own tile (iframe) on the Edge. `widget.json` describes the settings, and the app builds the settings dialog from it. You only need C# if the widget needs something from the Windows host (see [Host integrations](#host-integrations)).
 
+This file covers the technical side. How a widget should look and behave at different tile sizes (minimum text size, arranging, paging) is in [DESIGN.en.md](DESIGN.en.md).
+
 ## Quick start
 
 **Your own widget** (no need to touch the source code; Xeneon Deck keeps running):
@@ -48,7 +50,7 @@ Shared files under `/shared/` (absolute paths):
 | File | Purpose |
 |---|---|
 | `/shared/deck.js` | Bridge to the app: settings, host state, gestures. **Required.** |
-| `/shared/widget.css` | Optional base styles: transparent page, `.deck-bg`, `.deck-btn`, theme variables |
+| `/shared/widget.css` | Optional base styles: transparent page, `.deck-bg`, `.deck-btn`, theme variables, minimum sizes (`--deck-fs-min`, `--deck-fs-value`, `--deck-touch`, see [DESIGN.en.md](DESIGN.en.md#the-device)) |
 | `/shared/widget.schema.json` | JSON schema for `widget.json`. With `"$schema": "../../shared/widget.schema.json"` your editor offers completion and validation (`new-widget.ps1 -User` points it to the repository). |
 
 ## widget.json
@@ -92,6 +94,7 @@ Each property has `key`, `type` and usually `label`, `group`, `default`, plus an
 | `number` | number | – |
 | `switch` | `true` / `false` | – |
 | `select` | `value` of the chosen option | `options: [{ value, label }]` |
+| `list` | Array of the enabled `value`s in the chosen order, e.g. `["gpu", "cpu"]` | `options: [{ value, label }]`. Each row has a switch and arrows for sorting. For sections whose selection and order the user decides. Needs `"api": 2`. |
 | `color` | `"#rrggbb"` | – |
 | `slider` | number | `min` (0), `max` (100), `step` (1), `unit`, `invert` |
 | `weblogin` | – (button only) | `url` (https), `title`, `button`: opens a normal window with keyboard in the shared browser profile, e.g. for a Google sign-in |
@@ -128,9 +131,21 @@ Values are stored in `%APPDATA%\XeneonDeck\config.json`. Set `"secret": true` fo
 | `Deck.load(key, fallback, legacyKey?)` / `Deck.save(key, value)` | Persistent storage per instance (JSON in `localStorage`). Use only after `onSettings`. `legacyKey`: old key that is read as long as there is no value of its own yet. |
 | `Deck.onHost(fn)` | `fn(data)`: state from the host, only for widgets with `auth`, `native` or `host` |
 | `Deck.standalone` | `true` if the page is not running in Xeneon Deck (opened directly in a browser). The `default` values apply and no host requests are made. |
-| `Deck.version` | Widget API version (currently `2`). For widgets that use newer features only when available. Version 2 added the manifest field `host`. |
+| `Deck.version` | Widget API version (currently `2`). For widgets that use newer features only when available. Version 2 added the manifest field `host`, the property type `list` and `Deck.pager`. |
 
 > **`localStorage`:** Each widget type has its own `localStorage` (its own origin), shared by all instances of that type. Use `Deck.load`/`Deck.save` for per-instance data. Data for all instances (e.g. a cache) may go straight into `localStorage`.
+
+### Pages inside a widget
+
+`Deck.pager(el, opts?)` turns `el` into a vertical stack of pages following the rules in [DESIGN.en.md](DESIGN.en.md#paging): snapping, dots on the right edge that can be tapped, back to the first page after 45 s, and at the end a swipe changes the widget stack. `el` needs `class="deck-pager"` and a fixed height (e.g. `position: absolute; inset: 0`); each child is one page with `height: 100%`.
+
+| Option | Meaning |
+|---|---|
+| `pages()` | Which children are currently pages. Default: all visible ones. |
+| `dots` | Your own element for the dots. Default: created next to `el`. |
+| `idleMs` | Idle time before jumping back, default `45000`, `0` = never |
+
+Returns `{ update(), show(i) }`. Call `update()` after every change to the pages. Examples: `web/widgets/sysmon/widget.js`, `web/widgets/weather/widget.js`. Needs `"api": 2`.
 
 ### Requests to shell and host
 
@@ -163,13 +178,10 @@ With `<html data-deck-theme>`, `deck.js` sets these CSS variables before every `
 
 ## Rules for the Edge
 
-- **Transparent background.** Keep `html` and `body` transparent. Put your background on its own layer (`<div class="deck-bg">`) with `opacity: var(--bg-opacity)`. That lets the Windows wallpaper show through and the shell's glass effect work. Give every widget the four standard properties `transparency`, `textColor`, `accentColor` and `backgroundColor` so everything looks consistent.
-- **Any tile size.** Tiles can be anything from `minSize` to 2560×720, tall or wide. Use `vmin`, `%` and `clamp()`, and switch layouts with a `ResizeObserver` where needed. Tile size in CSS pixels equals Edge pixels.
-- **Touch first.** Buttons at least about 56 px. No hover-only controls. `user-select: none`.
+Design and interaction (minimum text size, any tile size, transparency, touch, no keyboard, paging) are covered by [DESIGN.en.md](DESIGN.en.md). On the technical side:
+
 - **JavaScript without a build step.** Modern JavaScript works (`const`, arrow functions, `async`/`await`, ES modules via `<script type="module">`), since WebView2 is always a current Chromium. There is no bundler and no npm: put libraries as files into the widget folder.
-- **No keyboard.** The Edge window never gets focus while the mouse is locked (default). Text input belongs in `widget.json`, not in the widget. Use `weblogin` for sign-ins.
 - **Gestures belong to the app.** Horizontal swipes change the page, vertical swipes change the widget stack. Scrollable areas (`overflow: auto`) scroll first; the stack only changes at their end. Elements that handle dragging themselves need `data-noswipe` or call `setPointerCapture`. `input`, `select` and `textarea` (including `<input type="range">`) are excluded automatically.
-- **Don't keep focus.** Don't leave focus on buttons after a tap, otherwise a later focus change can make the browser scroll hidden areas into view. The clock widget shows how.
 - **Network.** `fetch` works as in Chrome; normal CORS rules apply. APIs without CORS need a host integration.
 - **Hidden does not mean paused.** Widgets on other pages or at the back of a stack keep running. Throttle expensive animations with `document.visibilityState` or an `IntersectionObserver`.
 - **Separate origin.** Each widget type runs on `https://<type>.widgets.xeneon.example`, the shell on `https://deck.xeneon.example`. A widget can reach neither the shell, nor the host interface (`chrome.webview`), nor other widgets' data or files; it only talks through `deck.js`. Only its own files and `/shared/*` are reachable; paths like `/shared/deck.js` work as usual.
@@ -188,7 +200,7 @@ If a widget needs something a web page cannot do (Windows APIs, named pipes, OAu
 
 1. **Write the integration:** a class implementing `IHostIntegration` (`Integrations/IHostIntegration.cs`):
    - `Name`: the value widgets put in `"auth"`, `"native"` or `"host"` in their manifest. `auth` for accounts, `native` for docked windows, `host` for everything else (data from the host).
-   - `StateFor(widgetId, forSettings)`: state for the widget, arrives as `Deck.onHost(d => d[Name])`. Never return tokens when `forSettings` is set.
+   - `StateFor(widgetId, forSettings)`: state for the widget, arrives as `Deck.onHost(d => d[Name])`. Never return tokens when `forSettings` is set. Do not return live readings at all for `forSettings` (`null`), otherwise the inspector rebuilds on every reading. Take expensive readings only while `StateFor` is being called (see `SystemMonitor`).
    - `Changed`: raise it when the state changes. The host batches and distributes it.
    - `HandleWidgetRequest`: the widget's `Deck.request({ type: '...' })`; return `true` if handled.
    - `HandleSettingsMessage`: messages from the settings page (e.g. `"myConnect"`).
@@ -217,12 +229,14 @@ A widget with `"host": "sysmon"` and `"api": 2` receives `Deck.onHost(d => d.sys
 
 Right after starting, `{ starting: true }` arrives. There are no CPU temperatures: Windows only provides them through drivers that need admin rights.
 
+Readings need no admin rights and no extra drivers (`SystemMonitor.cs`): CPU and GPU load come from the Windows performance counters like in Task Manager, NVIDIA values from NVML in the graphics driver. One reading costs about 8 ms. If no widget asks for values for 5 s, readings stop.
+
 ## Checklist before publishing
 
 - [ ] Folder name = type, final (lowercase letters, digits, `-`)
 - [ ] `widget.json` with `$schema`, `name`, `description`, `icon`, sensible `defaultSize`/`minSize`
 - [ ] Standard properties `transparency`, `textColor`, `accentColor`, `backgroundColor`
-- [ ] Looks good at `minSize`, at 760×720 and at 2560×720
+- [ ] Looks good at `minSize`, at 760×720 and at 2560×720, following [DESIGN.en.md](DESIGN.en.md): no text below `--deck-fs-min`, no empty cells, page rather than squeeze
 - [ ] Usable with touch only, without keyboard
 - [ ] Swiping over the widget changes page and stack; own drag areas use `data-noswipe`
 - [ ] Stored data via `Deck.load`/`Deck.save`

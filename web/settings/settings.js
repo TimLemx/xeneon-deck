@@ -618,6 +618,30 @@
     return '<span class="switch"><input type="checkbox" ' + attr + (checked ? ' checked' : '') + '><span></span></span>';
   }
 
+  /** Typ list: eingeschaltete Eintraege in ihrer Reihenfolge oben, danach die ausgeschalteten. */
+  function listHtml(p, value) {
+    var opts = p.options || [], on = Array.isArray(value) ? value.map(String) : [];
+    var find = function (v) { return opts.find(function (o) { return String(o.value) === v; }); };
+    var rows = on.map(find).filter(Boolean).concat(opts.filter(function (o) { return on.indexOf(String(o.value)) < 0; }));
+    return '<div class="plist" data-list="' + esc(p.key) + '">' + rows.map(function (o) {
+      return '<div class="pl-row" data-val="' + esc(o.value) + '">' + switchHtml('data-list-on', on.indexOf(String(o.value)) >= 0) +
+        '<span class="pl-name">' + esc(o.label) + '</span>' +
+        '<button class="btn icon" data-list-move="-1" title="Nach oben" aria-label="Nach oben">▲</button>' +
+        '<button class="btn icon" data-list-move="1" title="Nach unten" aria-label="Nach unten">▼</button></div>';
+    }).join('') + '</div>';
+  }
+
+  /** Wert einer list-Eigenschaft aus der Reihenfolge im Inspektor speichern. */
+  function saveList(box) {
+    var it = selected();
+    if (!it) return;
+    var rows = box.querySelectorAll('.pl-row'), val = [];
+    for (var i = 0; i < rows.length; i++) if (rows[i].querySelector('[data-list-on]').checked) val.push(rows[i].dataset.val);
+    it.settings = it.settings || {};
+    it.settings[box.dataset.list] = val;
+    save(80);
+  }
+
   function propHtml(p, value) {
     var a = 'data-prop="' + esc(p.key) + '"';
     // Eigene Typen (Anmeldungen) aus integrations.js
@@ -631,6 +655,8 @@
         return '<div class="row">' + label + '<select ' + a + '>' + (p.options || []).map(function (o) {
           return '<option value="' + esc(o.value) + '"' + (String(o.value) === String(value) ? ' selected' : '') + '>' + esc(o.label) + '</option>';
         }).join('') + '</select></div>';
+      case 'list':
+        return '<div class="row stack">' + label + listHtml(p, value) + '</div>';
       case 'color':
         return '<div class="row">' + label + '<input type="color" ' + a + ' value="' + esc(value || '#000000') + '"></div>';
       case 'slider':
@@ -757,6 +783,7 @@
       renderPreview(); updateItemList(); $('inspTitle').textContent = itemName('area', it); save(300);
       return;
     }
+    if (t.hasAttribute('data-list-on')) { saveList(t.closest('[data-list]')); return; }
     if (t.dataset.prop) {
       var m = manifest(it.type), p = m && (m.properties || []).find(function (x) { return x.key === t.dataset.prop; });
       var val;
@@ -791,6 +818,16 @@
     if (t.dataset.pickWindow) {
       var it = selected();
       if (it) { it.settings = it.settings || {}; it.settings.windowTitle = t.dataset.pickWindow; save(0); renderInspector(); }
+      return;
+    }
+    var mv = t.closest('[data-list-move]');
+    if (mv) {
+      var row = mv.closest('.pl-row'), dir = Number(mv.dataset.listMove);
+      var other = dir < 0 ? row.previousElementSibling : row.nextElementSibling;
+      if (other) {
+        row.parentNode.insertBefore(row, dir < 0 ? other : other.nextElementSibling);
+        saveList(row.closest('[data-list]'));
+      }
       return;
     }
     var wl = t.closest('[data-weblogin]');

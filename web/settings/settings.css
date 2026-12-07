@@ -231,6 +231,14 @@ input[type=text], input[type=password], input[type=number], select {
 input:focus, select:focus { outline: 2px solid rgba(124, 156, 255, .5); outline-offset: 0; border-color: transparent; }
 .row select { width: auto; min-width: 160px; max-width: 60%; }
 .row.stack select { width: 100%; max-width: none; }
+/* Eigenschaft list: Eintraege ein-/ausschalten und sortieren */
+.plist { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.pl-row { display: flex; align-items: center; gap: 10px; padding: 3px 4px 3px 10px; }
+.pl-row + .pl-row { border-top: 1px solid var(--line); }
+.pl-row .pl-name { flex: 1; }
+.pl-row:has(input:not(:checked)) .pl-name { color: var(--muted); }
+.pl-row .btn.icon { width: 28px; height: 28px; font-size: 10px; }
+.pl-row:first-child [data-list-move="-1"], .pl-row:last-child [data-list-move="1"] { visibility: hidden; }
 input[type=number] { font-variant-numeric: tabular-nums; }
 
 input[type=color] {

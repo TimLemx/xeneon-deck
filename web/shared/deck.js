@@ -1,30 +1,6 @@
 /*
- * Xeneon Deck – Widget-Bruecke. Vollstaendige Doku: docs/WIDGETS.md
- * Jedes Widget bindet dieses Skript ein und bekommt seine Einstellungen von der Shell:
- *
- *   Deck.onSettings(function (s) { ... });   // beim Start und bei jeder Aenderung
- *   Deck.get('title', 'Hallo');              // einzelner Wert mit Fallback
- *   Deck.bool('use24h', true);
- *   Deck.num('hours', 12, 6, 24);            // Zahl, auf [min, max] begrenzt
- *   Deck.onHost(function (data) { ... });    // Zustand vom Host (Stream Deck, Twitch-Token, Discord ...)
- *   Deck.request({ type: 'twitchRefresh' }); // Bitte an den Host (allgemein)
- *
- * Bequeme Varianten von Deck.request:
- *   Deck.log('Text');                        // Zeile in %LOCALAPPDATA%\XeneonDeck\log.txt
- *   Deck.browser({ rect, url, mobile, zoom });// echtes Browserfenster ueber die Flaeche rect legen
- *   Deck.browserCmd('back');                 // back | forward | reload | home | volume:0.5 | <URL>
- *   Deck.swipeZone(rect | null);             // Host erkennt Wischen ueber Flaechen, die Touch schlucken
- *   Deck.tapZones([{ id, x, y, w, h }]);     // Host erkennt Antippen dort -> Deck.onTap(function (id) {})
- *   Deck.rect(element);                      // { x, y, w, h } eines Elements fuer die Funktionen oben
- *   Deck.clear(true);                        // Glas-Effekt der Kachel aus (fuer eingebettete Videoplayer)
- *
- * Theme: Mit <html data-deck-theme> setzt deck.js die CSS-Variablen --text-color, --accent-color,
- * --bg-color und --bg-opacity aus den Standard-Eigenschaften textColor, accentColor, backgroundColor
- * und transparency – vor dem Aufruf der onSettings-Funktionen. Passt zu /shared/widget.css.
- *
- * Wischen nach links/rechts wechselt die Seite, nach oben/unten den Widget-Stapel. Gesten, die auf
- * einem Element mit setPointerCapture starten (Schieberegler), oder mit data-noswipe, loesen das nicht aus.
- *
+ * Xeneon Deck – Widget-Bruecke (Deck.*). Jedes Widget bindet dieses Skript ein.
+ * Funktionen, Theme-Variablen und Gesten: docs/WIDGETS.md (einzige Beschreibung, hier nicht wiederholen).
  * Ohne Shell (Datei direkt im Browser geoeffnet) gelten die Standardwerte aus widget.json.
  */
 (function () {
@@ -65,6 +41,24 @@
   }
 
   function empty(v) { return v === undefined || v === null || v === ''; }
+
+  /** CSS fuer Deck.pager, einmal je Seite; ein Widget kann es mit eigenen Regeln ueberschreiben. */
+  function pagerStyle() {
+    if (document.getElementById('deck-pager-style')) return;
+    var st = document.createElement('style');
+    st.id = 'deck-pager-style';
+    st.textContent =
+      '.deck-pager{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none}' +
+      '.deck-pager::-webkit-scrollbar{display:none}' +
+      '.deck-pager>*{scroll-snap-align:start;scroll-snap-stop:always}' +
+      // Punkte am rechten Rand; die Trefferflaeche ist breiter als der Punkt
+      '.deck-dots{position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:5;display:none;flex-direction:column;align-items:center}' +
+      '.deck-dots.on{display:flex}.deck-dots i{display:block;padding:3px 6px;cursor:pointer}' +
+      '.deck-dots i::before{content:"";display:block;width:6px;height:6px;border-radius:3px;pointer-events:none;' +
+      'background:color-mix(in srgb,var(--text-color,#fff) 35%,transparent);transition:height .25s ease,background .25s ease}' +
+      '.deck-dots i.on::before{height:16px;background:var(--accent-color,#7c9cff)}';
+    document.head.appendChild(st);
+  }
 
   window.Deck = {
     /** Version der Widget-API, z. B. fuer Widgets, die neuere Funktionen nur nutzen, wenn es sie gibt. */
@@ -110,6 +104,53 @@
     onHost: function (fn) {
       hostListeners.push(fn);
       if (hostData) { try { fn(hostData); } catch (e) { console.error(e); } }
+    },
+    /**
+     * Senkrechtes Blaettern, wenn nicht alles in die Kachel passt (Gestaltungsregel: docs/DESIGN.md).
+     * el: Container mit class="deck-pager", jedes sichtbare Kind ist eine Seite (volle Kachelhoehe).
+     * opts.pages(): welche Kinder Seiten sind (Standard: alle sichtbaren), opts.dots: eigenes Element fuer die Punkte,
+     * opts.idleMs: nach so langer Ruhe zurueck zur ersten Seite (Standard 45 s, 0 = nie).
+     * Rueckgabe: { update() nach Aenderung der Seiten, show(i) }. Am Ende der Seiten wechselt Wischen den Stapel.
+     */
+    pager: function (el, opts) {
+      opts = opts || {};
+      pagerStyle();
+      var dots = opts.dots;
+      if (!dots) {
+        dots = document.createElement('div');
+        el.parentNode.appendChild(dots);
+      }
+      dots.classList.add('deck-dots');
+      var idleMs = opts.idleMs === undefined ? 45000 : opts.idleMs, idle = null;
+      function pages() {
+        return opts.pages ? opts.pages() : Array.prototype.filter.call(el.children, function (c) { return c.offsetParent !== null; });
+      }
+      function mark() {
+        var ps = pages(), y = el.scrollTop + el.clientHeight / 2, act = 0;
+        for (var i = 0; i < ps.length; i++) if (ps[i].offsetTop <= y) act = i;
+        for (var j = 0; j < dots.children.length; j++) dots.children[j].classList.toggle('on', j === act);
+      }
+      function update() {
+        var n = pages().length;
+        dots.classList.toggle('on', n > 1);
+        if (dots.children.length !== n) dots.innerHTML = new Array(n + 1).join('<i></i>');
+        mark();
+      }
+      function show(i) {
+        var p = pages()[i];
+        if (p) el.scrollTo({ top: p.offsetTop, behavior: 'smooth' });
+      }
+      el.addEventListener('scroll', function () {
+        mark();
+        clearTimeout(idle);
+        if (idleMs && el.scrollTop > 0) idle = setTimeout(function () { show(0); }, idleMs);
+      }, { passive: true });
+      dots.addEventListener('click', function (e) {
+        var i = Array.prototype.indexOf.call(dots.children, e.target.closest('i'));
+        if (i >= 0) show(i);
+      });
+      update();
+      return { update: update, show: show };
     },
     /** Glas-Effekt der Kachel abschalten (fuer eingebettete Videoplayer). */
     clear: function (on) {

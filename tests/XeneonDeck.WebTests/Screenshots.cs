@@ -76,7 +76,7 @@ internal static class Screenshots
             {
                 var sample = sampler.Sample();
                 var native = new JsonObject();
-                foreach (var id in new[] { "sm-gross", "sm-breit", "sm-klein", "sm-hoch", "sm-mini" })
+                foreach (var id in new[] { "sm-gross", "sm-breit", "sm-drei", "sm-hoch", "sm-mini", "sm-platten" })
                     native[id] = new JsonObject { ["sysmon"] = sample.DeepClone() };
                 core.PostWebMessageAsJson(new JsonObject { ["type"] = "native", ["native"] = native }.ToJsonString());
                 await Task.Delay(1000);
@@ -85,19 +85,18 @@ internal static class Screenshots
         await Shot("8-sysmon", 2560, 720);
     }
 
-    /// <summary>Shell-Konfiguration: fuenf System-Monitore in typischen Groessen auf einer Seite.</summary>
+    /// <summary>Shell-Konfiguration: System-Monitore in typischen Groessen, mit 1 bis 5 Bereichen und Seiten (sm-mini).</summary>
     private static JsonObject SysmonShell() => new()
     {
         ["type"] = "config",
         ["config"] = JsonNode.Parse("""
             { "gap": 8, "radius": 18, "pages": 1, "background": "#20242c", "backgroundMode": "color", "widgets": [
-              { "id": "sm-gross", "type": "sysmon", "x": 0, "y": 0, "w": 1280, "h": 720, "settings": {} },
-              { "id": "sm-breit", "type": "sysmon", "x": 1280, "y": 0, "w": 1280, "h": 240, "settings": { "showDisks": true } },
-              { "id": "sm-klein", "type": "sysmon", "x": 1280, "y": 240, "w": 480, "h": 480, "settings": { "showNet": false } },
-              { "id": "sm-hoch", "type": "sysmon", "x": 1760, "y": 240, "w": 320, "h": 480,
-                "settings": { "showGpu": false, "showRam": false, "showNet": false } },
-              { "id": "sm-mini", "type": "sysmon", "x": 2080, "y": 240, "w": 480, "h": 480,
-                "settings": { "showCpu": false, "showGpu": false, "showRam": false, "showNet": false, "showDisks": true } } ] }
+              { "id": "sm-gross", "type": "sysmon", "x": 0, "y": 0, "w": 1280, "h": 720, "settings": { "sections": ["cpu", "gpu", "ram", "net", "disks"] } },
+              { "id": "sm-breit", "type": "sysmon", "x": 1280, "y": 0, "w": 1280, "h": 240, "settings": {} },
+              { "id": "sm-drei", "type": "sysmon", "x": 1280, "y": 240, "w": 640, "h": 480, "settings": { "sections": ["gpu", "cpu", "ram"] } },
+              { "id": "sm-hoch", "type": "sysmon", "x": 1920, "y": 240, "w": 320, "h": 480, "settings": { "sections": ["ram", "cpu"] } },
+              { "id": "sm-mini", "type": "sysmon", "x": 2240, "y": 240, "w": 320, "h": 240, "settings": {} },
+              { "id": "sm-platten", "type": "sysmon", "x": 2240, "y": 480, "w": 320, "h": 240, "settings": { "sections": ["disks"] } } ] }
             """),
         ["manifests"] = WidgetCatalog.Manifests.DeepClone(),
         ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 },

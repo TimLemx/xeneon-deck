@@ -4,6 +4,8 @@
 
 Ein Widget ist ein Ordner mit einer HTML-Seite. Xeneon Deck zeigt jedes Widget in einer eigenen Kachel (iframe) auf dem Edge. Die Einstellungen beschreibt `widget.json`, den Dialog dafür baut die App selbst. C# braucht man nur, wenn das Widget etwas vom Windows-Host braucht (siehe [Host-Funktionen](#host-funktionen)).
 
+Diese Datei beschreibt die Technik. Wie ein Widget aussehen und sich bei verschiedenen Kachelgrößen verhalten soll (Mindestschrift, Anordnen, Blättern), steht in [DESIGN.md](DESIGN.md).
+
 ## Schnellstart
 
 **Eigenes Widget** (ohne den Quellcode anzufassen, Xeneon Deck läuft einfach weiter):
@@ -48,7 +50,7 @@ Gemeinsame Dateien unter `/shared/` (absolute Pfade):
 | Datei | Zweck |
 |---|---|
 | `/shared/deck.js` | Brücke zur App: Einstellungen, Host-Zustand, Gesten. **Pflicht.** |
-| `/shared/widget.css` | Optionales Grundgerüst: transparente Seite, `.deck-bg`, `.deck-btn`, Theme-Variablen |
+| `/shared/widget.css` | Optionales Grundgerüst: transparente Seite, `.deck-bg`, `.deck-btn`, Theme-Variablen, Mindestgrößen (`--deck-fs-min`, `--deck-fs-value`, `--deck-touch`, siehe [DESIGN.md](DESIGN.md#das-gerät)) |
 | `/shared/widget.schema.json` | JSON-Schema für `widget.json`. Mit `"$schema": "../../shared/widget.schema.json"` gibt es Autovervollständigung im Editor (`new-widget.ps1 -User` trägt den Pfad zum Repository ein). |
 
 ## widget.json
@@ -92,6 +94,7 @@ Jede Eigenschaft hat `key`, `type` und meist `label`, `group`, `default` und opt
 | `number` | Zahl | – |
 | `switch` | `true` / `false` | – |
 | `select` | `value` der gewählten Option | `options: [{ value, label }]` |
+| `list` | Array der eingeschalteten `value`s in der gewählten Reihenfolge, z. B. `["gpu", "cpu"]` | `options: [{ value, label }]`. Jede Zeile hat einen Schalter und Pfeile zum Sortieren. Für Bereiche, deren Auswahl und Reihenfolge der Nutzer bestimmt. Braucht `"api": 2`. |
 | `color` | `"#rrggbb"` | – |
 | `slider` | Zahl | `min` (0), `max` (100), `step` (1), `unit`, `invert` |
 | `weblogin` | – (nur Knopf) | `url` (https), `title`, `button`: öffnet ein normales Fenster mit Tastatur im gemeinsamen Browser-Profil, z. B. für Google-Login |
@@ -128,9 +131,21 @@ Werte stehen in `%APPDATA%\XeneonDeck\config.json`. Für API-Schlüssel und Toke
 | `Deck.load(key, fallback, legacyKey?)` / `Deck.save(key, value)` | Dauerhafter Speicher je Instanz (JSON in `localStorage`). Erst ab `onSettings` verwenden. `legacyKey`: alter Schlüssel, der gelesen wird, solange es noch keinen eigenen Wert gibt. |
 | `Deck.onHost(fn)` | `fn(data)`: Zustand vom Host, nur bei Widgets mit `auth`, `native` oder `host` |
 | `Deck.standalone` | `true`, wenn die Seite nicht in Xeneon Deck läuft (direkt im Browser geöffnet). Dann gelten die `default`-Werte, Anfragen an den Host passieren nicht. |
-| `Deck.version` | Version der Widget-API (zurzeit `2`). Für Widgets, die neuere Funktionen nur nutzen, wenn es sie gibt. Version 2 brachte das Manifest-Feld `host`. |
+| `Deck.version` | Version der Widget-API (zurzeit `2`). Für Widgets, die neuere Funktionen nur nutzen, wenn es sie gibt. Version 2 brachte das Manifest-Feld `host`, den Eigenschaftstyp `list` und `Deck.pager`. |
 
 > **`localStorage`:** Jeder Widget-Typ hat seinen eigenen `localStorage` (eigene Origin), den sich aber alle Instanzen dieses Typs teilen. Für Daten je Instanz `Deck.load`/`Deck.save` nehmen. Daten für alle Instanzen (z. B. ein Cache) dürfen direkt in `localStorage`.
+
+### Seiten im Widget
+
+`Deck.pager(el, opts?)` macht aus `el` einen senkrechten Seitenstapel nach den Regeln in [DESIGN.md](DESIGN.md#blättern): Einrasten, Punkte am rechten Rand zum Antippen, nach 45 s zurück zur ersten Seite, am Ende wechselt Wischen den Widget-Stapel. `el` braucht `class="deck-pager"`, eine feste Höhe (z. B. `position: absolute; inset: 0`), und jedes Kind ist eine Seite mit `height: 100%`.
+
+| Option | Bedeutung |
+|---|---|
+| `pages()` | Welche Kinder gerade Seiten sind. Standard: alle sichtbaren. |
+| `dots` | Eigenes Element für die Punkte. Standard: wird neben `el` angelegt. |
+| `idleMs` | Ruhezeit bis zum Rücksprung, Standard `45000`, `0` = nie |
+
+Rückgabe: `{ update(), show(i) }`. `update()` nach jeder Änderung an den Seiten aufrufen. Beispiele: `web/widgets/sysmon/widget.js`, `web/widgets/weather/widget.js`. Braucht `"api": 2`.
 
 ### Bitten an Shell und Host
 
@@ -163,13 +178,10 @@ Mit `<html data-deck-theme>` setzt `deck.js` vor jedem `onSettings` die CSS-Vari
 
 ## Regeln für das Edge
 
-- **Transparenter Hintergrund.** `html` und `body` bleiben transparent. Den eigenen Hintergrund als eigene Ebene (`<div class="deck-bg">`) mit `opacity: var(--bg-opacity)` anlegen. So scheint der Windows-Hintergrund durch, und der Glas-Effekt der Shell wirkt. Ein Widget sollte die vier Standard-Eigenschaften `transparency`, `textColor`, `accentColor` und `backgroundColor` haben, dann sieht alles einheitlich aus.
-- **Jede Kachelgröße.** Kacheln können von `minSize` bis 2560×720 alles sein, hoch oder breit. Größen mit `vmin`, `%` und `clamp()` angeben und bei Bedarf per `ResizeObserver` das Layout umschalten. Die Kachelgröße in CSS-Pixeln entspricht den Edge-Pixeln.
-- **Touch zuerst.** Knöpfe mindestens etwa 56 px groß. Kein Hover als einzige Bedienung. `user-select: none`.
+Gestaltung und Bedienung (Mindestschrift, jede Kachelgröße, Transparenz, Touch, keine Tastatur, Blättern) regelt [DESIGN.md](DESIGN.md). Technisch gilt außerdem:
+
 - **JavaScript ohne Build-Schritt.** Modernes JavaScript geht (`const`, Pfeilfunktionen, `async`/`await`, ES-Module mit `<script type="module">`), denn WebView2 ist immer ein aktuelles Chromium. Einen Bundler oder npm-Pakete gibt es nicht: Bibliotheken als Datei in den Widget-Ordner legen.
-- **Keine Tastatur.** Das Edge-Fenster bekommt nie den Fokus, solange die Maus gesperrt ist (Standard). Texteingaben gehören in `widget.json`, nicht ins Widget. Für Anmeldungen gibt es `weblogin`.
 - **Gesten gehören der App.** Waagerecht wischen wechselt die Seite, senkrecht den Widget-Stapel. Scrollbare Bereiche (`overflow: auto`) scrollen zuerst, erst am Ende wechselt der Stapel. Elemente, die selbst ziehen, brauchen `data-noswipe` oder rufen `setPointerCapture` auf. `input`, `select` und `textarea` (also auch `<input type="range">`) sind automatisch ausgenommen.
-- **Fokus nicht festhalten.** Nach dem Antippen den Fokus nicht auf Knöpfen lassen, sonst kann der Browser bei einem späteren Fokuswechsel versteckte Bereiche ins Bild scrollen. Die Uhr zeigt ein Beispiel.
 - **Netzwerk.** `fetch` funktioniert wie in Chrome. Es gelten die normalen CORS-Regeln. APIs ohne CORS-Freigabe brauchen eine Host-Funktion.
 - **Unsichtbar heißt nicht pausiert.** Widgets auf anderen Seiten oder hinten im Stapel laufen weiter. Teure Animationen bei `document.visibilityState` bzw. per `IntersectionObserver` drosseln.
 - **Eigene Origin.** Jeder Widget-Typ läuft unter `https://<typ>.widgets.xeneon.example`, die Shell unter `https://deck.xeneon.example`. Ein Widget kommt weder an die Shell noch an die Host-Schnittstelle (`chrome.webview`) noch an Daten oder Dateien anderer Widgets. Es spricht nur über `deck.js`. Erreichbar sind nur die eigenen Dateien und `/shared/*`, Pfade wie `/shared/deck.js` funktionieren wie gewohnt.
@@ -188,7 +200,7 @@ Braucht ein Widget etwas, das eine Webseite nicht kann (Windows-APIs, Named Pipe
 
 1. **Integration schreiben:** eine Klasse, die `IHostIntegration` umsetzt (`Integrations/IHostIntegration.cs`):
    - `Name`: Wert, den Widgets als `"auth"`, `"native"` oder `"host"` im Manifest angeben. `auth` für Konten, `native` für angedockte Fenster, `host` für alles andere (Daten vom Host).
-   - `StateFor(widgetId, forSettings)`: Zustand für das Widget, kommt dort als `Deck.onHost(d => d[Name])` an. Bei `forSettings` keine Tokens liefern.
+   - `StateFor(widgetId, forSettings)`: Zustand für das Widget, kommt dort als `Deck.onHost(d => d[Name])` an. Bei `forSettings` keine Tokens liefern. Laufende Messwerte bei `forSettings` gar nicht liefern (`null`), sonst baut sich der Inspektor bei jeder Messung neu auf. Teure Messungen nur, solange `StateFor` abgefragt wird (Vorbild `SystemMonitor`).
    - `Changed`: auslösen, wenn sich der Zustand ändert. Der Host bündelt und verteilt ihn.
    - `HandleWidgetRequest`: `Deck.request({ type: '...' })` des Widgets, `true` = erledigt.
    - `HandleSettingsMessage`: Nachrichten der Einstellungsseite (z. B. `"meinConnect"`).
@@ -217,12 +229,14 @@ Ein Widget mit `"host": "sysmon"` und `"api": 2` bekommt jede Sekunde `Deck.onHo
 
 Direkt nach dem Start kommt `{ starting: true }`. CPU-Temperaturen gibt es nicht: Windows liefert sie nur über Treiber mit Adminrechten.
 
+Gemessen wird ohne Adminrechte und ohne zusätzliche Treiber (`SystemMonitor.cs`): CPU- und GPU-Last über die Windows-Leistungsindikatoren wie im Task-Manager, NVIDIA-Werte über NVML aus dem Grafiktreiber. Eine Messung kostet etwa 8 ms. Fragt 5 s lang kein Widget nach Werten, hält die Messung an.
+
 ## Checkliste vor dem Veröffentlichen
 
 - [ ] Ordnername = Typ, endgültig gewählt (Kleinbuchstaben, Ziffern, `-`)
 - [ ] `widget.json` mit `$schema`, `name`, `description`, `icon`, sinnvollem `defaultSize`/`minSize`
 - [ ] Standard-Eigenschaften `transparency`, `textColor`, `accentColor`, `backgroundColor`
-- [ ] Sieht bei `minSize`, bei 760×720 und bei 2560×720 gut aus
+- [ ] Sieht bei `minSize`, bei 760×720 und bei 2560×720 gut aus, nach [DESIGN.md](DESIGN.md): keine Schrift unter `--deck-fs-min`, keine leeren Felder, lieber blättern als quetschen
 - [ ] Bedienbar nur mit Touch, ohne Tastatur
 - [ ] Wischen über das Widget wechselt Seite und Stapel; eigene Ziehbereiche mit `data-noswipe`
 - [ ] Gespeicherte Daten über `Deck.load`/`Deck.save`

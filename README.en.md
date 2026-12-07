@@ -20,23 +20,15 @@ A custom widget dashboard for the Corsair Xeneon Edge that does not need iCUE. A
 
 Installing more widgets: settings → **Allgemein → Eigene Widgets → Widget aus ZIP installieren…** (General → Own widgets → Install widget from ZIP).
 
-## Layout
+## Documentation
 
-```
-src/XeneonDeck/      C# host: tray, Edge window, mouse lock, touch, window docking, integrations
-web/shell/           UI on the Edge (widgets as iframes, pages, stacks, gestures)
-web/settings/        Settings (layout editor, widget properties, sign-ins)
-web/shared/          deck.js (widget API), widget.css, widget.schema.json
-web/widgets/         Bundled widgets: clock, spotify, weather, twitch, youtube, discord, streamdeck, window, sysmon
-templates/widget/    Template for new widgets
-tools/               new-widget.ps1, check-web.js
-tests/               Unit tests (XeneonDeck.Tests), WebView2 test (XeneonDeck.WebTests)
-docs/                ARCHITECTURE.md, WIDGETS.md (WIDGETS.en.md)
-```
+| File | Contents |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (German) | How the app is built, folders and files, origins and security, messages, configuration |
+| [docs/WIDGETS.en.md](docs/WIDGETS.en.md) | Writing widgets: manifest, properties, widget API, host functions |
+| [docs/DESIGN.en.md](docs/DESIGN.en.md) | Design: minimum sizes on the Edge, behaviour at every tile size, paging, settings page |
 
-Your own widgets live outside the source code in `%APPDATA%\XeneonDeck\widgets\`.
-
-Architecture, configuration and message protocol: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (German).
+Each piece of information lives in exactly one of these places; the others link to it.
 
 ## Running
 
@@ -52,12 +44,13 @@ Release build (needs the .NET 10 Desktop Runtime):
 dotnet publish src/XeneonDeck -c Release -r win-x64 --self-contained false -o publish
 ```
 
-Checks (also run on every push to GitHub):
+Checks, in this order (1–3 also run on every push to GitHub):
 
 ```
-node tools/check-web.js                                # scripts, JSON, widget.json against the schema
-dotnet test tests/XeneonDeck.Tests                     # unit tests
-dotnet run --project tests/XeneonDeck.WebTests         # end-to-end in WebView2 (local only)
+node tools/check-web.js                                # 1. scripts, JSON, widget.json against the schema
+dotnet build XeneonDeck.sln -warnaserror               # 2. build like CI
+dotnet test tests/XeneonDeck.Tests                     # 3. unit tests
+dotnet run --project tests/XeneonDeck.WebTests         # 4. end-to-end in WebView2 (local only), exit code = number of failures
 ```
 
 While the app is running, the debug EXE is locked: build and test with `-c Release` instead.
@@ -106,7 +99,7 @@ Everything else (manifest, property types, widget API, rules for touch and trans
 
 ## Pages
 
-Above the preview in the layout editor there are tabs "Seite 1, Seite 2 …" (page) and "+ Seite". New widgets go to the selected page. Right-click an item to move it to another page. On the Edge, swipe left or right to change pages; dots appear briefly at the bottom. Sliders (`setPointerCapture`) and elements with `data-noswipe` do not trigger a swipe. If the Virtual Stream Deck is on another page, it is moved out of sight.
+Above the preview in the layout editor there are tabs "Seite 1, Seite 2 …" (page) and "+ Seite". New widgets go to the selected page. Right-click an item to move it to another page. On the Edge, swipe left or right to change pages; dots appear briefly at the bottom. If the Virtual Stream Deck is on another page, it is moved out of sight.
 
 ## Twitch
 
@@ -116,13 +109,13 @@ Above the preview in the layout editor there are tabs "Seite 1, Seite 2 …" (pa
 
 ## Weather
 
-Data from [Open-Meteo](https://open-meteo.com), no account needed. Enter a city or postcode in the settings. The layout adapts to the tile: tall tiles stack everything, 16:9 tiles show now and 7 days on top with hours below, very wide tiles use three columns. What does not fit in a small tile moves to extra pages below (details, hourly forecast, 7 days), reachable by swiping up/down or with the mouse wheel. Dots on the right show the current page and can be tapped. After 45 s without input the widget returns to the first page.
+Data from [Open-Meteo](https://open-meteo.com), no account needed. Enter a city or postcode in the settings. The layout adapts to the tile: tall tiles stack everything, 16:9 tiles show now and 7 days on top with hours below, very wide tiles use three columns. What does not fit in a small tile moves to extra pages below (details, hourly forecast, 7 days), reachable by swiping up/down as described in [DESIGN.en.md](docs/DESIGN.en.md#paging).
 
 ## System monitor
 
-CPU (total and per core, clock), graphics card (load, memory, on NVIDIA also temperature, power, clock and fan), RAM, network and drives, with a history of the last minute. Each section can be switched off; they arrange themselves to fit the tile. Above adjustable limits (load, GPU temperature) the display turns red.
+CPU (total and per core, clock), graphics card (load, memory, on NVIDIA also temperature, power, clock and fan), RAM, network and drives, with a history of the last minute. Under "Bereiche" (sections) you choose what is shown and in which order. The sections fill the tile without gaps; if it is too small, they spread over pages. Above adjustable limits (load, GPU temperature) the display turns red.
 
-Readings need no admin rights and no extra drivers: CPU and GPU load come from the Windows performance counters like in Task Manager, NVIDIA values from NVML in the graphics driver (`SystemMonitor.cs`). That is why there are no CPU temperatures. Readings are only taken while a system monitor is in the layout and cost about 8 ms per second.
+There are no CPU temperatures: Windows only provides them through drivers with admin rights. How and how often readings are taken: [WIDGETS.en.md](docs/WIDGETS.en.md#system-monitor-data-format).
 
 ## YouTube and browser widgets
 
@@ -146,4 +139,4 @@ The widget `web/widgets/window/` (manifest `"native": "window"`) uses `WindowDoc
 
 Several widgets can share one tile. In the layout editor, right-click a widget and choose "Stapeln auf …" (stack onto). Stacked widgets take position, size and page from the front widget (`"stack": "<id>"` in the configuration). Moving the tile moves the whole stack.
 
-On the Edge, swipe vertically (or use the mouse wheel) to change the widget; dots appear briefly on the right. If a widget has its own scrollable content, that content scrolls first and the stack only changes at the top or bottom (checked by `shared/deck.js`). Over areas that swallow touch themselves (Twitch video, reported via `Deck.swipeZone`), the host detects the gesture through raw input (`RawTouch.VSwipe`). Widgets with `"native"` in their manifest cannot be stacked.
+On the Edge, swipe vertically (or use the mouse wheel) to change the widget; dots appear briefly on the right. If a widget has its own scrollable content, that content scrolls first and the stack only changes at its end. Widgets with `"native"` in their manifest cannot be stacked.

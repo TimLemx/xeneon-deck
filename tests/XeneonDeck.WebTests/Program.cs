@@ -162,19 +162,53 @@ internal static class Program
         // System-Monitor: Host-Daten (data.sysmon) kommen ueber die Shell nur bei diesem Widget an
         if (Frame("sysmon") is { } sm)
         {
-            core.PostWebMessageAsJson("""
+            const string smData = """
                 { "type": "native", "native": { "sm-1": { "sysmon": {
                   "cpu": { "name": "Test-CPU", "load": 42, "cores": [10, 95], "mhz": 4600, "threads": 2 },
                   "gpu": { "name": "Test-GPU", "load": 7, "temp": 90 },
                   "ram": { "used": 8589934592, "total": 17179869184 }, "net": { "down": 1250000, "up": 0 }, "disks": [], "uptime": 3700 } } } }
-                """);
+                """;
+            core.PostWebMessageAsJson(smData);
             await Task.Delay(800);
-            var smText = await Eval(sm, "document.getElementById('grid').textContent.replace(/\\s+/g, ' ')");
+            var smText = await Eval(sm, "document.getElementById('pager').textContent.replace(/\\s+/g, ' ')");
             Check(smText.Contains("42") && smText.Contains("Test-GPU") && smText.Contains("10Mbit/s") && smText.Contains("1 h 1 min"),
                 "System-Monitor: Werte vom Host werden angezeigt", smText);
             Check(await Eval(sm, "String(document.querySelectorAll('.cores i.warn').length + '/' + document.querySelectorAll('.fact.warn').length)") == "1/1",
                 "System-Monitor: Warnfarbe ab Grenzwert (Kern 95 %, GPU 90 °C)");
             Check(await Eval(clock, "String(document.body.textContent.includes('Test-CPU'))") == "false", "Andere Widgets bekommen die Systemwerte nicht");
+
+            // Anordnung (docs/DESIGN.md): Seiten mit Bereichen in gewaehlter Reihenfolge, jede Rasterzeile ganz gefuellt
+            const string layout = """
+                [...document.querySelectorAll('#pager > .grid')].map(g => {
+                  const cells = +g.style.getPropertyValue('--cols') * +g.style.getPropertyValue('--rows');
+                  const used = [...g.children].reduce((a, p) => a + +p.style.gridColumn.match(/\d+/)[0], 0);
+                  return [...g.children].map(p => p.dataset.k).join(',') + (used === cells ? '' : '!leer');
+                }).join('|') + (document.querySelector('.deck-dots.on') ? ' punkte' : '')
+                """;
+            Check(await Eval(sm, layout) == "cpu,gpu,ram,net", "System-Monitor: vier Bereiche auf einer Seite, kein leeres Feld", await Eval(sm, layout));
+            async Task SysmonTile(int w, int h, JsonNode settings)
+            {
+                var smw = config["widgets"]!.AsArray().First(x => x!["id"]!.ToString() == "sm-1")!;
+                smw["w"] = w; smw["h"] = h; smw["settings"] = settings;
+                core.PostWebMessageAsJson(new JsonObject
+                {
+                    ["type"] = "config", ["config"] = config.DeepClone(), ["manifests"] = manifests.DeepClone(),
+                    ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 }, ["native"] = new JsonObject(),
+                }.ToJsonString());
+                await Task.Delay(500);
+                // Die Kachel liegt auf einer unsichtbaren Seite: dort drosselt Chromium den ResizeObserver.
+                // Im Betrieb ordnet das Widget bei jeder Messung (jede Sekunde) ohnehin neu an.
+                core.PostWebMessageAsJson(smData);
+                await Task.Delay(500);
+            }
+            await SysmonTile(1280, 720, JsonNode.Parse("""{ "sections": ["gpu", "cpu", "ram"] }""")!);
+            Check(await Eval(sm, layout) == "gpu,cpu,ram", "System-Monitor: drei Bereiche in eigener Reihenfolge, kein leeres Feld", await Eval(sm, layout));
+            await SysmonTile(320, 240, JsonNode.Parse("""{ "sections": ["gpu", "cpu", "ram"] }""")!);
+            Check(await Eval(sm, layout) == "gpu|cpu|ram punkte", "System-Monitor: kleine Kachel blaettert statt zu quetschen", await Eval(sm, layout));
+            Check(await Eval(sm, "String(Math.min(...[...document.querySelectorAll('.fact span, .fact b, .label')].filter(e => e.offsetParent).map(e => parseFloat(getComputedStyle(e).fontSize))))") is var minFs
+                  && double.TryParse(minFs, System.Globalization.CultureInfo.InvariantCulture, out var fs) && fs >= 16,
+                "System-Monitor: keine Schrift unter 16 px", minFs);
+            await SysmonTile(1280, 720, new JsonObject());
         }
         else Check(false, "System-Monitor: laeuft auf eigener Origin");
 
@@ -260,6 +294,18 @@ internal static class Program
         core.PostWebMessageAsJson("""{ "type": "widgetResult", "ok": false, "text": "Die Datei ist keine gültige ZIP-Datei." }""");
         await Task.Delay(300);
         Check((await Eval(core, "(document.querySelector('.widget-msg.err') || {}).textContent || ''")).Contains("keine gültige ZIP"), "Fehler bei der Installation wird angezeigt");
+
+        // Eigenschaft list (System-Monitor „Bereiche“): Reihenfolge per Pfeil, Ausschalten per Schalter
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"layout\"]').click(); document.querySelector('#items [data-id=\"sm-1\"]')?.click()");
+        await Task.Delay(300);
+        const string rows = "[...document.querySelectorAll('.plist .pl-row')].map(r => r.dataset.val + (r.querySelector('input').checked ? '' : '-')).join(',')";
+        Check(await Eval(core, rows) == "cpu,gpu,ram,net,disks-", "Liste: eingeschaltete Einträge oben, Standardreihenfolge", await Eval(core, rows));
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.querySelector('.pl-row[data-val=\"gpu\"] [data-list-move=\"-1\"]').click(); document.querySelector('.pl-row[data-val=\"ram\"] input').click()");
+        await Task.Delay(500);
+        var sections = settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["widgets"]?.AsArray()
+            .First(w => w?["id"]?.ToString() == "sm-1")?["settings"]?["sections"]?.ToJsonString();
+        Check(sections == """["gpu","cpu","net"]""", "Liste: gespeichert wird die Reihenfolge der eingeschalteten Einträge", sections ?? "");
     }
 
     /// <summary>Zustand wie TrayApp.PushStateToSettings, mit einem eigenen und einem nicht geladenen Widget.</summary>

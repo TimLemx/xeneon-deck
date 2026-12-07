@@ -15,6 +15,10 @@
   --bg-color: #000000;
   --bg-opacity: .6;
   --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  /* Mindestgroessen auf dem Edge (183 ppi, ca. 60 cm Abstand). Begruendung: docs/DESIGN.md */
+  --deck-fs-min: 16px;    /* kleinste Schrift: Beschriftungen, Einheiten */
+  --deck-fs-value: 22px;  /* Werte, Listeneintraege */
+  --deck-touch: 56px;     /* kleinste Touch-Flaeche */
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -49,8 +53,8 @@ body {
 
 /* Grosse, touchfreundliche Knoepfe */
 .deck-btn {
-  min-height: 56px;
-  min-width: 56px;
+  min-height: var(--deck-touch);
+  min-width: var(--deck-touch);
   padding: 0 20px;
   border: 0;
   border-radius: 999px;
@@ -67,3 +71,4 @@ body {
 }
 .deck-btn:active { transform: scale(.94); background: color-mix(in srgb, var(--text-color) 24%, transparent); }
 .deck-btn.accent { background: var(--accent-color); }
+
