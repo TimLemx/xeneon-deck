@@ -9,7 +9,7 @@ Xeneon Deck besteht aus drei Schichten, die nur über JSON-Nachrichten miteinand
 │   ├─ SettingsWindow  Einstellungen auf dem Hauptmonitor       │
 │   ├─ Dienste: MouseGuard, RawTouch, StreamDeckDock, WindowDock│
 │   └─ Integrationen (IHostIntegration): Twitch, Discord,       │
-│      Spotify, Fenster andocken                                │
+│      Spotify, Fenster andocken, System-Monitor, Kalender      │
 └───────▲───────────────────────────────────────▲───────────────┘
         │ chrome.webview.postMessage            │
 ┌───────┴──────── web/shell ───────┐   ┌────────┴── web/settings ──┐
@@ -56,7 +56,7 @@ src/XeneonDeck/      C#-Host: Tray, Edge-Fenster, Maus-Sperre, Touch, Fenster an
 web/shell/           Oberfläche auf dem Edge
 web/settings/        Einstellungen
 web/shared/          deck.js (Widget-API), widget.css, widget.schema.json, migrate.html
-web/widgets/         Mitgelieferte Widgets: clock, spotify, weather, twitch, youtube, discord, streamdeck, window, sysmon
+web/widgets/         Mitgelieferte Widgets: clock, spotify, weather, calendar, twitch, youtube, discord, streamdeck, window, sysmon
 templates/widget/    Vorlage für neue Widgets
 tools/               new-widget.ps1, check-web.js
 tests/               Unit-Tests, WebView2-Test
@@ -89,6 +89,9 @@ Eigene Widgets liegen außerhalb des Quellcodes in `%APPDATA%\XeneonDeck\widgets
 | `StreamDeckDock.cs` | Virtual Stream Deck finden und in seine Kachel setzen |
 | `WindowDock.cs` | Beliebige Fenster in eine Kachel andocken |
 | `SystemMonitor.cs` | Systemwerte für den System-Monitor: PDH (CPU, GPU-Last) und NVML (NVIDIA), misst nur, solange ein Widget fragt |
+| `CalendarService.cs` | Kalenderkonten (verschlüsselt in `calendar.json`), Abgleich auf Anfrage der Widgets, Zustand für Widgets (nur Termine) und Einstellungen (ohne Geheimnisse) |
+| `CalDav.cs` | CalDAV-Client (Kalender finden, Termine im Zeitraum) und ICS-Abruf; nur https, Zugangsdaten nur an dieselbe Domain |
+| `ICalendar.cs` | iCalendar lesen, Zeitzonen, Wiederholungen (RRULE, EXDATE, RECURRENCE-ID) ausrechnen |
 | `BrowserOverlay.cs` | Eigenes WebView2 über einer Kachel (für YouTube) |
 | `WebLoginWindow.cs` | Normales Fenster mit Tastatur zum Anmelden im gemeinsamen Profil |
 | `TwitchService.cs`, `DiscordService.cs`, `SpotifyConnect.cs` | Anmeldung und Daten für die jeweiligen Widgets |
@@ -150,7 +153,7 @@ Im Debug-Build findet `AppPaths.ResolveWebRoot` die `.sln` und benutzt direkt de
 
 Geheime Widget-Einstellungen (Eigenschaften mit `"secret": true` und vom Typ `spotify`) stehen in der Datei verschlüsselt als `"dpapi:…"`. `ConfigStore` entschlüsselt sie beim Laden. Im Speicher und in den Nachrichten an Shell und Einstellungen sind sie Klartext.
 
-Weitere Dateien: `twitch.json` und `discord.json` (beide komplett DPAPI-verschlüsselt) sowie `widgets\` (eigene Widgets) und `extensions\` in `%APPDATA%\XeneonDeck\`, außerdem `log.txt`, `docks.json`, `extensions.json` und das WebView2-Profil in `%LOCALAPPDATA%\XeneonDeck\`.
+Weitere Dateien: `twitch.json`, `discord.json` und `calendar.json` (alle komplett DPAPI-verschlüsselt) sowie `widgets\` (eigene Widgets) und `extensions\` in `%APPDATA%\XeneonDeck\`, außerdem `log.txt`, `docks.json`, `extensions.json` und das WebView2-Profil in `%LOCALAPPDATA%\XeneonDeck\`.
 
 ## Nachrichten
 
@@ -185,9 +188,9 @@ Dazu kommen beim Umzug zwischen Shell und `migrate.html`: `deck:migrate-ready`, 
 
 ### Einstellungen ↔ Host
 
-Einstellungen → Host: `ready`, `saveConfig`, `setAutostart`, `setTaskbarAllDisplays`, `reloadEdge`, `devtools`, `openUrl`, `showPage`, `webLogin`, `openExtension`, `openWidgetFolder`, `installWidget` (Dateiauswahl im Host), `removeWidget` (`widgetType`), `spotifyConnect`/`spotifyCancel`, `twitchConnect`/`twitchWebLogin`/`twitchCancel`/`twitchDisconnect`, `discordConnect`/`discordDisconnect`, `log`.
+Einstellungen → Host: `ready`, `saveConfig`, `setAutostart`, `setTaskbarAllDisplays`, `reloadEdge`, `devtools`, `openUrl`, `showPage`, `webLogin`, `openExtension`, `openWidgetFolder`, `installWidget` (Dateiauswahl im Host), `removeWidget` (`widgetType`), `spotifyConnect`/`spotifyCancel`, `twitchConnect`/`twitchWebLogin`/`twitchCancel`/`twitchDisconnect`, `discordConnect`/`discordDisconnect`, `calendarAdd` (`kind`, `name`, `url`, `user`, `password`)/`calendarRemove` (`account`)/`calendarRefresh`, `log`.
 
-Host → Einstellungen: `state` (alles, dazu `widgetFolder`, `userWidgets` und `widgetProblems` mit Grund je nicht geladenem Widget), `widgetResult` (`ok`, `text`, `widgetType`, `updated`), `status` (nur Bildschirm und Zustand, ohne Konfiguration), `native`, `spotifyResult`, `twitchProgress`, `twitchResult`, `discordResult`.
+Host → Einstellungen: `state` (alles, dazu `widgetFolder`, `userWidgets` und `widgetProblems` mit Grund je nicht geladenem Widget), `widgetResult` (`ok`, `text`, `widgetType`, `updated`), `status` (nur Bildschirm und Zustand, ohne Konfiguration), `native`, `spotifyResult`, `twitchProgress`, `twitchResult`, `discordResult`, `calendarResult` (`ok`, `text` bzw. `error`).
 
 Nachrichten der Einstellungen, die `TrayApp` nicht selbst kennt, gehen der Reihe nach an `IHostIntegration.HandleSettingsMessage`. Antworten wie `twitchResult` landen in `integrations.js` (`message`).
 

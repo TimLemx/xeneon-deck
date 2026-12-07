@@ -230,4 +230,143 @@
       return true;
     }
   };
+  // ------------------------------------------------------------ Kalender
+  // Konten liegen beim Host (CalendarIntegration, verschluesselt) und gelten fuer alle Kalender-Widgets.
+  // Der Wert der Eigenschaft sind die Kalender, die DIESES Widget ausblendet. Passwoerter und ICS-Adressen
+  // kommen nie zurueck in die Einstellungen; das Formular vergisst sie nach dem Absenden.
+
+  var CAL_PROVIDERS = {
+    icloud: {
+      label: 'Apple iCloud', kind: 'caldav', url: 'https://caldav.icloud.com', fields: ['user', 'password'],
+      user: 'Apple-ID (E-Mail)', password: 'App-spezifisches Passwort',
+      help: '1. Auf <a href="https://account.apple.com" target="_blank">account.apple.com</a> anmelden.<br>' +
+        '2. „Anmelden und Sicherheit“ → „App-spezifische Passwörter“ → neues Passwort, z. B. „Xeneon Deck“.<br>' +
+        '3. Apple-ID und dieses Passwort hier eintragen (nicht das normale Apple-ID-Passwort).<br>' +
+        'Xeneon Deck kann den Kalender nur lesen. Das Passwort lässt sich dort jederzeit widerrufen.'
+    },
+    google: {
+      label: 'Google Kalender', kind: 'ics', fields: ['url'], url: '', urlLabel: 'Privatadresse im iCal-Format',
+      help: '1. <a href="https://calendar.google.com/calendar/r/settings" target="_blank">Google Kalender → Einstellungen</a> öffnen.<br>' +
+        '2. Links unter „Einstellungen für meine Kalender“ den Kalender wählen.<br>' +
+        '3. Unter „Kalender integrieren“ die <b>Privatadresse im iCal-Format</b> kopieren (endet auf <code>basic.ics</code>).<br>' +
+        'Je Kalender ein eigener Link. Wer den Link kennt, kann den Kalender lesen – er wird deshalb verschlüsselt gespeichert.'
+    },
+    microsoft: {
+      label: 'Microsoft / Outlook', kind: 'ics', fields: ['url'], url: '', urlLabel: 'ICS-Link des veröffentlichten Kalenders',
+      help: 'Gilt für Outlook.com, Microsoft 365 und den Kalender in Windows (neues Outlook).<br>' +
+        '1. <a href="https://outlook.live.com/calendar/0/options/calendar/SharedCalendars" target="_blank">Outlook → Einstellungen → Kalender → Freigegebene Kalender</a> öffnen.<br>' +
+        '2. Unter „Kalender veröffentlichen“ den Kalender und „Kann alle Details anzeigen“ wählen, „Veröffentlichen“.<br>' +
+        '3. Den <b>ICS</b>-Link kopieren. Bei Firmenkonten muss die IT das Veröffentlichen erlauben.'
+    },
+    caldav: {
+      label: 'Anderer CalDAV-Server', kind: 'caldav', fields: ['url', 'user', 'password'], url: '', urlLabel: 'Server-Adresse',
+      user: 'Benutzername', password: 'Passwort (am besten ein App-Passwort)',
+      help: 'Zum Beispiel: Nextcloud <code>https://cloud.example.de/remote.php/dav</code> · Posteo <code>https://posteo.de:8443</code> · ' +
+        'mailbox.org <code>https://dav.mailbox.org</code> · GMX <code>https://caldav.gmx.net</code> · web.de <code>https://caldav.web.de</code> · ' +
+        'Fastmail <code>https://caldav.fastmail.com</code>. Die Kalender des Kontos werden automatisch gefunden.'
+    },
+    ics: {
+      label: 'ICS-Link (Abo)', kind: 'ics', fields: ['url'], url: '', urlLabel: 'Adresse (https:// oder webcal://)',
+      help: 'Jeder Kalender, der sich abonnieren lässt: Feiertage, Müllabfuhr, Vereine, Spielpläne … Nur lesend.'
+    }
+  };
+
+  var cal = { open: false, provider: 'icloud', name: '', url: '', user: '', password: '', busy: false, msg: '', err: false };
+
+  function calHidden(api) {
+    var it = api.selected(), v = it && it.settings && it.settings.calendars;
+    return Array.isArray(v) ? v : [];
+  }
+
+  T.calendar = {
+    html: function (p, value, api) {
+      var esc = api.esc, it = api.selected();
+      var st = api.nativeOf(it && it.id).calendar || {};
+      var accounts = st.accounts || [], hidden = Array.isArray(value) ? value : [];
+      var h = '<div class="spotify-box cal-box">';
+      if (!accounts.length) h += '<div class="sp-state"><i></i>Noch kein Kalender verbunden</div>';
+      accounts.forEach(function (a) {
+        h += '<div class="cal-acc"><div class="sp-state' + (a.error ? '' : ' on') + '"><i></i><span class="cal-name">' + esc(a.name) + '</span>' +
+          '<span class="cal-meta">' + esc((a.kind === 'ics' ? 'ICS · ' : '') + (a.user ? a.user + ' · ' : '') + a.host) + '</span>' +
+          '<button class="btn danger small" data-cal-remove="' + esc(a.id) + '">Entfernen</button></div>';
+        if (a.error) h += '<div class="sp-msg err">' + esc(a.error) + '</div>';
+        h += '<div class="cal-cals">' + (a.calendars || []).map(function (c) {
+          return '<label title="In diesem Widget anzeigen"><input type="checkbox" data-cal-show="' + esc(c.id) + '"' + (hidden.indexOf(c.id) < 0 ? ' checked' : '') + '>' +
+            '<i style="background:' + esc(c.color || 'var(--accent)') + '"></i>' + esc(c.name) + '</label>';
+        }).join('') + '</div></div>';
+      });
+
+      if (cal.open) {
+        var pv = CAL_PROVIDERS[cal.provider];
+        h += '<div class="cal-form"><div class="sp-fields">' +
+          '<label>Anbieter<select id="calProv">' + Object.keys(CAL_PROVIDERS).map(function (k) {
+            return '<option value="' + k + '"' + (k === cal.provider ? ' selected' : '') + '>' + esc(CAL_PROVIDERS[k].label) + '</option>';
+          }).join('') + '</select></label>' +
+          '<label>Name (optional)<input type="text" id="calName" autocomplete="off" value="' + esc(cal.name) + '"></label>';
+        if (pv.fields.indexOf('url') >= 0) h += '<label class="wide">' + esc(pv.urlLabel) + '<input type="password" id="calUrl" autocomplete="off" spellcheck="false" value="' + esc(cal.url) + '"></label>';
+        if (pv.fields.indexOf('user') >= 0) h += '<label>' + esc(pv.user) + '<input type="text" id="calUser" autocomplete="off" spellcheck="false" value="' + esc(cal.user) + '"></label>';
+        if (pv.fields.indexOf('password') >= 0) h += '<label>' + esc(pv.password) + '<input type="password" id="calPass" autocomplete="off" spellcheck="false" value="' + esc(cal.password) + '"></label>';
+        h += '</div><div class="sub" style="' + HELP + '">' + pv.help + '</div>';
+      }
+
+      h += '<div class="sp-actions">' +
+        (cal.busy ? '<span class="sp-msg">Verbinde und suche Kalender …</span>'
+          : cal.open ? '<button class="btn primary" id="calConnect">Verbinden</button><button class="btn small" id="calCancel">Abbrechen</button>'
+          : '<button class="btn" id="calAdd">+ Kalender verbinden</button>' +
+            (accounts.length ? '<button class="btn small" id="calSync"' + (st.syncing ? ' disabled' : '') + '>' + (st.syncing ? 'Gleiche ab …' : 'Jetzt abgleichen') + '</button>' : '')) +
+        '<span class="sp-msg' + msgClass(cal) + '">' + esc(cal.msg) + '</span></div>';
+      if (accounts.length) h += '<div class="sub" style="' + HELP + '">Konten gelten für alle Kalender-Widgets. Die Haken bestimmen, was dieses Widget zeigt.</div>';
+      return h + '</div>';
+    },
+    input: function (e, api) {
+      var t = e.target;
+      if (t.id === 'calProv') { cal.provider = t.value; cal.url = ''; api.render(); return true; }
+      if (t.id === 'calName') { cal.name = t.value; return true; }
+      if (t.id === 'calUrl') { cal.url = t.value; return true; }
+      if (t.id === 'calUser') { cal.user = t.value; return true; }
+      if (t.id === 'calPass') { cal.password = t.value; return true; }
+      if (t.hasAttribute && t.hasAttribute('data-cal-show')) {
+        if (e.type !== 'change') return true;
+        var it = api.selected();
+        if (!it) return true;
+        var hidden = calHidden(api).filter(function (x) { return x !== t.dataset.calShow; });
+        if (!t.checked) hidden.push(t.dataset.calShow);
+        it.settings = it.settings || {};
+        it.settings.calendars = hidden;
+        api.save(80);
+        return true;
+      }
+      return false;
+    },
+    click: function (e, api) {
+      var t = e.target, id = t.id;
+      if (id === 'calAdd') { cal = { open: true, provider: cal.provider, name: '', url: '', user: '', password: '', msg: '' }; api.render(); return true; }
+      if (id === 'calCancel') { cal = { open: false, provider: cal.provider, msg: '' }; api.render(); return true; }
+      if (id === 'calSync') { api.send({ type: 'calendarRefresh' }); return true; }
+      if (id === 'calConnect') {
+        var pv = CAL_PROVIDERS[cal.provider];
+        var url = pv.fields.indexOf('url') >= 0 ? (cal.url || '').trim() : pv.url;
+        if (!url || pv.fields.indexOf('user') >= 0 && (!(cal.user || '').trim() || !cal.password)) {
+          cal.msg = 'Bitte alle Felder ausfüllen.'; cal.err = true; api.render(); return true;
+        }
+        api.send({ type: 'calendarAdd', kind: pv.kind, name: cal.name || '', url: url, user: (cal.user || '').trim(), password: cal.password || '' });
+        cal = { open: true, busy: true, provider: cal.provider, name: cal.name, url: '', user: cal.user, password: '', msg: '' };
+        api.render();
+        return true;
+      }
+      var rm = t.closest && t.closest('[data-cal-remove]');
+      if (rm) {
+        if (confirm('Kalenderkonto entfernen? Es verschwindet aus allen Kalender-Widgets.')) api.send({ type: 'calendarRemove', account: rm.dataset.calRemove });
+        return true;
+      }
+      return false;
+    },
+    message: function (d, api) {
+      if (d.type !== 'calendarResult') return false;
+      cal = d.ok ? { open: false, provider: cal.provider, msg: d.text || 'Verbunden.', ok: true }
+        : { open: true, provider: cal.provider, name: cal.name, user: cal.user, url: '', password: '', msg: d.error || 'Fehlgeschlagen.', err: true };
+      api.render();
+      return true;
+    }
+  };
 })();

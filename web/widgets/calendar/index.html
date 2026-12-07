@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de" data-deck-theme>
+<head>
+  <meta charset="UTF-8">
+  <title>Kalender</title>
+  <link rel="stylesheet" href="/shared/widget.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="/shared/deck.js"></script>
+</head>
+<body>
+  <div class="deck-bg"></div>
+  <main class="pages deck-pager" id="pager">
+    <div class="page main" id="pgMain">
+      <section class="agenda" id="agenda">
+        <header class="today"><b id="todayDay"></b><span id="todayDate"></span><em class="sync" id="sync"></em></header>
+        <div class="list" id="list"></div>
+      </section>
+    </div>
+    <div class="page" id="pgMonth"></div>
+  </main>
+  <section class="month" id="month">
+    <header class="m-head">
+      <button class="m-nav" id="mPrev" aria-label="Voriger Monat">‹</button>
+      <b id="mTitle"></b>
+      <button class="m-nav" id="mNext" aria-label="Nächster Monat">›</button>
+    </header>
+    <div class="m-grid" id="mGrid"></div>
+  </section>
+  <div class="sheet" id="sheet" hidden>
+    <header><b id="sheetTitle"></b><button class="close" id="sheetClose" aria-label="Schließen">✕</button></header>
+    <div class="sheet-body" id="sheetBody"></div>
+  </div>
+  <p class="msg" id="msg">Lade Kalender …</p>
+  <script src="widget.js"></script>
+</body>
+</html>

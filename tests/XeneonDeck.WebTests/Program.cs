@@ -85,7 +85,8 @@ internal static class Program
               { "id": "clock-1", "type": "clock", "x": 640, "y": 0, "w": 640, "h": 720, "settings": { "textColor": "#ff0000" } },
               { "id": "sp-1", "type": "spotify", "x": 1280, "y": 0, "w": 640, "h": 720, "settings": {} },
               { "id": "eigen-1", "type": "zz-eigen", "x": 1920, "y": 0, "w": 640, "h": 720, "settings": { "title": "Hallo Test" } },
-              { "id": "sm-1", "type": "sysmon", "x": 0, "y": 0, "w": 1280, "h": 720, "page": 1, "settings": {} } ] }
+              { "id": "sm-1", "type": "sysmon", "x": 0, "y": 0, "w": 1280, "h": 720, "page": 1, "settings": {} },
+              { "id": "cal-1", "type": "calendar", "x": 1280, "y": 0, "w": 1280, "h": 720, "page": 1, "settings": { "calendars": ["b2-feiertage"] } } ] }
             """)!;
         var hostMessages = new List<string>();
         var settingsMessages = new List<JsonObject>();
@@ -212,6 +213,22 @@ internal static class Program
         }
         else Check(false, "System-Monitor: laeuft auf eigener Origin");
 
+        // Kalender: Termine vom Host, ausgeblendete Kalender fehlen, Details per Antippen
+        if (Frame("calendar") is { } cal)
+        {
+            core.PostWebMessageAsJson(new JsonObject { ["type"] = "native", ["native"] = new JsonObject { ["cal-1"] = new JsonObject { ["calendar"] = Screenshots.CalendarFake() } } }.ToJsonString());
+            await Task.Delay(800);
+            var calText = await Eval(cal, "document.getElementById('list').textContent");
+            Check(calText.Contains("Zahnarzt") && calText.Contains("Heute") && calText.Contains("Urlaub"), "Kalender: Termine vom Host in der Liste", calText.Length > 200 ? calText[..200] : calText);
+            Check(!(await Eval(cal, "document.body.textContent")).Contains("Feiertag"), "Kalender: im Widget ausgeblendeter Kalender fehlt");
+            Check(await Eval(cal, "document.body.classList.contains('wide') + '/' + (document.getElementById('month').parentNode.id)") == "true/pgMain", "Kalender: breite Kachel zeigt den Monat neben der Liste");
+            await cal.ExecuteScriptAsync("[...document.querySelectorAll('#list .ev')].find(e => e.textContent.includes('Zahnarzt')).click()");
+            Check((await Eval(cal, "document.getElementById('sheet').hidden ? '' : document.getElementById('sheetBody').textContent")).Contains("Versichertenkarte"),
+                "Kalender: Antippen zeigt die Details");
+            Check(await Eval(clock, "String(document.body.textContent.includes('Zahnarzt'))") == "false", "Andere Widgets bekommen die Termine nicht");
+        }
+        else Check(false, "Kalender: laeuft auf eigener Origin");
+
         // 4) Umzug: jede Origin hat nur ihre Daten
         string Keys(string json) => json;
         var ytKeys = Keys(await Eval(yt, "JSON.stringify(Object.keys(localStorage).sort())"));
@@ -294,6 +311,38 @@ internal static class Program
         core.PostWebMessageAsJson("""{ "type": "widgetResult", "ok": false, "text": "Die Datei ist keine gültige ZIP-Datei." }""");
         await Task.Delay(300);
         Check((await Eval(core, "(document.querySelector('.widget-msg.err') || {}).textContent || ''")).Contains("keine gültige ZIP"), "Fehler bei der Installation wird angezeigt");
+
+        // Kalender-Konten: Haken je Widget, Verbinden schickt die Daten einmal, Formular vergisst das Passwort
+        core.PostWebMessageAsJson(new JsonObject { ["type"] = "native", ["native"] = new JsonObject { ["cal-1"] = new JsonObject { ["calendar"] = JsonNode.Parse("""
+            { "accounts": [ { "id": "a1", "kind": "caldav", "name": "iCloud", "host": "caldav.icloud.com", "user": "ich@icloud.com",
+              "calendars": [ { "id": "a1-privat", "name": "Privat", "color": "#ff2968" }, { "id": "b2-feiertage", "name": "Feiertage" } ] } ] }
+            """) } } }.ToJsonString());
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=layout]').click(); document.querySelector('#pages [data-page=\"1\"]')?.click(); document.querySelector('#items [data-id=cal-1]')?.click()");
+        await Task.Delay(300);
+        Check(await Eval(core, "[...document.querySelectorAll('[data-cal-show]')].map(c => c.dataset.calShow + (c.checked ? '+' : '-')).join(',')") == "a1-privat+,b2-feiertage-",
+            "Kalender-Box: Haken zeigen die Auswahl dieses Widgets");
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.querySelector('[data-cal-show=b2-feiertage]').click(); document.querySelector('[data-cal-show=a1-privat]').click()");
+        await Task.Delay(400);
+        var hiddenCals = settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["widgets"]?.AsArray()
+            .First(w => w?["id"]?.ToString() == "cal-1")?["settings"]?["calendars"]?.ToJsonString();
+        Check(hiddenCals == """["a1-privat"]""", "Kalender-Box: Haken speichern die ausgeblendeten Kalender", hiddenCals ?? "");
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("""
+            document.getElementById('calAdd').click();
+            const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
+            set('calUser', 'ich@icloud.com'); set('calPass', 'abcd-efgh-ijkl-mnop');
+            document.getElementById('calConnect').click();
+            """);
+        await Task.Delay(300);
+        var add = settingsMessages.FirstOrDefault(m => m["type"]?.ToString() == "calendarAdd");
+        Check(add?["kind"]?.ToString() == "caldav" && add?["url"]?.ToString() == "https://caldav.icloud.com" && add?["password"]?.ToString() == "abcd-efgh-ijkl-mnop",
+            "Kalender-Box: iCloud verbindet per CalDAV mit app-spezifischem Passwort", add?.ToJsonString() ?? "");
+        core.PostWebMessageAsJson("""{ "type": "calendarResult", "ok": false, "error": "Benutzername oder Passwort falsch." }""");
+        await Task.Delay(300);
+        Check(await Eval(core, "(document.getElementById('calPass') || {}).value ?? 'weg'") is "" or "weg" &&
+              (await Eval(core, "document.querySelector('.cal-box').textContent")).Contains("Passwort falsch"),
+            "Kalender-Box: Fehler wird angezeigt, Passwort steht nicht mehr im Formular");
 
         // Eigenschaft list (System-Monitor „Bereiche“): Reihenfolge per Pfeil, Ausschalten per Schalter
         await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"layout\"]').click(); document.querySelector('#items [data-id=\"sm-1\"]')?.click()");

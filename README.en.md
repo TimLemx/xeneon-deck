@@ -111,6 +111,20 @@ Above the preview in the layout editor there are tabs "Seite 1, Seite 2 …" (pa
 
 Data from [Open-Meteo](https://open-meteo.com), no account needed. Enter a city or postcode in the settings. The layout adapts to the tile: tall tiles stack everything, 16:9 tiles show now and 7 days on top with hours below, very wide tiles use three columns. What does not fit in a small tile moves to extra pages below (details, hourly forecast, 7 days), reachable by swiping up/down as described in [DESIGN.en.md](docs/DESIGN.en.md#paging).
 
+## Calendar
+
+Events as a list and, if there is room, with a month overview. Tap for details. To connect: select the calendar widget in the settings → **Kalender verbinden** (connect calendar). The settings explain the steps for the chosen provider.
+
+| Provider | How |
+|---|---|
+| **Apple iCloud** (iPhone calendar) | Apple ID and an **app-specific password** (account.apple.com → Sign-In and Security). Not your normal password. |
+| **Google** | The calendar's "Secret address in iCal format" (Google Calendar → Settings → calendar → Integrate calendar) |
+| **Microsoft / Outlook** (also the calendar in Windows) | Publish the calendar in Outlook on the web and enter the ICS link |
+| **Other CalDAV servers** (Nextcloud, Posteo, mailbox.org, GMX, web.de, Fastmail …) | Server address, user, password |
+| **ICS subscriptions** (holidays, bin collection, clubs …) | Address of the subscription |
+
+Security: Xeneon Deck only reads; it changes nothing in your calendar. Passwords and calendar links are stored encrypted (Windows DPAPI) in `%APPDATA%\XeneonDeck\calendar.json` and only go to the provider over HTTPS, never to widgets. The app-specific password can be revoked at Apple at any time. The Windows calendar app itself cannot be read by other apps, but its accounts (Microsoft, Google, iCloud) can be connected here directly. Technical details: [WIDGETS.en.md](docs/WIDGETS.en.md#calendar-data-format).
+
 ## System monitor
 
 CPU (total and per core, clock), graphics card (load, memory, on NVIDIA also temperature, power, clock and fan), RAM, network and drives, with a history of the last minute. Under "Bereiche" (sections) you choose what is shown and in which order. The sections fill the tile without gaps; if it is too small, they spread over pages. Above adjustable limits (load, GPU temperature) the display turns red.

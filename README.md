@@ -111,6 +111,20 @@ Im Layout-Editor gibt es über der Vorschau die Tabs „Seite 1, Seite 2 …“ 
 
 Daten von [Open-Meteo](https://open-meteo.com), ohne Anmeldung. In den Einstellungen den Ort eintragen, also Stadt oder PLZ. Das Layout passt sich der Kachel an: Bei hohen Kacheln steht alles untereinander, bei 16:9 gibt es Jetzt und 7 Tage oben und die Stunden unten, bei sehr breiten Kacheln drei Spalten. Was in einer kleinen Kachel keinen Platz hat, landet auf eigenen Seiten darunter: Details (gefühlt, Luftfeuchte, Wind, Sonne) mit der Stundenvorhersage darunter, dann die 7 Tage. Dorthin kommt man per Wischen nach oben oder unten, wie in [DESIGN.md](docs/DESIGN.md#blättern) beschrieben.
 
+## Kalender
+
+Termine als Liste und, wenn Platz ist, mit Monatsübersicht. Antippen zeigt Details. Verbinden: in den Einstellungen das Kalender-Widget wählen → **Kalender verbinden**. Die Einstellungen erklären die Schritte für den gewählten Anbieter.
+
+| Anbieter | Weg |
+|---|---|
+| **Apple iCloud** (iPhone-Kalender) | Apple-ID und ein **app-spezifisches Passwort** (account.apple.com → Anmelden und Sicherheit). Nicht das normale Passwort. |
+| **Google** | „Privatadresse im iCal-Format“ des Kalenders (Google Kalender → Einstellungen → Kalender → Kalender integrieren) |
+| **Microsoft / Outlook** (auch der Kalender in Windows) | Kalender in Outlook im Web veröffentlichen und den ICS-Link eintragen |
+| **Andere CalDAV-Server** (Nextcloud, Posteo, mailbox.org, GMX, web.de, Fastmail …) | Server-Adresse, Benutzer, Passwort |
+| **ICS-Abos** (Feiertage, Müllabfuhr, Vereine …) | Adresse des Abos |
+
+Sicherheit: Xeneon Deck liest nur, es ändert nichts im Kalender. Passwörter und Kalender-Links liegen verschlüsselt (Windows-DPAPI) in `%APPDATA%\XeneonDeck\calendar.json` und gehen nur per HTTPS an den Anbieter, nie an Widgets. Das app-spezifische Passwort lässt sich bei Apple jederzeit widerrufen. Die Windows-Kalender-App selbst kann eine fremde App nicht auslesen. Ihre Konten (Microsoft, Google, iCloud) lassen sich hier aber direkt verbinden. Technik: [WIDGETS.md](docs/WIDGETS.md#kalender-datenformat).
+
 ## System-Monitor
 
 CPU (gesamt und je Kern, Takt), Grafikkarte (Last, Speicher, bei NVIDIA auch Temperatur, Leistung, Takt und Lüfter), Arbeitsspeicher, Netzwerk und Laufwerke, mit Verlauf der letzten Minute. Unter „Bereiche“ wählst du, was angezeigt wird und in welcher Reihenfolge. Die Bereiche füllen die Kachel ohne Lücken. Ist sie zu klein, verteilen sie sich auf Seiten. Ab einstellbaren Grenzwerten (Last, GPU-Temperatur) wird die Anzeige rot.

@@ -20,6 +20,8 @@ internal static class Screenshots
         var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(temp, "profile"));
         await web.EnsureCoreWebView2Async(env);
         var core = web.CoreWebView2;
+        var frames = new List<CoreWebView2Frame>();
+        core.FrameCreated += (_, e) => frames.Add(e.Frame);
         core.SetVirtualHostNameToFolderMapping(WebHost.Host, WebHost.WebRoot, CoreWebView2HostResourceAccessKind.Allow);
         core.AddWebResourceRequestedFilter("https://*." + WidgetCatalog.Domain + "/*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (_, e) => e.Response = WebHost.WidgetResponse(env, new Uri(e.Request.Uri));
@@ -64,6 +66,8 @@ internal static class Screenshots
         await Shot("6-klein", 1000, 660, string.Format(view, "layout") + ";" + string.Format(clickItem, "clock-1"));
         await Shot("6-klein-voll", 1000, 660, full: true);
         await Shot("7-allgemein-klein-voll", 1000, 660, string.Format(view, "general"), full: true);
+        await Shot("7-kalender-voll", 1500, 940, string.Format(view, "layout") + ";document.querySelector('#pages [data-page=\"1\"]')?.click();" + string.Format(clickItem, "cal-1"), full: true);
+        await Shot("7-kalender-hinzufuegen", 1500, 940, "document.getElementById('calAdd')?.click()", full: true);
 
         // System-Monitor in mehreren Kachelgroessen, mit echten Messwerten dieses Rechners
         reply = SysmonShell();
@@ -83,7 +87,96 @@ internal static class Screenshots
             }
         }
         await Shot("8-sysmon", 2560, 720);
+
+        // Kalender in mehreren Kachelgroessen, mit erfundenen Terminen rund um heute
+        reply = CalendarShell();
+        await Navigate(core, "about:blank");
+        frames.Clear();
+        await Navigate(core, Deck + "/shell/index.html");
+        await Task.Delay(9000);   // Shell wartet bis zu 8 s auf den Umzug alter Daten
+        var calNative = new JsonObject();
+        foreach (var id in new[] { "cal-breit", "cal-hoch", "cal-klein" }) calNative[id] = new JsonObject { ["calendar"] = CalendarFake() };
+        calNative["cal-leer"] = new JsonObject { ["calendar"] = new JsonObject { ["accounts"] = 0, ["calendars"] = new JsonArray(), ["events"] = new JsonArray(), ["errors"] = new JsonArray() } };
+        core.PostWebMessageAsJson(new JsonObject { ["type"] = "native", ["native"] = calNative }.ToJsonString());
+        await Task.Delay(1200);
+        await Shot("9-kalender", 2560, 720);
+        // Seite 2 der hohen Kachel (Monat), Details eines Termins in der breiten
+        foreach (var frame in frames.ToList())
+        {
+            try
+            {
+                await frame.ExecuteScriptAsync("""
+                    if (window.Deck?.id === 'cal-hoch') document.getElementById('pager').scrollTo(0, 99999);
+                    if (window.Deck?.id === 'cal-breit') document.querySelectorAll('#list .ev')[2]?.click();
+                    """);
+            }
+            catch (Exception) { }   // Frame schon weg
+        }
+        await Task.Delay(1200);
+        await Shot("9-kalender-seite2-details", 2560, 720);
     }
+
+    /// <summary>Shell-Konfiguration: Kalender breit (Monat daneben), hoch (Seiten), klein und ohne Konto.</summary>
+    private static JsonObject CalendarShell() => new()
+    {
+        ["type"] = "config",
+        ["config"] = JsonNode.Parse("""
+            { "gap": 8, "radius": 18, "pages": 1, "background": "#20242c", "backgroundMode": "color", "widgets": [
+              { "id": "cal-breit", "type": "calendar", "x": 0, "y": 0, "w": 1280, "h": 720, "settings": {} },
+              { "id": "cal-hoch", "type": "calendar", "x": 1280, "y": 0, "w": 560, "h": 720, "settings": {} },
+              { "id": "cal-klein", "type": "calendar", "x": 1840, "y": 0, "w": 720, "h": 360, "settings": { "showLocation": false } },
+              { "id": "cal-leer", "type": "calendar", "x": 1840, "y": 360, "w": 720, "h": 360, "settings": {} } ] }
+            """),
+        ["manifests"] = WidgetCatalog.Manifests.DeepClone(),
+        ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 },
+        ["native"] = new JsonObject(),
+    };
+
+    /// <summary>Zustand wie CalendarService.WidgetState: drei Kalender, Termine von gestern bis in zwei Wochen.</summary>
+    internal static JsonObject CalendarFake()
+    {
+        var today = DateTime.Today;
+        var now = DateTime.Now;
+        string T(DateTime d) => d.ToString("yyyy-MM-dd'T'HH:mm:ss");
+        string D(DateTime d) => d.ToString("yyyy-MM-dd");
+        var ev = new JsonArray();
+        void Add(string cal, string title, DateTime s, DateTime e, bool allDay = false, string? loc = null, string? desc = null)
+        {
+            var o = new JsonObject { ["cal"] = cal, ["title"] = title, ["start"] = allDay ? D(s) : T(s), ["end"] = allDay ? D(e) : T(e) };
+            if (allDay) o["allDay"] = true;
+            if (loc != null) o["location"] = loc;
+            if (desc != null) o["description"] = desc;
+            ev.Add(o);
+        }
+        var h = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0);
+        Add("a1-privat", "Geburtstag Oma", today, today.AddDays(1), true);
+        Add("a1-arbeit", "Daily Stand-up", h.AddMinutes(-15), h.AddMinutes(15), loc: "Teams");
+        Add("a1-privat", "Zahnarzt", h.AddMinutes(75), h.AddMinutes(120), loc: "Praxis Dr. Müller, Hauptstraße 12", desc: "Kontrolle und Reinigung.\nVersichertenkarte mitnehmen.");
+        Add("a1-arbeit", "Projektbesprechung Xeneon Deck mit sehr langem Titel", h.AddHours(4), h.AddHours(5), loc: "Raum 3.14");
+        Add("a1-privat", "Sport", today.AddDays(1).AddHours(18), today.AddDays(1).AddHours(19).AddMinutes(30), loc: "Fitnessstudio");
+        Add("a1-arbeit", "Urlaub", today.AddDays(3), today.AddDays(8), true);
+        Add("a1-privat", "Kino", today.AddDays(4).AddHours(20), today.AddDays(4).AddHours(22).AddMinutes(30), loc: "Cinemaxx");
+        Add("b2-feiertage", "Feiertag", today.AddDays(6), today.AddDays(7), true);
+        for (var i = 7; i < 40; i += 3) Add(i % 2 == 0 ? "a1-arbeit" : "a1-privat", i % 2 == 0 ? "Jour fixe" : "Yoga", today.AddDays(i).AddHours(9), today.AddDays(i).AddHours(10));
+        return new JsonObject
+        {
+            ["accounts"] = 2,
+            ["calendars"] = new JsonArray(
+                new JsonObject { ["id"] = "a1-privat", ["name"] = "Privat", ["account"] = "iCloud", ["color"] = "#ff2968" },
+                new JsonObject { ["id"] = "a1-arbeit", ["name"] = "Arbeit", ["account"] = "iCloud", ["color"] = "#1badf8" },
+                new JsonObject { ["id"] = "b2-feiertage", ["name"] = "Feiertage", ["account"] = "Feiertage", ["color"] = "#5fd3a0" }),
+            ["events"] = ev, ["errors"] = new JsonArray(), ["syncing"] = false, ["updated"] = T(now),
+        };
+    }
+
+    /// <summary>Zustand wie CalendarService.SettingsState.</summary>
+    private static JsonObject CalendarSettingsFake() => JsonNode.Parse("""
+        { "syncing": false, "accounts": [
+          { "id": "a1", "kind": "caldav", "name": "iCloud", "host": "caldav.icloud.com", "user": "ich@icloud.com", "error": null, "synced": "2026-12-07T10:00:00",
+            "calendars": [ { "id": "a1-privat", "name": "Privat", "color": "#ff2968" }, { "id": "a1-arbeit", "name": "Arbeit", "color": "#1badf8" } ] },
+          { "id": "b2", "kind": "ics", "name": "Feiertage", "host": "calendar.google.com", "user": "", "error": "Der Server antwortet nicht (calendar.google.com).", "synced": null,
+            "calendars": [ { "id": "b2-feiertage", "name": "Feiertage", "color": null } ] } ] }
+        """)!.AsObject();
 
     /// <summary>Shell-Konfiguration: System-Monitore in typischen Groessen, mit 1 bis 5 Bereichen und Seiten (sm-mini).</summary>
     private static JsonObject SysmonShell() => new()
@@ -117,7 +210,8 @@ internal static class Screenshots
                 { "id": "yt-1", "type": "youtube", "x": 1360, "y": 0, "w": 720, "h": 720, "settings": {} },
                 { "id": "tw-1", "type": "twitch", "x": 1360, "y": 0, "w": 720, "h": 720, "stack": "yt-1", "settings": {} },
                 { "id": "dc-1", "type": "discord", "x": 0, "y": 0, "w": 800, "h": 720, "page": 1, "settings": {} },
-                { "id": "eigen-1", "type": "zz-eigen", "x": 800, "y": 0, "w": 640, "h": 720, "page": 1, "settings": {} } ],
+                { "id": "eigen-1", "type": "zz-eigen", "x": 800, "y": 0, "w": 640, "h": 720, "page": 1, "settings": {} },
+                { "id": "cal-1", "type": "calendar", "x": 1440, "y": 0, "w": 1120, "h": 720, "page": 1, "settings": { "calendars": ["b2-feiertage"] } } ],
               "reserved": [ { "id": "area-1", "name": "Stream Deck", "x": 2080, "y": 0, "w": 480, "h": 720 } ] }
             """),
         ["manifests"] = WidgetCatalog.Manifests.DeepClone(),
@@ -128,7 +222,7 @@ internal static class Screenshots
         ["edgeScreen"] = @"\\.\DISPLAY2",
         ["autostart"] = true, ["taskbarAllDisplays"] = false, ["devMode"] = false,
         ["extensions"] = new JsonArray(new JsonObject { ["id"] = "abc", ["name"] = "uBlock Origin", ["hasOptions"] = true }),
-        ["native"] = new JsonObject(), ["version"] = "0.2.0", ["redirectUri"] = "http://127.0.0.1:8888/callback",
+        ["native"] = new JsonObject { ["cal-1"] = new JsonObject { ["calendar"] = CalendarSettingsFake() } }, ["version"] = "0.2.0", ["redirectUri"] = "http://127.0.0.1:8888/callback",
         ["widgetFolder"] = WidgetCatalog.UserDir,
         ["userWidgets"] = new JsonArray("zz-eigen"),
         ["widgetProblems"] = new JsonArray(new JsonObject

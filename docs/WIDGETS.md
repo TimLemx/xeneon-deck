@@ -82,7 +82,7 @@ Gemeinsame Dateien unter `/shared/` (absolute Pfade):
 | `api` | Mindestens nötige Version der Widget-API (`Deck.version`), Standard `1`. Kennt Xeneon Deck die Version noch nicht, wird das Widget nicht geladen und das Log nennt den Grund. Nur setzen, wenn das Widget eine neuere Funktion zwingend braucht. |
 | `auth` | `"twitch"` oder `"discord"`: Der Host schickt die Anmeldung über `Deck.onHost` |
 | `native` | `"streamdeck"` oder `"window"`: Der Host dockt ein natives Fenster in die Kachel. Solche Widgets lassen sich nicht stapeln. |
-| `host` | `"sysmon"`: Der Host schickt laufend Daten über `Deck.onHost` (Systemwerte, siehe [System-Monitor](#system-monitor-datenformat)). Braucht `"api": 2`. |
+| `host` | `"sysmon"` oder `"calendar"`: Der Host schickt laufend Daten über `Deck.onHost` (siehe [System-Monitor](#system-monitor-datenformat), [Kalender](#kalender-datenformat)). Braucht `"api": 2`. |
 
 ### Eigenschaften (`properties`)
 
@@ -99,6 +99,7 @@ Jede Eigenschaft hat `key`, `type` und meist `label`, `group`, `default` und opt
 | `slider` | Zahl | `min` (0), `max` (100), `step` (1), `unit`, `invert` |
 | `weblogin` | – (nur Knopf) | `url` (https), `title`, `button`: öffnet ein normales Fenster mit Tastatur im gemeinsamen Browser-Profil, z. B. für Google-Login |
 | `spotify`, `twitch`, `discord` | fest eingebaut | Anmelde-Boxen der mitgelieferten Widgets |
+| `calendar` | Ids der Kalender, die dieses Widget ausblendet | Kalenderkonten verbinden und je Widget Kalender wählen (mit `"host": "calendar"`) |
 
 `invert` beim Slider: gespeichert wird `min + max - angezeigt`. So speichert `transparency` die **Deckkraft** (0–100), der Nutzer stellt aber „Transparenz“ ein.
 
@@ -196,7 +197,7 @@ Gestaltung und Bedienung (Mindestschrift, jede Kachelgröße, Transparenz, Touch
 
 ## Host-Funktionen
 
-Braucht ein Widget etwas, das eine Webseite nicht kann (Windows-APIs, Named Pipes, OAuth mit Secret, fremde Fenster), kommt das als **Integration** in den C#-Host. `TrayApp` muss dafür nicht geändert werden. Vorbilder in `src/XeneonDeck/Integrations/HostIntegrations.cs`: `TwitchIntegration` (Anmeldung und Token), `DiscordIntegration` (Befehle), `SpotifyIntegration` (nur Einstellungen), `WindowIntegration` (fremde Fenster), `SysmonIntegration` (laufende Messwerte, die nur fließen, solange ein Widget sie abfragt).
+Braucht ein Widget etwas, das eine Webseite nicht kann (Windows-APIs, Named Pipes, OAuth mit Secret, fremde Fenster), kommt das als **Integration** in den C#-Host. `TrayApp` muss dafür nicht geändert werden. Vorbilder in `src/XeneonDeck/Integrations/HostIntegrations.cs`: `TwitchIntegration` (Anmeldung und Token), `DiscordIntegration` (Befehle), `SpotifyIntegration` (nur Einstellungen), `WindowIntegration` (fremde Fenster), `SysmonIntegration` (laufende Messwerte, die nur fließen, solange ein Widget sie abfragt), `CalendarIntegration` (Konten mit Passwort, Abgleich auf Anfrage des Widgets).
 
 1. **Integration schreiben:** eine Klasse, die `IHostIntegration` umsetzt (`Integrations/IHostIntegration.cs`):
    - `Name`: Wert, den Widgets als `"auth"`, `"native"` oder `"host"` im Manifest angeben. `auth` für Konten, `native` für angedockte Fenster, `host` für alles andere (Daten vom Host).
@@ -230,6 +231,24 @@ Ein Widget mit `"host": "sysmon"` und `"api": 2` bekommt jede Sekunde `Deck.onHo
 Direkt nach dem Start kommt `{ starting: true }`. CPU-Temperaturen gibt es nicht: Windows liefert sie nur über Treiber mit Adminrechten.
 
 Gemessen wird ohne Adminrechte und ohne zusätzliche Treiber (`SystemMonitor.cs`): CPU- und GPU-Last über die Windows-Leistungsindikatoren wie im Task-Manager, NVIDIA-Werte über NVML aus dem Grafiktreiber. Eine Messung kostet etwa 8 ms. Fragt 5 s lang kein Widget nach Werten, hält die Messung an.
+
+### Kalender: Datenformat
+
+Ein Widget mit `"host": "calendar"` und `"api": 2` bekommt über `Deck.onHost(d => d.calendar)` alle Termine aller verbundenen Konten. Konten verwaltet die Eigenschaft vom Typ `calendar`; ihr Wert sind die Kalender-Ids, die das Widget ausblenden soll (das Filtern macht das Widget selbst). Zugangsdaten und Adressen bekommt ein Widget nie.
+
+```js
+{
+  accounts: 2,                                             // 0 = noch nichts verbunden
+  calendars: [{ id, name, account, color }],
+  events: [{ cal, title, start, end, allDay, location, description }],
+  errors: ["iCloud: Benutzername oder Passwort falsch …"], // je Konto mit Fehler, alte Termine bleiben
+  syncing, updated                                         // Abgleich läuft; letzter Abgleich (Ortszeit)
+}
+```
+
+`start`/`end` sind Ortszeit ohne Zone (`"2026-12-07T15:00:00"`), bei ganztägigen Terminen Datumswerte (`"2026-12-24"`, `end` exklusiv). Wiederholungen sind schon ausgerechnet. Der Zeitraum reicht vom Wochenbeginn vor dem aktuellen Monatsersten bis vier Monate danach. Abgeglichen wird, wenn ein Widget `Deck.request({ type: 'calendarRefresh' })` schickt, höchstens einmal pro Minute; das mitgelieferte Widget fragt beim Start und alle 5 Minuten.
+
+So funktioniert die Verbindung (`CalendarService.cs`, `CalDav.cs`): CalDAV (iCloud, Nextcloud …) mit Benutzer und Passwort, oder ein ICS-Link (Google, Outlook, Abos). Nur `https`, Zertifikate werden normal geprüft, Zugangsdaten gehen bei Weiterleitungen nur an Rechner derselben Domain. Konten liegen DPAPI-verschlüsselt in `%APPDATA%\XeneonDeck\calendar.json`. ICS-Links gelten selbst als Geheimnis: Sie stehen weder in den Einstellungen noch im Log. Nur lesend.
 
 ## Checkliste vor dem Veröffentlichen
 

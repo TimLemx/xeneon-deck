@@ -1,0 +1,106 @@
+/*
+ * Kalender. Mindestgroessen aus widget.css (--deck-fs-min, --deck-fs-value, --deck-touch), Regeln: docs/DESIGN.md.
+ * Breit (body.wide): Monat links neben der Liste. Sonst Liste auf Seite 1, Monat auf Seite 2 (body.paged).
+ */
+:root {
+  --muted: color-mix(in srgb, var(--text-color) 58%, transparent);
+  --line: color-mix(in srgb, var(--text-color) 10%, transparent);
+  --soft: color-mix(in srgb, var(--text-color) 6%, transparent);
+  --pad: clamp(12px, 3vmin, 28px);
+}
+
+.pages { position: absolute; inset: 0; }
+.page { height: 100%; position: relative; container-type: size; }
+.page[hidden] { display: none; }
+.main { display: flex; gap: var(--pad); padding: var(--pad); }
+body.paged .main, body.paged #pgMonth { padding-right: calc(var(--pad) + 14px); }   /* Platz fuer die Seitenpunkte */
+#pgMonth { padding: var(--pad); display: flex; }
+
+/* ---------- Liste ---------- */
+.agenda { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.today { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .6em; margin-bottom: max(8px, 2.4cqmin); }
+.today b { font-size: max(var(--deck-fs-value), 7cqmin); font-weight: 700; line-height: 1.1; }
+.today span { font-size: max(var(--deck-fs-min), 3.6cqmin); color: var(--muted); }
+.today .sync { margin-left: auto; font-style: normal; font-size: var(--deck-fs-min); color: var(--muted); }
+.today .sync.err { color: #ff8a8a; }
+
+/* Eigener scrollbarer Bereich: scrollt zuerst, am Ende wechselt Wischen die Seite bzw. den Stapel (deck.js) */
+.list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; padding-bottom: 8px; }
+.list::-webkit-scrollbar { display: none; }
+.day + .day { margin-top: max(10px, 2.6cqmin); }
+.day h3 {
+  margin: 0 0 6px; font-size: var(--deck-fs-min); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted);
+}
+.day.is-today h3 { color: var(--accent-color); }
+.none { margin: 4px 0; color: var(--muted); font-size: max(var(--deck-fs-min), 3cqmin); }
+
+/* Ein Termin: ganze Zeile antippbar, mindestens Touch-Hoehe */
+.ev {
+  display: flex; align-items: center; gap: max(12px, 2.4cqmin); width: 100%; min-height: var(--deck-touch);
+  margin: 0 0 6px; padding: 8px 12px 8px 0; border: 0; border-radius: 12px; text-align: left;
+  font: inherit; color: inherit; cursor: pointer; background: var(--soft);
+  box-shadow: inset 4px 0 0 var(--c);
+}
+.ev:active { background: color-mix(in srgb, var(--text-color) 14%, transparent); }
+.ev.running { background: color-mix(in srgb, var(--c) 20%, transparent); }
+.ev .t { flex: none; width: 5.2em; padding-left: 16px; display: flex; flex-direction: column; font-size: max(var(--deck-fs-min), 2.9cqmin); font-variant-numeric: tabular-nums; }
+.ev .t b { font-weight: 600; }
+.ev .t small { color: var(--muted); font-size: 1em; }
+.ev .x { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.ev .x b { font-size: max(var(--deck-fs-value), 3.6cqmin); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ev .x small { flex-basis: 100%; color: var(--muted); font-size: max(var(--deck-fs-min), 2.8cqmin); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag { font-size: var(--deck-fs-min); padding: 1px 8px; border-radius: 99px; background: color-mix(in srgb, var(--accent-color) 25%, transparent); white-space: nowrap; }
+.tag.now { background: var(--accent-color); color: var(--bg-color); font-weight: 700; }
+
+/* ---------- Monat ---------- */
+.month { display: flex; flex-direction: column; min-width: 0; min-height: 0; container: month / size; }
+.month[hidden] { display: none; }
+body.wide .month { flex: 0 0 min(52%, 120cqh); border-right: 1px solid var(--line); padding-right: var(--pad); }
+#pgMonth .month { flex: 1; }
+.m-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.m-head b { font-size: max(var(--deck-fs-value), 6cqmin); font-weight: 700; text-transform: capitalize; }
+.m-nav {
+  width: var(--deck-touch); height: var(--deck-touch); border: 0; border-radius: 50%; background: transparent; color: inherit;
+  font: 600 30px/1 var(--font); cursor: pointer;
+}
+.m-nav:active { background: var(--soft); }
+.m-nav:disabled { opacity: .25; }
+.m-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(6, minmax(0, 1fr)); gap: 2px; }
+.m-grid .wd { font-style: normal; text-align: center; color: var(--muted); font-size: var(--deck-fs-min); padding: 4px 0; }
+.m-grid .d {
+  border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 0;
+}
+.m-grid .d:active { background: var(--soft); }
+.m-grid .d span { font-size: max(var(--deck-fs-min), 5.2cqmin); font-variant-numeric: tabular-nums; line-height: 1; }
+.m-grid .d.out { opacity: .38; }
+.m-grid .d.today span { color: var(--bg-color); background: var(--accent-color); border-radius: 99px; padding: .2em .4em; font-weight: 700; }
+.m-grid .d em { display: flex; gap: 3px; height: 6px; }
+.m-grid .d em i { width: 6px; height: 6px; border-radius: 50%; }
+
+/* ---------- Details (Termin oder Tag) ---------- */
+.sheet {
+  position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; padding: var(--pad);
+  background: color-mix(in srgb, var(--bg-color) 92%, transparent); backdrop-filter: blur(12px);
+}
+.sheet[hidden] { display: none; }
+.sheet header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.sheet header b { flex: 1; min-width: 0; font-size: max(var(--deck-fs-value), 4.5vmin); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet .close {
+  flex: none; width: var(--deck-touch); height: var(--deck-touch); border: 0; border-radius: 50%;
+  background: var(--soft); color: inherit; font-size: 22px; cursor: pointer;
+}
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.detail p { margin: 0 0 12px; font-size: max(var(--deck-fs-value), 3vmin); }
+.detail .cal { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--deck-fs-min); }
+.detail .cal i { width: 12px; height: 12px; border-radius: 4px; background: var(--c); }
+.detail .where { color: var(--muted); }
+.detail .desc { white-space: pre-wrap; font-size: max(var(--deck-fs-min), 2.4vmin); color: var(--muted); overflow-wrap: anywhere; }
+
+/* ---------- Meldung (nichts verbunden, lade) ---------- */
+.msg {
+  position: absolute; inset: 0; display: none; place-items: center; margin: 0; padding: var(--pad); text-align: center;
+  white-space: pre-line; color: var(--muted); font-size: max(var(--deck-fs-value), 4vmin); line-height: 1.4;
+}
+body.state-msg .msg { display: grid; }
+body.state-msg .pages, body.state-msg .deck-dots { visibility: hidden; }

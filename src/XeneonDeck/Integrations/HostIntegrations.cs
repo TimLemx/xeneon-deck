@@ -12,6 +12,7 @@ internal static class HostIntegrations
         new SpotifyIntegration(ctx),
         new WindowIntegration(ctx, windows),
         new SysmonIntegration(ctx),
+        new CalendarIntegration(ctx),
     ];
 
     internal static string? Text(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
@@ -272,4 +273,65 @@ internal sealed class SysmonIntegration : IHostIntegration
     public JsonNode? StateFor(string widgetId, bool forSettings) => forSettings ? null : _monitor.State();
 
     public void Dispose() => _monitor.Dispose();
+}
+
+/// <summary>
+/// Kalender (Widgets mit "host": "calendar"): Konten verwalten die Einstellungen (Eigenschaft vom Typ "calendar"),
+/// Widgets bekommen nur Termine. Details: <see cref="CalendarService"/>.
+/// </summary>
+internal sealed class CalendarIntegration : IHostIntegration
+{
+    private readonly IHostContext _ctx;
+    private readonly CalendarService _service;
+
+    public CalendarIntegration(IHostContext ctx, CalendarService? service = null)
+    {
+        _ctx = ctx;
+        _service = service ?? new CalendarService();
+        _service.Changed += () => Changed?.Invoke();
+    }
+
+    public string Name => "calendar";
+    public event Action? Changed;
+
+    public JsonNode StateFor(string widgetId, bool forSettings) => forSettings ? _service.SettingsState() : _service.WidgetState();
+
+    public bool HandleWidgetRequest(string widgetId, string type, JsonObject request)
+    {
+        if (type != "calendarRefresh") return false;
+        _service.Refresh();
+        return true;
+    }
+
+    public bool HandleSettingsMessage(string type, JsonObject message)
+    {
+        switch (type)
+        {
+            case "calendarAdd": _ = Add(message); return true;
+            case "calendarRemove": _service.Remove(HostIntegrations.Text(message["account"]) ?? ""); return true;
+            case "calendarRefresh": _service.Refresh(force: true); return true;
+            default: return false;
+        }
+    }
+
+    private async Task Add(JsonObject msg)
+    {
+        var result = new JsonObject { ["type"] = "calendarResult" };
+        try
+        {
+            var acc = await _service.AddAsync(HostIntegrations.Text(msg["kind"]) ?? "", HostIntegrations.Text(msg["name"]) ?? "",
+                HostIntegrations.Text(msg["url"]) ?? "", HostIntegrations.Text(msg["user"]) ?? "", HostIntegrations.Text(msg["password"]) ?? "");
+            result["ok"] = true;
+            result["text"] = $"„{acc.Name}“ verbunden, {acc.Calendars.Count} Kalender.";
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["error"] = ex is CalendarException ? ex.Message : "Verbindung fehlgeschlagen: " + ex.Message;
+            if (ex is not CalendarException) Log.Write("Kalender hinzufuegen: " + ex);
+        }
+        _ctx.PostToSettings(result);
+    }
+
+    public void Dispose() => _service.Dispose();
 }

@@ -1,0 +1,23 @@
+{
+  "$schema": "../../shared/widget.schema.json",
+  "name": "Kalender",
+  "description": "Termine aus Apple iCloud, Google, Outlook oder jedem CalDAV-/ICS-Kalender – Liste und Monatsübersicht.",
+  "icon": "icon.svg",
+  "api": 2,
+  "host": "calendar",
+  "defaultSize": { "w": 1040, "h": 720 },
+  "minSize": { "w": 320, "h": 240 },
+  "properties": [
+    { "group": "Kalender", "key": "calendars", "label": "Konten und Kalender", "type": "calendar", "default": [] },
+
+    { "group": "Anzeige", "key": "days", "label": "Tage in der Liste", "type": "slider", "default": 14, "min": 1, "max": 60, "step": 1, "unit": " Tage" },
+    { "group": "Anzeige", "key": "showMonth", "label": "Monatsübersicht", "help": "Neben der Liste oder als zweite Seite", "type": "switch", "default": true },
+    { "group": "Anzeige", "key": "showLocation", "label": "Ort anzeigen", "type": "switch", "default": true },
+    { "group": "Anzeige", "key": "hidePast", "label": "Vorbei ausblenden", "help": "Beendete Termine von heute nicht mehr zeigen", "type": "switch", "default": true },
+
+    { "group": "Aussehen", "key": "transparency", "label": "Transparenz", "help": "Wie stark der Windows-Hintergrund durchscheint", "type": "slider", "invert": true, "default": 50, "min": 0, "max": 100, "step": 1, "unit": "%" },
+    { "group": "Aussehen", "key": "textColor", "label": "Textfarbe", "type": "color", "default": "#ffffff" },
+    { "group": "Aussehen", "key": "accentColor", "label": "Akzentfarbe", "type": "color", "default": "#7c9cff" },
+    { "group": "Aussehen", "key": "backgroundColor", "label": "Hintergrundfarbe", "type": "color", "default": "#000000" }
+  ]
+}

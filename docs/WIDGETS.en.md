@@ -82,7 +82,7 @@ Shared files under `/shared/` (absolute paths):
 | `api` | Minimum widget API version (`Deck.version`), default `1`. If Xeneon Deck does not know that version yet, the widget is not loaded and the log says why. Only set it if the widget really needs a newer feature. |
 | `auth` | `"twitch"` or `"discord"`: the host sends the sign-in via `Deck.onHost` |
 | `native` | `"streamdeck"` or `"window"`: the host docks a native window into the tile. Such widgets cannot be stacked. |
-| `host` | `"sysmon"`: the host keeps sending data via `Deck.onHost` (system values, see [System monitor](#system-monitor-data-format)). Needs `"api": 2`. |
+| `host` | `"sysmon"` or `"calendar"`: the host keeps sending data via `Deck.onHost` (see [System monitor](#system-monitor-data-format), [Calendar](#calendar-data-format)). Needs `"api": 2`. |
 
 ### Properties
 
@@ -99,6 +99,7 @@ Each property has `key`, `type` and usually `label`, `group`, `default`, plus an
 | `slider` | number | `min` (0), `max` (100), `step` (1), `unit`, `invert` |
 | `weblogin` | – (button only) | `url` (https), `title`, `button`: opens a normal window with keyboard in the shared browser profile, e.g. for a Google sign-in |
 | `spotify`, `twitch`, `discord` | built in | Sign-in boxes of the bundled widgets |
+| `calendar` | Ids of the calendars this widget hides | Connect calendar accounts and pick calendars per widget (with `"host": "calendar"`) |
 
 `invert` on a slider: the stored value is `min + max - shown`. That way `transparency` stores the **opacity** (0–100) while the user adjusts "transparency".
 
@@ -196,7 +197,7 @@ Design and interaction (minimum text size, any tile size, transparency, touch, n
 
 ## Host integrations
 
-If a widget needs something a web page cannot do (Windows APIs, named pipes, OAuth with a secret, foreign windows), add an **integration** to the C# host. `TrayApp` does not need to change. Examples in `src/XeneonDeck/Integrations/HostIntegrations.cs`: `TwitchIntegration` (sign-in and token), `DiscordIntegration` (commands), `SpotifyIntegration` (settings only), `WindowIntegration` (foreign windows), `SysmonIntegration` (live readings that only flow while a widget asks for them).
+If a widget needs something a web page cannot do (Windows APIs, named pipes, OAuth with a secret, foreign windows), add an **integration** to the C# host. `TrayApp` does not need to change. Examples in `src/XeneonDeck/Integrations/HostIntegrations.cs`: `TwitchIntegration` (sign-in and token), `DiscordIntegration` (commands), `SpotifyIntegration` (settings only), `WindowIntegration` (foreign windows), `SysmonIntegration` (live readings that only flow while a widget asks for them), `CalendarIntegration` (accounts with passwords, sync on request from the widget).
 
 1. **Write the integration:** a class implementing `IHostIntegration` (`Integrations/IHostIntegration.cs`):
    - `Name`: the value widgets put in `"auth"`, `"native"` or `"host"` in their manifest. `auth` for accounts, `native` for docked windows, `host` for everything else (data from the host).
@@ -230,6 +231,24 @@ A widget with `"host": "sysmon"` and `"api": 2` receives `Deck.onHost(d => d.sys
 Right after starting, `{ starting: true }` arrives. There are no CPU temperatures: Windows only provides them through drivers that need admin rights.
 
 Readings need no admin rights and no extra drivers (`SystemMonitor.cs`): CPU and GPU load come from the Windows performance counters like in Task Manager, NVIDIA values from NVML in the graphics driver. One reading costs about 8 ms. If no widget asks for values for 5 s, readings stop.
+
+### Calendar: data format
+
+A widget with `"host": "calendar"` and `"api": 2` receives all events of all connected accounts via `Deck.onHost(d => d.calendar)`. Accounts are managed by the property of type `calendar`; its value is the list of calendar ids the widget should hide (the widget filters itself). A widget never receives credentials or addresses.
+
+```js
+{
+  accounts: 2,                                             // 0 = nothing connected yet
+  calendars: [{ id, name, account, color }],
+  events: [{ cal, title, start, end, allDay, location, description }],
+  errors: ["iCloud: …"],                                   // per account with an error; old events stay
+  syncing, updated                                         // sync running; last sync (local time)
+}
+```
+
+`start`/`end` are local time without a zone (`"2026-12-07T15:00:00"`), all-day events use dates (`"2026-12-24"`, `end` exclusive). Recurrences are already expanded. The range runs from the start of the week before the current month's first day to four months later. Syncing happens when a widget sends `Deck.request({ type: 'calendarRefresh' })`, at most once a minute; the bundled widget asks at start and every 5 minutes.
+
+How the connection works (`CalendarService.cs`, `CalDav.cs`): CalDAV (iCloud, Nextcloud …) with user and password, or an ICS link (Google, Outlook, subscriptions). `https` only, certificates are checked normally, and on redirects credentials only go to hosts of the same domain. Accounts are stored DPAPI-encrypted in `%APPDATA%\XeneonDeck\calendar.json`. ICS links count as secrets themselves: they appear neither in the settings nor in the log. Read-only.
 
 ## Checklist before publishing
 
