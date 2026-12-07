@@ -71,7 +71,16 @@ internal sealed class DiscordService : IDisposable
     private string? _focusChannel;
     private uint _fgPid;
     private bool _fgIsDiscord;
+    // Im Widget gesetzte Lautstaerke/Stumm pro Person: userId -> { volume, mute, beforeVolume, beforeMute }.
+    // Discord setzt per RPC geaenderte Einstellungen zurueck, wenn sich die App trennt; beim ersten
+    // Wiedersehen je Verbindung wird darum neu gesetzt (siehe CheckVoicePref).
+    private JsonObject _voicePrefs = new();
+    private readonly HashSet<string> _prefChecked = new();
+    // Verbindung zum Sprachserver (VOICE_CONNECTION_STATUS)
+    private string? _connState;
+    private int _ping;
     private readonly object _gate = new();   // Zustand wird vom Lese-Thread und der Oberflaeche benutzt
+    private readonly object _saveLock = new();   // discord.json wird auch aus Hintergrund-Tasks geschrieben
 
     public event Action? Changed;
 
@@ -123,6 +132,7 @@ internal sealed class DiscordService : IDisposable
                 ["text"] = TextState(_browseGuildId),
             },
             ["focus"] = _focusChannel,
+            ["conn"] = _channelId == null || _connState == null ? null : new JsonObject { ["state"] = _connState, ["ping"] = _ping },
             ["notes"] = new JsonObject
             {
                 ["allowed"] = NotesAllowed,
@@ -227,7 +237,8 @@ internal sealed class DiscordService : IDisposable
                     break;
                 case "join" when req["channelId"]?.GetValue<string>() is { } jc && IsId(jc):
                     // force: auch wechseln, wenn man schon in einem anderen Sprachkanal ist
-                    var res = await Send("SELECT_VOICE_CHANNEL", $"{{\"channel_id\":\"{jc}\",\"force\":true,\"timeout\":10}}", TimeSpan.FromSeconds(15));
+                    // navigate: Discord zeigt den Kanal auch an (dort sind z. B. laufende Streams einen Klick entfernt)
+                    var res = await Send("SELECT_VOICE_CHANNEL", $"{{\"channel_id\":\"{jc}\",\"force\":true,\"navigate\":true,\"timeout\":10}}", TimeSpan.FromSeconds(15));
                     if (res["evt"]?.GetValue<string>() == "ERROR") Log.Write("Discord: Beitreten – " + ErrorText(res));
                     break;
                 case "chatOpen":
@@ -256,17 +267,19 @@ internal sealed class DiscordService : IDisposable
                     lock (_gate) _notes.Clear();
                     RaiseChanged();
                     break;
-                case "userVolume" when req["userId"]?.GetValue<string>() is { } uid:
+                case "userVolume" when req["userId"]?.GetValue<string>() is { } uid && IsId(uid):
                     var vol = Math.Clamp(req["volume"]?.GetValue<double>() ?? 100, 0, 200);
                     await Send("SET_USER_VOICE_SETTINGS", $"{{\"user_id\":\"{uid}\",\"volume\":{(int)vol}}}");
-                    lock (_gate) if (_members.TryGetValue(uid, out var m)) m["volume"] = (int)vol;
+                    lock (_gate) if (_members.TryGetValue(uid, out var m)) { RememberVoice(uid, m, (int)vol, null); m["volume"] = (int)vol; }
+                    Save();
                     break;
-                case "userMute" when req["userId"]?.GetValue<string>() is { } uid2:
+                case "userMute" when req["userId"]?.GetValue<string>() is { } uid2 && IsId(uid2):
                     JsonObject? m2;
                     bool muted;
                     lock (_gate) muted = !(_members.TryGetValue(uid2, out m2) && m2["localMute"]?.GetValue<bool>() == true);
                     await Send("SET_USER_VOICE_SETTINGS", $"{{\"user_id\":\"{uid2}\",\"mute\":{muted.ToString().ToLowerInvariant()}}}");
-                    lock (_gate) if (m2 != null) m2["localMute"] = muted;
+                    lock (_gate) if (m2 != null) { RememberVoice(uid2, m2, null, muted); m2["localMute"] = muted; }
+                    Save();
                     RaiseChanged();
                     break;
             }
@@ -431,7 +444,7 @@ internal sealed class DiscordService : IDisposable
         var list = all.Select((c, i) => (c, i))
             .Where(x => x.c["type"] is JsonValue t && t.TryGetValue<int>(out var ty) && ty is 0 or 5)   // Text- und Ankuendigungskanaele
             .ToList();
-        bool load;
+        List<string> fetch;
         lock (_gate)
         {
             var ids = list.Select(x => x.c["id"]?.GetValue<string>()).OfType<string>().ToHashSet();
@@ -444,15 +457,17 @@ internal sealed class DiscordService : IDisposable
                 t.News = c["type"]!.GetValue<int>() == 5;
                 t.Order = i;
             }
-            load = ChatAllowed && (!_textLoaded.TryGetValue(guildId, out var at) || DateTime.UtcNow - at > TimeSpan.FromMinutes(10));
-            if (load) _textLoaded[guildId] = DateTime.UtcNow;
+            var stale = !_textLoaded.TryGetValue(guildId, out var at) || DateTime.UtcNow - at > TimeSpan.FromMinutes(10);
+            if (stale && ChatAllowed) _textLoaded[guildId] = DateTime.UtcNow;
+            // Alle nach 10 Minuten, dazwischen nur neu dazugekommene Kanaele (CHANNEL_CREATE)
+            fetch = !ChatAllowed ? [] : list.Select(x => x.c["id"]?.GetValue<string>()).OfType<string>()
+                .Where(id => stale || !_text[id].Loaded).ToList();
         }
-        if (load)
+        if (fetch.Count > 0)
         {
             using var gate = new SemaphoreSlim(6);   // nicht alle Kanaele auf einmal anfragen
-            await Task.WhenAll(list.Select(async x =>
+            await Task.WhenAll(fetch.Select(async id =>
             {
-                if (x.c["id"]?.GetValue<string>() is not { } id) return;
                 await gate.WaitAsync();
                 try
                 {
@@ -476,12 +491,15 @@ internal sealed class DiscordService : IDisposable
     /// <summary>Neueste Nachricht, Erwaehnung und eigene Nachricht eines Textkanals nachfuehren. Aufruf unter _gate.</summary>
     private void NoteMessage(TextChannel t, JsonObject m)
     {
-        if (m["id"]?.GetValue<string>() is not { } id) return;
+        if (m["id"]?.GetValue<string>() is not { } id || IsBlocked(m)) return;
         var me = _user?["id"]?.GetValue<string>();
         if (m["author"]?["id"]?.GetValue<string>() == me) { t.Own = MaxId(t.Own, id); return; }
         t.Last = MaxId(t.Last, id);
         if (MentionsMe(m, me)) t.Mention = MaxId(t.Mention, id);
     }
+
+    /// <summary>Nachricht einer blockierten Person (Discord klappt sie zu).</summary>
+    internal static bool IsBlocked(JsonObject m) => m["blocked"] is JsonValue b && b.TryGetValue<bool>(out var bv) && bv;
 
     internal static bool MentionsMe(JsonObject m, string? me) =>
         m["mention_everyone"] is JsonValue e && e.TryGetValue<bool>(out var ev) && ev
@@ -884,6 +902,9 @@ internal sealed class DiscordService : IDisposable
             ["images"] = images,
             ["files"] = files,
             ["embeds"] = embeds,
+            // Discords eigene Zerlegung (Formatierung, Erwaehnungen mit Namen, Emojis); "text" bleibt als Rueckfall
+            ["parsed"] = m["content_parsed"] is JsonArray parsed ? parsed.DeepClone() : null,
+            ["blocked"] = IsBlocked(m),
         };
     }
 
@@ -947,6 +968,12 @@ internal sealed class DiscordService : IDisposable
 
         await Send("SUBSCRIBE", "{}", evt: "VOICE_CHANNEL_SELECT");
         await Send("SUBSCRIBE", "{}", evt: "VOICE_SETTINGS_UPDATE");
+        // Ping/Zustand der Sprachverbindung, neue Server und Kanaele (ohne Argumente, nur Meldung)
+        foreach (var evt in new[] { "VOICE_CONNECTION_STATUS", "GUILD_CREATE", "CHANNEL_CREATE" })
+        {
+            var r = await Send("SUBSCRIBE", "{}", evt: evt);
+            if (r["evt"]?.GetValue<string>() == "ERROR") Log.Write($"Discord: Abo {evt} – " + ErrorText(r));
+        }
         if (NotesAllowed)
         {
             var nr = await Send("SUBSCRIBE", "{}", evt: "NOTIFICATION_CREATE");
@@ -1053,6 +1080,22 @@ internal sealed class DiscordService : IDisposable
             case "NOTIFICATION_CREATE":
                 AddNote(data);
                 break;
+            case "VOICE_CONNECTION_STATUS":
+            {
+                var st = data?["state"]?.GetValue<string>();
+                var ping = data?["average_ping"] is JsonValue pv && pv.TryGetValue<double>(out var pd) ? (int)Math.Round(pd) : 0;
+                // Nur bei spuerbarer Aenderung neu zeichnen (das Ereignis kommt alle paar Sekunden)
+                if (st != _connState || Math.Abs(ping - _ping) >= 5) { _connState = st; _ping = ping; RaiseChanged(); }
+                break;
+            }
+            case "GUILD_CREATE":
+                // Neuem Server beigetreten: Serverliste neu laden, falls sie schon da ist
+                if (_guilds != null) _ = Task.Run(async () => { try { await LoadGuilds(null); } catch (Exception ex) { Log.Write("Discord: Serverliste – " + ex.Message); } });
+                break;
+            case "CHANNEL_CREATE":
+                // Neuer Kanal (Direktnachrichten ausgenommen): angezeigten Server neu laden
+                if (data?["type"] is JsonValue ct && ct.TryGetValue<int>(out var cty) && cty is 0 or 2 or 5 or 13 && _browseGuildId != null) ScheduleRefresh();
+                break;
             case "MESSAGE_CREATE" when (data?["channel_id"]?.GetValue<string>() is { } tid && _text.TryGetValue(tid, out var tch) && data["message"] is JsonObject tmsg):
                 // Neue Nachricht in einem Textkanal des angezeigten Servers
                 NoteMessage(tch, tmsg);
@@ -1064,7 +1107,7 @@ internal sealed class DiscordService : IDisposable
                 {
                     var added = UpsertMessage(msg);
                     // Ungelesen zaehlen, solange der Chat zu ist (eigene Nachrichten nicht)
-                    if (added && evt == "MESSAGE_CREATE" && !_chatOpen && msg["author"]?["id"]?.GetValue<string>() != _user?["id"]?.GetValue<string>())
+                    if (added && evt == "MESSAGE_CREATE" && !_chatOpen && !IsBlocked(msg) && msg["author"]?["id"]?.GetValue<string>() != _user?["id"]?.GetValue<string>())
                         _chatUnread++;
                     RaiseChanged();
                 }
@@ -1092,6 +1135,64 @@ internal sealed class DiscordService : IDisposable
         if (d["deaf"] is JsonValue f && f.TryGetValue<bool>(out var fv)) _deaf = fv;
     }
 
+    /// <summary>Im Widget gesetzten Wert merken, beim ersten Mal auch den Stand davor. Aufruf unter _gate.</summary>
+    private void RememberVoice(string uid, JsonObject member, int? volume, bool? mute)
+    {
+        if (_voicePrefs[uid] is not JsonObject p)
+        {
+            _voicePrefs[uid] = p = new JsonObject
+            {
+                ["beforeVolume"] = member["volume"]?.GetValue<int>() ?? 100,
+                ["beforeMute"] = member["localMute"]?.GetValue<bool>() == true,
+            };
+        }
+        p["volume"] = volume ?? member["volume"]?.GetValue<int>() ?? 100;
+        p["mute"] = mute ?? member["localMute"]?.GetValue<bool>() == true;
+        _prefChecked.Add(uid);
+    }
+
+    /// <summary>
+    /// Was beim ersten Wiedersehen einer Person (je Verbindung) zu tun ist: nichts (Discord hat noch den
+    /// Wert aus dem Widget), neu setzen (Discord ist auf den Stand davor zurueckgefallen) oder vergessen
+    /// (in Discord selbst geaendert, das gilt dann).
+    /// </summary>
+    internal enum PrefAction { None, Apply, Forget }
+
+    internal static PrefAction CheckVoicePref(JsonObject pref, int volume, bool mute)
+    {
+        int I(string k, int d) => pref[k] is JsonValue v && v.TryGetValue<int>(out var i) ? i : d;
+        bool B(string k) => pref[k] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+        if (volume == I("volume", 100) && mute == B("mute")) return PrefAction.None;
+        if (volume == I("beforeVolume", 100) && mute == B("beforeMute")) return PrefAction.Apply;
+        return PrefAction.Forget;
+    }
+
+    /// <summary>Gemerkte Werte fuer eine Person pruefen und bei Bedarf neu setzen. Aufruf unter _gate.</summary>
+    private void ApplyVoicePref(string id, JsonObject member)
+    {
+        if (member["self"]?.GetValue<bool>() == true || !_prefChecked.Add(id) || _voicePrefs[id] is not JsonObject pref) return;
+        var vol = member["volume"]?.GetValue<int>() ?? 100;
+        var mute = member["localMute"]?.GetValue<bool>() == true;
+        switch (CheckVoicePref(pref, vol, mute))
+        {
+            case PrefAction.Forget:
+                _voicePrefs.Remove(id);
+                _ = Task.Run(Save);
+                break;
+            case PrefAction.Apply:
+                var v = pref["volume"]!.GetValue<int>();
+                var m = pref["mute"]!.GetValue<bool>();
+                member["volume"] = v;
+                member["localMute"] = m;
+                _ = Task.Run(async () =>
+                {
+                    try { await Send("SET_USER_VOICE_SETTINGS", $"{{\"user_id\":\"{id}\",\"volume\":{v},\"mute\":{m.ToString().ToLowerInvariant()}}}"); }
+                    catch (Exception ex) { Log.Write("Discord: Lautstaerke wiederherstellen – " + ex.Message); }
+                });
+                break;
+        }
+    }
+
     private void UpsertMember(JsonObject s)
     {
         var u = s["user"] as JsonObject;
@@ -1110,6 +1211,7 @@ internal sealed class DiscordService : IDisposable
             ["localMute"] = B(s["mute"]),
             ["self"] = id == _user?["id"]?.GetValue<string>(),
         };
+        ApplyVoicePref(id, _members[id]);
     }
 
     private static string? Avatar(JsonObject u)
@@ -1157,6 +1259,7 @@ internal sealed class DiscordService : IDisposable
     {
         _ipc.Close();
         _presenceSubs.Clear();   // Abos gelten nur fuer die jeweilige Verbindung
+        lock (_gate) { _prefChecked.Clear(); _connState = null; }   // nach neuer Verbindung gemerkte Lautstaerken pruefen
         _textSubs.Clear();
         lock (_gate) _chatChannel = null;
     }
@@ -1216,6 +1319,7 @@ internal sealed class DiscordService : IDisposable
             _refreshToken = o["refreshToken"]?.GetValue<string>();
             _expiresAt = o["expiresAt"]?.GetValue<DateTime>() ?? DateTime.MinValue;
             _scope = o["scope"]?.GetValue<string>();
+            if (o["voicePrefs"] is JsonObject vp) _voicePrefs = (JsonObject)vp.DeepClone();
         }
         catch (Exception ex) { Log.Write("discord.json fehlerhaft: " + ex.Message); }
     }
@@ -1234,7 +1338,8 @@ internal sealed class DiscordService : IDisposable
                 ["expiresAt"] = _expiresAt,
                 ["scope"] = _scope,
             };
-            SecureStore.WriteFile(StoreFile, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            lock (_gate) o["voicePrefs"] = _voicePrefs.DeepClone();
+            lock (_saveLock) SecureStore.WriteFile(StoreFile, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception ex) { Log.Write("discord.json konnte nicht gespeichert werden: " + ex.Message); }
     }

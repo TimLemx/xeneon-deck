@@ -57,6 +57,24 @@ public class DiscordTests
     }
 
     [Fact]
+    public void CheckVoicePref_setzt_nach_Zuruecksetzen_neu_und_respektiert_Aenderung_in_Discord()
+    {
+        var pref = JsonNode.Parse("""{ "volume": 60, "mute": false, "beforeVolume": 100, "beforeMute": false }""")!.AsObject();
+        Assert.Equal(DiscordService.PrefAction.None, DiscordService.CheckVoicePref(pref, 60, false));     // Discord hat den Wert noch
+        Assert.Equal(DiscordService.PrefAction.Apply, DiscordService.CheckVoicePref(pref, 100, false));   // zurueckgesetzt -> neu setzen
+        Assert.Equal(DiscordService.PrefAction.Forget, DiscordService.CheckVoicePref(pref, 80, false));   // in Discord geaendert -> gilt
+        Assert.Equal(DiscordService.PrefAction.Forget, DiscordService.CheckVoicePref(pref, 60, true));
+    }
+
+    [Fact]
+    public void IsBlocked_nur_bei_true()
+    {
+        Assert.True(DiscordService.IsBlocked(JsonNode.Parse("""{ "blocked": true }""")!.AsObject()));
+        Assert.False(DiscordService.IsBlocked(JsonNode.Parse("""{ "blocked": false }""")!.AsObject()));
+        Assert.False(DiscordService.IsBlocked(JsonNode.Parse("""{ }""")!.AsObject()));
+    }
+
+    [Fact]
     public void MentionsMe_Person_oder_alle()
     {
         Assert.True(DiscordService.MentionsMe(JsonNode.Parse("""{ "mentions": [{ "id": "1" }] }""")!.AsObject(), "1"));

@@ -135,7 +135,7 @@ internal static class Screenshots
             {
                 await frame.ExecuteScriptAsync("""
                     if (window.Deck?.id === 'dc-hinweise') document.getElementById('btnNotes').click();
-                    if (window.Deck?.id === 'dc-bild') { document.querySelector('.tab[data-view=voice]').click(); document.querySelector('#chat .pics img')?.click(); }
+                    if (window.Deck?.id === 'dc-bild') document.querySelector('.tab[data-view=voice]').click();
                     """);
             }
             catch (Exception) { }
@@ -176,9 +176,23 @@ internal static class Screenshots
           "notes": { "allowed": true, "list": [
               { "id": "m1", "channelId": "777", "guildId": null, "dm": true, "title": "Bob", "body": "Hast du heute Abend Zeit für eine Runde?", "time": "2026-12-07T19:42:00Z" },
               { "id": "m2", "channelId": "503", "guildId": "900", "dm": false, "title": "Anna (#clips-und-screenshots, Lounge)", "body": "@Ich schau dir den Clip an, das war dein Headshot 😄", "time": "2026-12-07T19:30:00Z" } ] },
+          "conn": { "state": "VOICE_CONNECTED", "ping": 13 },
           "chat": { "open": true, "allowed": true, "channelId": "c1", "messages": [
               { "id": "5", "authorId": "2", "author": "Anna", "text": "Screenshots von gestern", "time": "2026-12-07T19:00:00Z",
-                "images": ["https://deck.xeneon.example/widgets/discord/icon.svg", "https://deck.xeneon.example/widgets/clock/icon.svg"] } ] } }
+                "images": ["https://deck.xeneon.example/widgets/discord/icon.svg", "https://deck.xeneon.example/widgets/clock/icon.svg"] },
+              { "id": "6", "authorId": "3", "author": "Bob", "color": "#3498db", "text": "", "time": "2026-12-07T19:05:00Z", "parsed": [
+                { "type": "mention", "roleName": "Squad", "colorString": "#e67e22", "content": [{ "type": "text", "content": "@Squad" }] },
+                { "type": "text", "content": " heute 20 Uhr, Details in " },
+                { "type": "channel", "channelType": 0, "iconType": "text", "content": [{ "type": "text", "content": "termine" }] },
+                { "type": "text", "content": " – " },
+                { "type": "strong", "content": [{ "type": "text", "content": "pünktlich" }] },
+                { "type": "text", "content": " bitte " },
+                { "type": "emoji", "surrogate": "🙏", "name": ":pray:" },
+                { "type": "br" },
+                { "type": "link", "target": "https://example.com/turnier", "content": [{ "type": "text", "content": "Turnierseite" }] },
+                { "type": "text", "content": " · Code: " },
+                { "type": "inlineCode", "content": "XENEON-42" } ] },
+              { "id": "7", "authorId": "9", "author": "Troll", "text": "…", "time": "2026-12-07T19:06:00Z", "blocked": true } ] } }
         """.Replace("STAND", stand))!.AsObject();
 
     /// <summary>Shell-Konfiguration: Kalender breit (Monat daneben), hoch (Seiten), klein und ohne Konto.</summary>

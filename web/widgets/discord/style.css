@@ -250,3 +250,21 @@ body.unconfigured .nb, body.offline .nb { display: none; }
 .lbb[hidden] { display: none; }
 .lbc { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 12px; background: rgba(0,0,0,.6); font-size: 16px; font-variant-numeric: tabular-nums; }
 .lbc:empty { display: none; }
+
+/* Discords eigene Formatierung: Zitate, Kleingedrucktes */
+.cm .tx .quote { display: block; border-left: 4px solid color-mix(in srgb, var(--text-color) 35%, transparent); padding-left: 10px; margin: 2px 0; }
+.cm .tx .sub { display: block; font-size: .8em; opacity: .6; }
+
+/* Nachricht einer blockierten Person: zugeklappt */
+.cm.blocked .blkb { border: 0; padding: 6px 12px; border-radius: 10px; font: inherit; font-size: max(16px, .85em); color: inherit; opacity: .6; background: rgba(255,255,255,.07); cursor: pointer; }
+.cm.blocked .blkc { display: none; }
+.cm.blocked.show .blkc { display: block; }
+.cm.blocked.show .blkb { display: none; }
+
+/* Ping der Sprachverbindung im Kopf */
+header .g { display: flex; align-items: center; gap: .6em; opacity: 1; }
+header .g #g { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .6; }
+.ping { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; opacity: 1; }
+.ping:empty { display: none; }
+.ping::before { content: ""; display: inline-block; width: .55em; height: .55em; border-radius: 50%; margin-right: .3em; vertical-align: .05em; background: currentColor; }
+.ping.good { color: #23a55a; } .ping.mid { color: #f0b232; } .ping.bad { color: var(--danger); }

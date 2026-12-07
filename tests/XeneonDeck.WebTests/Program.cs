@@ -264,9 +264,18 @@ internal static class Program
                   "browse": { "guildId": "900", "channels": [{ "id": "c1", "name": "Allgemein", "members": [] }], "text": [
                     { "id": "501", "name": "chat", "loaded": true, "last": "LAST", "mention": MENTION },
                     { "id": "502", "name": "ankuendigungen", "news": true, "loaded": true, "last": "7000" } ] },
-                  "notes": { "allowed": true, "list": NOTES }, "focus": FOCUS,
+                  "notes": { "allowed": true, "list": NOTES }, "focus": FOCUS, "conn": { "state": "VOICE_CONNECTED", "ping": 42 },
                   "chat": { "open": true, "allowed": true, "channelId": "c1", "messages": [
-                    { "id": "2", "authorId": "u1", "author": "Anna", "text": "Bilder", "images": ["https://deck.xeneon.example/widgets/discord/icon.svg?1", "https://deck.xeneon.example/widgets/discord/icon.svg?2"] } ] } } } } }
+                    { "id": "2", "authorId": "u1", "author": "Anna", "text": "Bilder", "images": ["https://deck.xeneon.example/widgets/discord/icon.svg?1", "https://deck.xeneon.example/widgets/discord/icon.svg?2"] },
+                    { "id": "3", "authorId": "u2", "author": "Bob", "text": "<@&1> roh", "parsed": [
+                      { "type": "mention", "roleName": "Mods", "colorString": "#e91e63", "content": [{ "type": "text", "content": "@Mods" }] },
+                      { "type": "text", "content": " in " },
+                      { "type": "channel", "channelType": 0, "iconType": "text", "content": [{ "type": "text", "content": "regeln" }] },
+                      { "type": "strong", "content": [{ "type": "text", "content": " fett" }] },
+                      { "type": "link", "target": "https://example.com/", "content": [{ "type": "text", "content": " Seite" }] },
+                      { "type": "emoji", "emojiId": "123", "name": ":pog:", "animated": false },
+                      { "type": "neuerTyp", "content": [{ "type": "text", "content": " <b>unbekannt</b>" }] } ] },
+                    { "id": "4", "authorId": "u3", "author": "Troll", "text": "geheim blockiert", "blocked": true } ] } } } } }
                 """.Replace("LAST", last).Replace("MENTION", mention).Replace("NOTES", notes).Replace("FOCUS", focus))!.ToJsonString());
             Task<string> TextRows() => Eval(dc, "[...document.querySelectorAll('#chans .tc')].map(b => b.dataset.t + (b.classList.contains('new') ? '+neu' : '') + (b.classList.contains('ment') ? '+@' : '')).join(',')");
             DcState("10000000000000000001", "null", "[]");
@@ -300,6 +309,16 @@ internal static class Program
             open = widgetRequests.LastOrDefault()?["request"];
             Check(open?["cmd"]?.ToString() == "openText" && open["channelId"]?.ToString() == "777" && open["guildId"] == null,
                 "Discord: Hinweis antippen oeffnet die Direktnachricht in Discord", open?.ToJsonString() ?? "keine Anfrage");
+
+            // Discords Zerlegung (content_parsed): Rolle mit Farbe, Kanalname, fett, Link, Emoji, Unbekanntes als Text
+            var parsedTx = await Eval(dc, "(() => { const tx = [...document.querySelectorAll('#chat .cm:not(.blocked) .tx')].find(t => t.textContent.includes('Mods')); return tx ? tx.innerHTML : 'fehlt'; })()");
+            Check(parsedTx.Contains("<span class=\"men\" style=\"color:#e91e63;") && parsedTx.Contains("#regeln") && parsedTx.Contains("<b> fett</b>")
+                  && parsedTx.Contains("href=\"https://example.com/\"") && parsedTx.Contains("cdn.discordapp.com/emojis/123.webp") && parsedTx.Contains("&lt;b&gt;unbekannt") && !parsedTx.Contains("roh"),
+                "Discord: Nachricht nach Discords Zerlegung formatiert, Unbekanntes sicher als Text", parsedTx);
+            // Blockierte Person: zugeklappt, Antippen zeigt sie
+            var blk = await Eval(dc, "(() => { const b = document.querySelector('#chat .cm.blocked'); if (!b) return 'fehlt'; const d = () => getComputedStyle(b.querySelector('.blkc')).display; const before = d(); b.querySelector('.blkb').click(); return before + '/' + d(); })()");
+            Check(blk == "none/block", "Discord: Nachricht einer blockierten Person zugeklappt, Antippen zeigt sie", blk);
+            Check(await Eval(dc, "document.getElementById('ping').textContent + '/' + document.getElementById('ping').className") == "42 ms/ping good", "Discord: Ping der Sprachverbindung im Kopf");
 
             // Bilder gross ansehen
             await dc.ExecuteScriptAsync("document.querySelector('#chat .pics img').click()");

@@ -80,6 +80,7 @@ function render() {
   else if (!s.connected) { msg(s.status || 'Discord läuft nicht', 'Sobald Discord läuft, verbindet sich das Widget automatisch.'); header('Discord', ''); }
   else if (!s.channel) { msg('Nicht in einem Sprachkanal', 'Wähle hier einen Sprachkanal oder tritt in Discord einem bei.'); header('Discord', s.user ? s.user.name : ''); }
   else header(s.channel.name || 'Sprachkanal', s.channel.guild || '');
+  renderPing(s.conn);
 
   if (inChannel) renderMembers(s.members || []);
   renderChat(s);
@@ -123,11 +124,19 @@ function renderChat(s) {
   msgs.forEach(function (m) {
     var t = m.time ? new Date(m.time) : null;
     // Wie in Discord: Folgenachrichten derselben Person innerhalb von 7 Minuten ohne Kopf
+    // Blockierte Person: wie in Discord zugeklappt, Antippen zeigt die Nachricht
+    if (m.blocked) {
+      h += '<div class="cm first blocked"><div class="cav"></div><div class="cb"><button class="blkb">Blockierte Nachricht – anzeigen</button><div class="blkc">' +
+        '<div class="who"><b>' + esc(m.author) + '</b><time>' + fmtTime(t) + '</time></div>' +
+        (m.text || m.parsed ? '<div class="tx">' + (m.parsed ? fmtParsed(m.parsed) : fmtText(m.text)) + '</div>' : '') + '</div></div></div>';
+      prev = null;
+      return;
+    }
     var grouped = prev && prev.authorId === m.authorId && t && prev.t && t - prev.t < 7 * 60000;
     h += '<div class="cm' + (grouped ? '' : ' first') + '"><div class="cav">' +
       (grouped ? '' : '<img alt="" src="' + esc(m.avatar || '') + '">') + '</div><div class="cb">' +
       (grouped ? '' : '<div class="who"><b' + (m.color ? ' style="color:' + esc(m.color) + '"' : '') + '>' + esc(m.author) + '</b><time>' + fmtTime(t) + '</time></div>') +
-      (m.text ? '<div class="tx">' + fmtText(m.text) + (m.edited ? ' <span class="ed">(bearbeitet)</span>' : '') + '</div>' : '') +
+      (m.text || (m.parsed && m.parsed.length) ? '<div class="tx">' + (m.parsed ? fmtParsed(m.parsed) : fmtText(m.text)) + (m.edited ? ' <span class="ed">(bearbeitet)</span>' : '') + '</div>' : '') +
       ((m.images || []).length ? '<div class="pics">' + m.images.map(function (u) { return '<img alt="" src="' + esc(u) + '">'; }).join('') + '</div>' : '') +
       (m.files || []).map(function (f) { return '<div class="file">📎 ' + esc(f) + '</div>'; }).join('') +
       (m.embeds || []).map(function (e) { return '<div class="emb">' + (e.title ? '<b>' + esc(e.title) + '</b>' : '') + (e.text ? fmtText(e.text) : '') + '</div>'; }).join('') +
@@ -195,6 +204,52 @@ function fmtText(raw) {
       .replace(/\u0000(\d+)\u0000/g, function (_, i) { return keep[i]; });
   }).join('');
 }
+// Discords eigene Zerlegung (content_parsed): Bausteine mit "type" und "content" (Text oder weitere
+// Bausteine). Unbekannte Typen zeigen ihren Inhalt als Text, damit nichts verloren geht.
+var COLOR_RX = /^#[0-9a-f]{6}$/i;
+function fmtParsed(nodes) {
+  if (nodes == null) return '';
+  if (typeof nodes !== 'object') return esc(nodes);
+  if (!Array.isArray(nodes)) nodes = [nodes];
+  return nodes.map(function (n) {
+    if (!n || typeof n !== 'object') return esc(n);
+    var inner = function () { return fmtParsed(n.content); };
+    switch (n.type) {
+      case 'text': return esc(n.content);
+      case 'br': return '\n';
+      case 'strong': return '<b>' + inner() + '</b>';
+      case 'em': return '<i>' + inner() + '</i>';
+      case 'u': return '<u>' + inner() + '</u>';
+      case 's': case 'strikethrough': case 'del': return '<s>' + inner() + '</s>';
+      case 'spoiler': return '<span class="spo">' + inner() + '</span>';
+      case 'inlineCode': return '<code>' + esc(typeof n.content === 'string' ? n.content : '') + '</code>';
+      case 'codeBlock': return '<pre>' + esc(typeof n.content === 'string' ? n.content : '') + '</pre>';
+      case 'blockQuote': return '<span class="quote">' + inner() + '</span>';
+      case 'subtext': return '<span class="sub">' + inner() + '</span>';
+      case 'link': case 'attachmentLink':
+        var target = n.target || n.attachmentUrl;
+        var label = n.type === 'attachmentLink' && n.attachmentName ? esc(n.attachmentName) : inner();
+        return /^https?:\/\//i.test(target || '') ? link(esc(target), label) : label;
+      case 'mention':
+        var color = typeof n.colorString === 'string' && COLOR_RX.test(n.colorString) ? n.colorString
+          : typeof n.roleColor === 'number' && n.roleColor ? '#' + ('00000' + n.roleColor.toString(16)).slice(-6) : '';
+        return '<span class="men"' + (color ? ' style="color:' + color + ';background:' + color + '33"' : '') + '>' + inner() + '</span>';
+      case 'channel':
+        var name = inner();
+        return '<span class="men">' + (name.charAt(0) === '#' ? '' : '#') + name + '</span>';
+      case 'emoji':
+        if (n.emojiId && /^\d+$/.test(n.emojiId)) {
+          return '<img class="emo" alt="' + esc(n.name) + '" title="' + esc(n.name) + '" src="https://cdn.discordapp.com/emojis/' + n.emojiId + '.' + (n.animated ? 'gif' : 'webp') + '?size=48">';
+        }
+        return esc(n.surrogate || n.name || '');
+      case 'timestamp':
+        var ts = Number(n.timestamp);
+        return ts ? fmtTime(new Date(ts * 1000)) : inner();
+      default: return inner();
+    }
+  }).join('');
+}
+
 // u und text kommen bereits maskiert (esc). target=_blank oeffnet der Host im Standardbrowser (docs/WIDGETS.md)
 function link(u, text) {
   return '<a class="url" href="' + u + '" target="_blank" rel="noopener noreferrer">' + (text || u) + '</a>';
@@ -216,6 +271,8 @@ $('chat').addEventListener('click', function (e) {
     openLb(all.map(function (x) { return x.src; }), all.indexOf(pic));
     return;
   }
+  var blk = e.target.closest('.blkb');
+  if (blk) { blk.closest('.cm').classList.add('show'); return; }
   var sp = e.target.closest('.spo');
   // Verdeckter Spoiler: erstes Antippen deckt nur auf, oeffnet noch keinen Link darin
   if (sp && !sp.classList.contains('open')) { sp.classList.add('open'); e.preventDefault(); }
@@ -290,6 +347,15 @@ $('nlist').addEventListener('click', function (e) {
 function header(ch, g) {
   $('ch').innerHTML = (state && state.channel ? '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>' : '') + esc(ch);
   $('g').textContent = g;
+}
+// Sprachverbindung: Ping in Ampelfarben, waehrend des Verbindens "Verbinde …"
+function renderPing(c) {
+  var el = $('ping');
+  if (!c || !c.state || c.state === 'DISCONNECTED') { el.textContent = ''; el.className = 'ping'; return; }
+  var ok = c.state === 'VOICE_CONNECTED';
+  var level = !ok ? 'mid' : c.ping >= 150 ? 'bad' : c.ping >= 80 ? 'mid' : 'good';
+  el.className = 'ping ' + level;
+  el.textContent = ok ? c.ping + ' ms' : c.state === 'NO_ROUTE' ? 'Keine Verbindung' : 'Verbinde …';
 }
 function msg(t, p) { $('msgT').textContent = t; $('msgP').textContent = p; }
 
