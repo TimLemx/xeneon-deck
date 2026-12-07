@@ -1,6 +1,6 @@
 # Xeneon Deck – Hinweise für Claude
 
-Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair Xeneon Edge (2560×720, Touch) zeigt. GitHub-Repo ist privat und hat bewusst keine Lizenz.
+Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair Xeneon Edge (2560×720, Touch) zeigt. GitHub-Repo ist öffentlich und hat bewusst (noch) keine Lizenz.
 
 ## Doku: jede Information an genau einer Stelle
 
