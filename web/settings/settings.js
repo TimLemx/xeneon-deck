@@ -126,7 +126,8 @@
   }
   function iconUrl(type) {
     var m = manifest(type);
-    return m && m.icon ? '/widgets/' + encodeURIComponent(type) + '/' + m.icon : '';
+    // Widget-Dateien liegen auf der Origin ihres Typs (auch eigene Widgets aus %APPDATA%, siehe WidgetCatalog.cs)
+    return m && m.icon ? 'https://' + type + '.widgets.xeneon.example/widgets/' + type + '/' + m.icon : '';
   }
 
   function normalize(kind, it) {

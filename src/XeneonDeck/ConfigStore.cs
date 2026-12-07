@@ -11,6 +11,11 @@ internal sealed class ConfigStore
 {
     private static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true };
 
+    private readonly string _file;
+
+    /// <param name="file">Pfad der config.json (Standard: %APPDATA%\XeneonDeck\config.json; fuer Tests anders).</param>
+    public ConfigStore(string? file = null) => _file = file ?? AppPaths.ConfigFile;
+
     public JsonObject Root { get; private set; } = Defaults();
 
     public string Display => Str("display") ?? "auto";
@@ -71,9 +76,9 @@ internal sealed class ConfigStore
     {
         try
         {
-            if (File.Exists(AppPaths.ConfigFile))
+            if (File.Exists(_file))
             {
-                if (JsonNode.Parse(File.ReadAllText(AppPaths.ConfigFile)) is JsonObject o)
+                if (JsonNode.Parse(File.ReadAllText(_file)) is JsonObject o)
                 {
                     Root = o;
                     UnprotectSecrets(o);
@@ -87,7 +92,7 @@ internal sealed class ConfigStore
         catch (Exception ex)
         {
             Log.Write("Konfiguration defekt, Sicherung angelegt: " + ex.Message);
-            try { File.Copy(AppPaths.ConfigFile, AppPaths.ConfigFile + ".defekt", true); } catch { }
+            try { File.Copy(_file, _file + ".defekt", true); } catch { }
         }
         Root = Defaults();
         Save();
@@ -103,10 +108,10 @@ internal sealed class ConfigStore
     {
         try
         {
-            Directory.CreateDirectory(AppPaths.ConfigDir);
-            var tmp = AppPaths.ConfigFile + ".tmp";
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_file))!);
+            var tmp = _file + ".tmp";
             File.WriteAllText(tmp, WithProtectedSecrets().ToJsonString(Pretty));
-            File.Move(tmp, AppPaths.ConfigFile, true);
+            File.Move(tmp, _file, true);
         }
         catch (Exception ex)
         {

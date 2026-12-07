@@ -2,30 +2,44 @@
 
 *[Deutsch](WIDGETS.md) · English*
 
-A widget is a folder with an HTML page under `web/widgets/<type>/`. Xeneon Deck shows each widget in its own tile (iframe) on the Edge. `widget.json` describes the settings, and the app builds the settings dialog from it. You only need C# if the widget needs something from the Windows host (see [Host integrations](#host-integrations)).
+A widget is a folder with an HTML page. Xeneon Deck shows each widget in its own tile (iframe) on the Edge. `widget.json` describes the settings, and the app builds the settings dialog from it. You only need C# if the widget needs something from the Windows host (see [Host integrations](#host-integrations)).
 
 ## Quick start
+
+**Your own widget** (no need to touch the source code; Xeneon Deck keeps running):
+
+```powershell
+./tools/new-widget.ps1 -Type my-widget -Name "My Widget" -User
+```
+
+This creates `%APPDATA%\XeneonDeck\widgets\my-widget\` from the template `templates/widget/`. The widget shows up under **+ Widget** right away, and every saved change in the folder reloads the Edge and the settings. It works the same without the script: copy `templates/widget` there, rename it and replace `__NAME__`. To share a finished widget, share this folder.
+
+**Bundled widget** (in the repository, shipped with Xeneon Deck):
 
 ```powershell
 ./tools/new-widget.ps1 -Type my-widget -Name "My Widget"
 dotnet run --project src/XeneonDeck
 ```
 
-The script copies `templates/widget/` to `web/widgets/my-widget/`. `dotnet run` runs the app directly on the source folder `web/`. Every saved change reloads the Edge, and a change to `widget.json` also reloads the settings. The new widget then appears under **+ Widget** in the settings.
+This creates `web/widgets/my-widget/`. `dotnet run` runs the app directly on the source folder `web/` and reloads on changes.
 
-Folders whose name starts with `_` or `.` are ignored, so you can disable a widget without deleting it.
+If a type exists in both folders, the bundled widget wins (otherwise your own widget could, for example, grab the Twitch sign-in). Folders whose name starts with `_` or `.` are ignored, so you can disable a widget without deleting it.
 
 ## Files
 
 ```
-web/widgets/<type>/
+<type>/
   widget.json   Manifest: name, size, settings (required)
-  index.html    The UI (required)
+  index.html    Structure of the UI (required)
+  widget.js     Logic (recommended once there is more than a few lines of code)
+  style.css     Styles (recommended)
   icon.svg      Icon for menu and layout editor (recommended)
-  *.css, *.js   Any other files, referenced relatively
+  …             Any other files, referenced relatively
 ```
 
-The folder name is the **widget type**. It is stored in the configuration of every instance (`"type": "my-widget"`) and must not change once published. Use lowercase letters, digits and `-`.
+The bundled widgets use this layout too (e.g. `web/widgets/twitch/`). The template keeps everything in `index.html` because it has almost no code.
+
+The folder name is the **widget type**. It is stored in the configuration of every instance (`"type": "my-widget"`) and is part of the widget's address, so it must not change once published. Use lowercase letters, digits and `-` (not at the start or end), at most 63 characters.
 
 Shared files under `/shared/` (absolute paths):
 
@@ -33,7 +47,7 @@ Shared files under `/shared/` (absolute paths):
 |---|---|
 | `/shared/deck.js` | Bridge to the app: settings, host state, gestures. **Required.** |
 | `/shared/widget.css` | Optional base styles: transparent page, `.deck-bg`, `.deck-btn`, theme variables |
-| `/shared/widget.schema.json` | JSON schema for `widget.json`. With `"$schema": "../../shared/widget.schema.json"` your editor offers completion and validation. |
+| `/shared/widget.schema.json` | JSON schema for `widget.json`. With `"$schema": "../../shared/widget.schema.json"` your editor offers completion and validation (`new-widget.ps1 -User` points it to the repository). |
 
 ## widget.json
 
@@ -61,6 +75,7 @@ Shared files under `/shared/` (absolute paths):
 | `icon` | Path relative to the widget folder |
 | `defaultSize`, `minSize` | In Edge pixels. The Edge is 2560×720; the editor grid is 80 px. |
 | `properties` | Settings, see below |
+| `api` | Minimum widget API version (`Deck.version`), default `1`. If Xeneon Deck does not know that version yet, the widget is not loaded and the log says why. Only set it if the widget really needs a newer feature. |
 | `auth` | `"twitch"` or `"discord"`: the host sends the sign-in via `Deck.onHost` |
 | `native` | `"streamdeck"` or `"window"`: the host docks a native window into the tile. Such widgets cannot be stacked. |
 
@@ -109,9 +124,10 @@ Values are stored in `%APPDATA%\XeneonDeck\config.json`. Set `"secret": true` fo
 | `Deck.id` | Id of this instance (e.g. `"my-widget-x7k2ab"`), valid from the first `onSettings` |
 | `Deck.load(key, fallback, legacyKey?)` / `Deck.save(key, value)` | Persistent storage per instance (JSON in `localStorage`). Use only after `onSettings`. `legacyKey`: old key that is read as long as there is no value of its own yet. |
 | `Deck.onHost(fn)` | `fn(data)`: state from the host, only for widgets with `auth` or `native` |
-| `Deck.standalone` | `true` if the page is opened without the app |
+| `Deck.standalone` | `true` if the page is not running in Xeneon Deck (opened directly in a browser). The `default` values apply and no host requests are made. |
+| `Deck.version` | Widget API version (currently `1`). For widgets that use newer features only when available. |
 
-> **Note on `localStorage`:** All widgets run on the same origin (`https://widgets.xeneon.example`) and share `localStorage`, including two instances of the same widget. Use `Deck.load`/`Deck.save`. Data you deliberately share (e.g. a cache for all instances) gets a key prefixed with the widget type.
+> **`localStorage`:** Each widget type has its own `localStorage` (its own origin), shared by all instances of that type. Use `Deck.load`/`Deck.save` for per-instance data. Data for all instances (e.g. a cache) may go straight into `localStorage`.
 
 ### Requests to shell and host
 
@@ -152,14 +168,15 @@ With `<html data-deck-theme>`, `deck.js` sets these CSS variables before every `
 - **Don't keep focus.** Don't leave focus on buttons after a tap, otherwise a later focus change can make the browser scroll hidden areas into view. The clock widget shows how.
 - **Network.** `fetch` works as in Chrome; normal CORS rules apply. APIs without CORS need a host integration.
 - **Hidden does not mean paused.** Widgets on other pages or at the back of a stack keep running. Throttle expensive animations with `document.visibilityState` or an `IntersectionObserver`.
-- **Separate origin.** Widgets run on `https://widgets.xeneon.example`, the shell on `https://deck.xeneon.example`. A widget can reach neither the shell nor the host interface (`chrome.webview`); it only talks through `deck.js`. Paths like `/shared/deck.js` work as usual.
-- **Trust.** Widgets are not isolated from each other: they share `localStorage` and can reach one another. A widget with `auth` also receives real tokens. Only install widgets from sources you trust.
+- **Separate origin.** Each widget type runs on `https://<type>.widgets.xeneon.example`, the shell on `https://deck.xeneon.example`. A widget can reach neither the shell, nor the host interface (`chrome.webview`), nor other widgets' data or files; it only talks through `deck.js`. Only its own files and `/shared/*` are reachable; paths like `/shared/deck.js` work as usual.
+- **Trust.** A widget is still a web page with network access and runs with your browser cookies (shared profile). A widget with `auth` receives real tokens, which is why your own widget cannot replace a bundled type. Only install widgets from sources you trust.
 
 ## Testing
 
 - **In the app:** `dotnet run --project src/XeneonDeck`, live reload is on. DevTools for the Edge via the tray menu **Entwicklertools (Edge)** (developer tools), or in developer mode under "Allgemein" (general) in the settings. Each widget is its own frame there.
 - **In a browser:** serve `web/` with a local server, e.g. `python -m http.server -d web 8080`, then open `http://localhost:8080/widgets/<type>/index.html`. `deck.js` then reads the `default` values from `widget.json`. Host integrations are not available there.
-- **Log:** `%LOCALAPPDATA%\XeneonDeck\log.txt`, tray menu **Log-Datei öffnen** (open log). Invalid `widget.json` files are reported there.
+- **Check:** `node tools/check-web.js` checks syntax, JSON and every `widget.json` against the schema. For your own widgets: `node tools/check-web.js "%APPDATA%\XeneonDeck\widgets"`.
+- **Log:** `%LOCALAPPDATA%\XeneonDeck\log.txt`, tray menu **Log-Datei öffnen** (open log). It also says why a widget was not loaded (broken `widget.json`, invalid folder name, `api` too new).
 
 ## Host integrations
 
@@ -181,7 +198,7 @@ If a widget needs something a web page cannot do (Windows APIs, named pipes, OAu
 
 ## Checklist before publishing
 
-- [ ] Folder name = type, final
+- [ ] Folder name = type, final (lowercase letters, digits, `-`)
 - [ ] `widget.json` with `$schema`, `name`, `description`, `icon`, sensible `defaultSize`/`minSize`
 - [ ] Standard properties `transparency`, `textColor`, `accentColor`, `backgroundColor`
 - [ ] Looks good at `minSize`, at 760×720 and at 2560×720
@@ -189,4 +206,5 @@ If a widget needs something a web page cannot do (Windows APIs, named pipes, OAu
 - [ ] Swiping over the widget changes page and stack; own drag areas use `data-noswipe`
 - [ ] Stored data via `Deck.load`/`Deck.save`
 - [ ] API keys as `text` with `"secret": true`
+- [ ] `node tools/check-web.js` reports no errors
 - [ ] No errors in the DevTools console and no messages in the log

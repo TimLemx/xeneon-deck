@@ -17,11 +17,14 @@ src/XeneonDeck/      C#-Host: Tray, Edge-Fenster, Maus-Sperre, Touch, Fenster an
 web/shell/           Oberfläche auf dem Edge (Widgets als iframes, Seiten, Stapel, Gesten)
 web/settings/        Einstellungen (Layout-Editor, Widget-Eigenschaften, Anmeldungen)
 web/shared/          deck.js (Widget-API), widget.css, widget.schema.json
-web/widgets/         Die Widgets: clock, spotify, weather, twitch, youtube, discord, streamdeck, window
+web/widgets/         Mitgelieferte Widgets: clock, spotify, weather, twitch, youtube, discord, streamdeck, window
 templates/widget/    Vorlage für neue Widgets
-tools/               new-widget.ps1
+tools/               new-widget.ps1, check-web.js
+tests/               Unit-Tests (XeneonDeck.Tests), WebView2-Test (XeneonDeck.WebTests)
 docs/                ARCHITECTURE.md, WIDGETS.md (WIDGETS.en.md)
 ```
+
+Eigene Widgets liegen außerhalb des Quellcodes in `%APPDATA%\XeneonDeck\widgets\`.
 
 Details zu Aufbau, Konfiguration und Nachrichten: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -38,6 +41,16 @@ Fertige Version bauen (braucht die .NET-10-Desktop-Runtime):
 ```
 dotnet publish src/XeneonDeck -c Release -r win-x64 --self-contained false -o publish
 ```
+
+Prüfen (läuft auch bei jedem Push auf GitHub):
+
+```
+node tools/check-web.js                                # Skripte, JSON, widget.json gegen das Schema
+dotnet test tests/XeneonDeck.Tests                     # Unit-Tests
+dotnet run --project tests/XeneonDeck.WebTests         # Ende-zu-Ende in WebView2 (nur lokal)
+```
+
+Läuft die App gerade, ist die Debug-EXE gesperrt: dann mit `-c Release` bauen und testen.
 
 Daten: Konfiguration in `%APPDATA%\XeneonDeck\config.json`, WebView-Profil und `log.txt` in `%LOCALAPPDATA%\XeneonDeck\`. Tokens und geheime Einstellungen sind mit Windows-DPAPI verschlüsselt und nur für dasselbe Windows-Konto lesbar.
 
@@ -64,11 +77,12 @@ Früher gab es dafür „+ Freier Bereich“. Den Button gibt es nicht mehr, wei
 ## Eigenes Widget
 
 ```powershell
-./tools/new-widget.ps1 -Type mein-widget -Name "Mein Widget"
-dotnet run --project src/XeneonDeck
+./tools/new-widget.ps1 -Type mein-widget -Name "Mein Widget" -User
 ```
 
-Das legt `web/widgets/mein-widget/` aus der Vorlage an (`widget.json`, `index.html`, `icon.svg`). Das Widget erscheint sofort unter **+ Widget**, Änderungen werden live neu geladen. Ein Widget ist eine normale HTML-Seite in einem iframe. Den Einstellungsdialog baut die App aus `widget.json`, die Werte kommen über `Deck.onSettings` an.
+Das legt `%APPDATA%\XeneonDeck\widgets\mein-widget\` aus der Vorlage an (`widget.json`, `index.html`, `icon.svg`). Das Widget erscheint sofort unter **+ Widget**, ohne Neustart und ohne den Quellcode anzufassen, Änderungen werden live neu geladen. Weitergeben heißt: diesen Ordner weitergeben. Ohne `-User` landet das Widget in `web/widgets/` und wird mit Xeneon Deck ausgeliefert.
+
+Ein Widget ist eine normale HTML-Seite in einem iframe, jeder Widget-Typ auf seiner eigenen Adresse und damit von den anderen getrennt. Den Einstellungsdialog baut die App aus `widget.json`, die Werte kommen über `Deck.onSettings` an.
 
 Alles Weitere (Manifest, Property-Typen, Widget-API, Regeln für Touch und Transparenz, Host-Funktionen, Checkliste): **[docs/WIDGETS.md](docs/WIDGETS.md)**.
 

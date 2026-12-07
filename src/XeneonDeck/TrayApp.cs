@@ -1,5 +1,4 @@
-﻿using System.Drawing.Drawing2D;
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using Microsoft.Win32;
 using XeneonDeck.Integrations;
 
@@ -19,9 +18,8 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
     private readonly ToolStripMenuItem _mouseItem;
     private readonly SynchronizationContext _ui;
     private SettingsWindow? _settings;
-    private FileSystemWatcher? _webWatcher;
-    private System.Windows.Forms.Timer? _reloadTimer;
-    private bool _reloadSettings;
+    private FolderWatcher? _webWatcher;
+    private FolderWatcher? _userWidgetWatcher;
     private Screen? _edgeScreen;
     private bool _warnedMissing;
     private readonly StreamDeckDock _dock = new();
@@ -51,7 +49,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
 
         _config.SecretKeysOf = SecretKeysOf;
         _config.Load();
-        _icon = CreateIcon();
+        _icon = AppIcon.Create();
 
         _mouseItem = new ToolStripMenuItem("Maus auf dem Edge sperren", null, (_, _) => ToggleMouseBlock()) { CheckOnClick = false };
         var menu = new ContextMenuStrip();
@@ -99,7 +97,15 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
         _wallpaperTimer = new System.Windows.Forms.Timer { Interval = 60_000 };
         _wallpaperTimer.Tick += (_, _) => RefreshWallpaper();
         _wallpaperTimer.Start();
-        if (DevMode) WatchWebFolder(webRoot);
+        // Beim Entwickeln: Aenderungen im web-Ordner laden Edge (und bei Bedarf die Einstellungen) neu
+        if (DevMode) _webWatcher = FolderWatcher.TryCreate(webRoot, 350, _ui, OnWebFolderChanged);
+        // Eigene Widgets immer beobachten: ein hineinkopiertes Widget erscheint ohne Neustart unter "+ Widget"
+        _userWidgetWatcher = FolderWatcher.TryCreate(WidgetCatalog.UserDir, 500, _ui, _ =>
+        {
+            InvalidateManifests();
+            _edge.Reload();
+            _settings?.Reload();
+        });
 
         // Zweiter Start der EXE -> Einstellungen dieses Prozesses oeffnen.
         ThreadPool.RegisterWaitForSingleObject(showSettingsSignal,
@@ -365,16 +371,10 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
 
     // ---------------------------------------------------------------- Nachrichten
 
-    private JsonObject? _manifests;
+    /// <summary>Alle Widget-Manifeste (siehe <see cref="WidgetCatalog"/>). Nur lesen – fuer Nachrichten DeepClone().</summary>
+    private static JsonObject Manifests() => WidgetCatalog.Manifests;
 
-    /// <summary>
-    /// Alle Widget-Manifeste (web/widgets/&lt;typ&gt;/widget.json), Schluessel = Ordnername = Widget-Typ.
-    /// Zwischengespeichert; <see cref="InvalidateManifests"/> liest sie beim naechsten Zugriff neu.
-    /// Nur lesen – wer sie in eine Nachricht haengt, braucht DeepClone().
-    /// </summary>
-    private JsonObject Manifests() => _manifests ??= LoadManifests();
-
-    private void InvalidateManifests() => _manifests = null;
+    private static void InvalidateManifests() => WidgetCatalog.Invalidate();
 
     /// <summary>Geheime Einstellungen eines Widget-Typs: "secret": true oder Typ "spotify" (enthaelt Secret und Token).</summary>
     private IReadOnlyCollection<string> SecretKeysOf(string type)
@@ -385,27 +385,6 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
             .Select(p => Text(p["key"]))
             .OfType<string>()
             .ToList();
-    }
-
-    private static JsonObject LoadManifests()
-    {
-        var result = new JsonObject();
-        var dir = Path.Combine(WebHost.WebRoot, "widgets");
-        if (!Directory.Exists(dir)) return result;
-        foreach (var sub in Directory.GetDirectories(dir).Order())
-        {
-            // Ordner mit "_" oder "." am Anfang sind abgeschaltet (z. B. "_meinwidget" zum Ausprobieren)
-            var name = Path.GetFileName(sub);
-            if (name.StartsWith('_') || name.StartsWith('.')) continue;
-            var file = Path.Combine(sub, "widget.json");
-            if (!File.Exists(file)) continue;
-            try
-            {
-                if (JsonNode.Parse(File.ReadAllText(file)) is JsonObject m) result[Path.GetFileName(sub)] = m;
-            }
-            catch (Exception ex) { Log.Write($"widget.json in {sub} fehlerhaft: {ex.Message}"); }
-        }
-        return result;
     }
 
     private JsonObject CanvasJson() => new() { ["width"] = Canvas.Width, ["height"] = Canvas.Height };
@@ -706,29 +685,14 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
         catch { }
     }
 
-    /// <summary>Beim Entwickeln: Aenderungen im web-Ordner laden die Oberflaeche automatisch neu.</summary>
-    private void WatchWebFolder(string root)
+    private void OnWebFolderChanged(IReadOnlyCollection<string> paths)
     {
-        _reloadTimer = new System.Windows.Forms.Timer { Interval = 350 };
-        _reloadTimer.Tick += (_, _) =>
-        {
-            _reloadTimer.Stop();
-            _edge.Reload();
-            if (_reloadSettings) { _settings?.Reload(); _reloadSettings = false; }
-        };
-        _webWatcher = new FileSystemWatcher(root) { IncludeSubdirectories = true, EnableRaisingEvents = true };
-        FileSystemEventHandler changed = (_, e) => _ui.Post(_ =>
-        {
-            if (e.FullPath.Contains(Path.DirectorySeparatorChar + "settings" + Path.DirectorySeparatorChar)
-                || e.FullPath.EndsWith("widget.json", StringComparison.OrdinalIgnoreCase)) _reloadSettings = true;
-            InvalidateManifests();
-            _reloadTimer.Stop();
-            _reloadTimer.Start();
-        }, null);
-        _webWatcher.Changed += changed;
-        _webWatcher.Created += changed;
-        _webWatcher.Deleted += changed;
-        _webWatcher.Renamed += (s, e) => changed(s, e);
+        InvalidateManifests();
+        _edge.Reload();
+        var sep = Path.DirectorySeparatorChar;
+        if (paths.Any(p => p.Contains(sep + "settings" + sep) || p.Contains(sep + "shared" + sep)
+                           || p.EndsWith("widget.json", StringComparison.OrdinalIgnoreCase)))
+            _settings?.Reload();
     }
 
     private void ExitApp()
@@ -743,6 +707,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
         foreach (var i in _integrations) i.Dispose();
         _touch?.Dispose();
         _webWatcher?.Dispose();
+        _userWidgetWatcher?.Dispose();
         _guard.Dispose();
         _tray.Visible = false;
         _settings?.Close();
@@ -758,45 +723,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
             _tray.Dispose();
             _edge.Dispose();
             _icon.Dispose();
-            _reloadTimer?.Dispose();
         }
         base.Dispose(disposing);
-    }
-
-    /// <summary>Kleines Symbol: abgerundetes Rechteck im Edge-Format mit Akzentbalken.</summary>
-    private static Icon CreateIcon()
-    {
-        using var bmp = new Bitmap(64, 64);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Color.Transparent);
-            using var body = RoundedRect(new RectangleF(2, 16, 60, 32), 9);
-            using var bg = new SolidBrush(Color.FromArgb(24, 26, 32));
-            g.FillPath(bg, body);
-            using var pen = new Pen(Color.FromArgb(124, 156, 255), 3.5f);
-            g.DrawPath(pen, body);
-            using var accent = new SolidBrush(Color.FromArgb(30, 215, 96));
-            g.FillRectangle(accent, 12, 27, 14, 10);
-            using var light = new SolidBrush(Color.FromArgb(230, 232, 240));
-            g.FillRectangle(light, 31, 27, 21, 4);
-            g.FillRectangle(light, 31, 34, 13, 3);
-        }
-        var h = bmp.GetHicon();
-        var icon = (Icon)Icon.FromHandle(h).Clone();
-        Native.DestroyIcon(h);
-        return icon;
-    }
-
-    private static GraphicsPath RoundedRect(RectangleF r, float radius)
-    {
-        var p = new GraphicsPath();
-        var d = radius * 2;
-        p.AddArc(r.Left, r.Top, d, d, 180, 90);
-        p.AddArc(r.Right - d, r.Top, d, d, 270, 90);
-        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-        p.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
-        p.CloseFigure();
-        return p;
     }
 }

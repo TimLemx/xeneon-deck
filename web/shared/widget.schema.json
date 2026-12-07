@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://deck.xeneon.example/shared/widget.schema.json",
   "title": "Xeneon Deck – widget.json",
-  "description": "Manifest eines Widgets unter web/widgets/<typ>/widget.json. Doku: docs/WIDGETS.md",
+  "description": "Manifest eines Widgets unter web/widgets/<typ>/widget.json bzw. %APPDATA%/XeneonDeck/widgets/<typ>/widget.json. Doku: docs/WIDGETS.md",
   "type": "object",
   "required": ["name", "properties"],
   "properties": {
@@ -12,13 +12,17 @@
     "icon": { "type": "string", "description": "Dateiname relativ zum Widget-Ordner, meist icon.svg." },
     "defaultSize": { "$ref": "#/definitions/size", "description": "Größe beim Hinzufügen in Edge-Pixeln (Edge: 2560×720)." },
     "minSize": { "$ref": "#/definitions/size", "description": "Kleinste Größe im Layout-Editor." },
+    "api": {
+      "type": "integer", "minimum": 1,
+      "description": "Mindestens nötige Version der Widget-API (Deck.version). Ältere Xeneon-Deck-Versionen laden das Widget dann nicht und schreiben einen Hinweis ins Log. Standard 1."
+    },
     "auth": {
       "enum": ["twitch", "discord"],
-      "description": "Der Host schickt diesem Widget die Anmeldung per Deck.onHost (data.twitch bzw. data.discord). Neue Werte brauchen Code im Host (TrayApp.NativeJson)."
+      "description": "Der Host schickt diesem Widget die Anmeldung per Deck.onHost (data.twitch bzw. data.discord). Neue Werte brauchen eine Integration im Host (src/XeneonDeck/Integrations)."
     },
     "native": {
       "enum": ["streamdeck", "window"],
-      "description": "Kachel für ein natives Fenster, das der Host andockt. Solche Widgets lassen sich nicht stapeln. Neue Werte brauchen Code im Host."
+      "description": "Kachel für ein natives Fenster, das der Host andockt. Solche Widgets lassen sich nicht stapeln. Neue Werte brauchen eine Integration im Host (src/XeneonDeck/Integrations)."
     },
     "properties": {
       "type": "array",

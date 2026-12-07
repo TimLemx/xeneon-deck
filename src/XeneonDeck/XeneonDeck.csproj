@@ -22,6 +22,12 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
 
+  <!-- Tests duerfen interne Klassen benutzen -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="XeneonDeck.Tests" />
+    <InternalsVisibleTo Include="XeneonDeck.WebTests" />
+  </ItemGroup>
+
   <!-- Die Web-Oberflaeche (Shell, Einstellungen, Widgets) liegt in ..\..\web und wird neben die EXE kopiert. -->
   <ItemGroup>
     <Content Include="..\..\web\**\*" LinkBase="web" CopyToOutputDirectory="PreserveNewest" />

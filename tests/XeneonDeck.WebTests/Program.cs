@@ -1,0 +1,202 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace XeneonDeck.WebTests;
+
+/// <summary>
+/// Spielt den Host nach (virtuelle Hosts wie WebHost, Nachrichten wie TrayApp) und prueft Shell, deck.js,
+/// Origin-Trennung der Widgets, eigene Widgets aus dem Benutzerordner und den Umzug alter localStorage-Daten.
+/// Beruehrt weder die echte Konfiguration noch das echte WebView2-Profil.
+/// </summary>
+internal static class Program
+{
+    private const string Deck = "https://deck.xeneon.example";
+    private static readonly List<string> Failures = [];
+
+    private static void Check(bool ok, string what, string detail = "")
+    {
+        Console.WriteLine($"{(ok ? "OK    " : "FEHLER")} {what}{(ok || detail.Length == 0 ? "" : "  -> " + detail)}");
+        if (!ok) Failures.Add(what);
+    }
+
+    [STAThread]
+    private static int Main()
+    {
+        var repo = FindRepo();
+        var temp = Path.Combine(Path.GetTempPath(), "xeneon-deck-webtests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+
+        // Ein eigenes Widget im (Test-)Benutzerordner, aus der Vorlage
+        var user = Path.Combine(temp, "widgets");
+        var own = Path.Combine(user, "zz-eigen");
+        Directory.CreateDirectory(own);
+        foreach (var f in Directory.GetFiles(Path.Combine(repo, "templates", "widget")))
+            File.WriteAllText(Path.Combine(own, Path.GetFileName(f)), File.ReadAllText(f).Replace("__NAME__", "Eigenes"));
+
+        WebHost.WebRoot = Path.Combine(repo, "web");
+        WidgetCatalog.UserDir = user;
+
+        Application.EnableVisualStyles();
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        var form = new Form { StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(-4000, -4000, 2560, 720), ShowInTaskbar = false };
+        var web = new WebView2 { Dock = DockStyle.Fill };
+        form.Controls.Add(web);
+        form.Shown += async (_, _) =>
+        {
+            try { await Run(web, temp); }
+            catch (Exception ex) { Check(false, "Testlauf", ex.ToString()); }
+            form.Close();
+        };
+        Application.Run(form);
+
+        try { Directory.Delete(temp, true); } catch { }
+        Console.WriteLine(Failures.Count == 0 ? "Alle Pruefungen bestanden." : $"{Failures.Count} Pruefung(en) fehlgeschlagen.");
+        return Failures.Count;
+    }
+
+    private static async Task Run(WebView2 web, string temp)
+    {
+        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(temp, "profile"));
+        await web.EnsureCoreWebView2Async(env);
+        var core = web.CoreWebView2;
+
+        // Wie WebHost.InitAsync
+        core.SetVirtualHostNameToFolderMapping(WebHost.Host, WebHost.WebRoot, CoreWebView2HostResourceAccessKind.Allow);
+        core.AddWebResourceRequestedFilter("https://*." + WidgetCatalog.Domain + "/*", CoreWebView2WebResourceContext.All);
+        core.AddWebResourceRequestedFilter("https://" + WidgetCatalog.LegacyHost + "/*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (_, e) => e.Response = WebHost.WidgetResponse(env, new Uri(e.Request.Uri));
+
+        var manifests = WidgetCatalog.Manifests;
+        var config = JsonNode.Parse("""
+            { "gap": 0, "pages": 1, "widgets": [
+              { "id": "yt-1", "type": "youtube", "x": 0, "y": 0, "w": 640, "h": 720, "settings": {} },
+              { "id": "clock-1", "type": "clock", "x": 640, "y": 0, "w": 640, "h": 720, "settings": { "textColor": "#ff0000" } },
+              { "id": "sp-1", "type": "spotify", "x": 1280, "y": 0, "w": 640, "h": 720, "settings": {} },
+              { "id": "eigen-1", "type": "zz-eigen", "x": 1920, "y": 0, "w": 640, "h": 720, "settings": { "title": "Hallo Test" } } ] }
+            """)!;
+        var hostMessages = new List<string>();
+        core.WebMessageReceived += (_, e) =>
+        {
+            var msg = JsonNode.Parse(e.WebMessageAsJson)!.AsObject();
+            var type = msg["type"]?.ToString();
+            hostMessages.Add(type ?? "");
+            if (type == "ready")
+                core.PostWebMessageAsJson(new JsonObject
+                {
+                    ["type"] = "config", ["config"] = config.DeepClone(), ["manifests"] = manifests.DeepClone(),
+                    ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 }, ["native"] = new JsonObject(),
+                }.ToJsonString());
+        };
+        var frames = new List<CoreWebView2Frame>();
+        core.FrameCreated += (_, e) => frames.Add(e.Frame);
+
+        Check(manifests.ContainsKey("zz-eigen"), "Eigenes Widget aus dem Benutzerordner wird gefunden");
+
+        // 1) Alte Daten anlegen: Shell-Origin (Stand v0) und gemeinsame Widget-Origin (Stand v1)
+        await Navigate(core, Deck + "/shared/widget.css");
+        await core.ExecuteScriptAsync("localStorage.clear(); localStorage.setItem('ytVolume','33'); localStorage.setItem('deck:storage-moved-v1','1');");
+        await Navigate(core, "https://" + WidgetCatalog.LegacyHost + "/shared/migrate.html");
+        await core.ExecuteScriptAsync("localStorage.clear(); localStorage.setItem('spw.rt.abc','TOKEN'); localStorage.setItem('deck:clock-1:foo','\"bar\"'); localStorage.setItem('deck:weg-1:x','1');");
+
+        // 2) Shell starten
+        frames.Clear();
+        await Navigate(core, Deck + "/shell/index.html");
+        await Task.Delay(7000);
+
+        var shellStore = await Eval(core, "JSON.stringify(Object.keys(localStorage))");
+        Check(shellStore == "[\"deck:storage-moved-v2\"]", "Shell: alte Daten entfernt, Umzug vermerkt", shellStore);
+        var srcs = await Eval(core, "JSON.stringify([...document.querySelectorAll('#stage iframe')].map(f => f.src))");
+        Check(srcs.Contains("https://zz-eigen.widgets.xeneon.example/widgets/zz-eigen/index.html"), "Shell: eigenes Widget auf eigener Origin", srcs);
+        var dom = await Eval(core, "(() => { try { return String(document.querySelector('#stage iframe').contentDocument); } catch (e) { return e.name; } })()");
+        Check(dom is "SecurityError" or "null", "Shell kommt nicht an das DOM eines Widgets", dom);
+
+        var byOrigin = new Dictionary<string, CoreWebView2Frame>();
+        foreach (var f in frames)
+        {
+            try { byOrigin[await Eval(f, "location.origin")] = f; } catch { }
+        }
+        CoreWebView2Frame? Frame(string type) => byOrigin.GetValueOrDefault(WidgetCatalog.OriginOf(type));
+
+        foreach (var type in new[] { "youtube", "clock", "spotify", "zz-eigen" })
+        {
+            var f = Frame(type);
+            Check(f != null, $"{type}: laeuft auf {WidgetCatalog.OriginOf(type)}");
+        }
+        if (Frame("clock") is not { } clock || Frame("youtube") is not { } yt || Frame("spotify") is not { } sp || Frame("zz-eigen") is not { } eigen) return;
+
+        // Ausgelagerte Dateien der mitgelieferten Widgets werden ueber die Widget-Origin geladen
+        foreach (var (type, f) in new[] { ("youtube", yt), ("clock", clock), ("spotify", sp) })
+        {
+            var loaded = await Eval(f, "JSON.stringify(performance.getEntriesByType('resource').filter(e => /\\/(widget\\.js|style\\.css)$/.test(e.name)).map(e => e.name.split('/').pop() + ':' + e.responseStatus).sort())");
+            Check(loaded == "[\"style.css:200\",\"widget.js:200\"]", $"{type}: style.css und widget.js geladen", loaded);
+        }
+
+        // 3) Einstellungen, Theme, API-Version
+        Check(await Eval(eigen, "Deck.id") == "eigen-1", "Eigenes Widget: Deck.id");
+        Check(await Eval(eigen, "document.getElementById('title').textContent") == "Hallo Test", "Eigenes Widget: Einstellungen kommen an");
+        Check(await Eval(clock, "String(Deck.version)") == WidgetCatalog.ApiVersion.ToString(), "Deck.version = WidgetCatalog.ApiVersion");
+        Check(await Eval(clock, "getComputedStyle(document.documentElement).getPropertyValue('--text-color').trim()") == "#ff0000", "Theme: --text-color aus den Einstellungen");
+        Check(await Eval(clock, "String(Deck.standalone)") == "false", "Widget erkennt die Shell");
+
+        // 4) Umzug: jede Origin hat nur ihre Daten
+        string Keys(string json) => json;
+        var ytKeys = Keys(await Eval(yt, "JSON.stringify(Object.keys(localStorage).sort())"));
+        var spKeys = Keys(await Eval(sp, "JSON.stringify(Object.keys(localStorage).sort())"));
+        var clKeys = Keys(await Eval(clock, "JSON.stringify(Object.keys(localStorage).sort())"));
+        Check(ytKeys.Contains("ytVolume") && !ytKeys.Contains("spw."), "Umzug: YouTube-Lautstaerke bei youtube, kein Spotify-Token", ytKeys);
+        Check(await Eval(sp, "localStorage.getItem('spw.rt.abc')") == "TOKEN", "Umzug: Spotify-Token bei spotify", spKeys);
+        Check(clKeys.Contains("deck:clock-1:foo") && !clKeys.Contains("spw.") && !clKeys.Contains("weg-1"), "Umzug: Instanzdaten bei clock, nichts Fremdes", clKeys);
+        Check(await Eval(yt, "String(Deck.load('volume', 0, 'ytVolume'))") == "33", "YouTube liest die alte Lautstaerke");
+
+        // 5) Angriffe aus einem Widget (clock) heraus
+        await clock.ExecuteScriptAsync("""
+            window.__r = { fetch: 'offen', export: 'keine Antwort', ready: 'keine Nachricht', host: 'kein chrome.webview' };
+            fetch('/widgets/youtube/index.html').then(r => window.__r.fetch = r.status, e => window.__r.fetch = 'fehler');
+            addEventListener('message', e => {
+              if (e.data && e.data.type === 'deck:migrate-items') window.__r.export = 'DATEN: ' + JSON.stringify(e.data.items);
+              if (e.data && e.data.type === 'deck:ready') window.__r.ready = 'deck:ready von ' + e.origin;
+            });
+            const m = document.createElement('iframe');
+            m.src = 'https://spotify.widgets.xeneon.example/shared/migrate.html';
+            m.onload = () => m.contentWindow.postMessage({ type: 'deck:migrate-export' }, '*');
+            document.body.appendChild(m);
+            const w = document.createElement('iframe');
+            w.src = 'https://youtube.widgets.xeneon.example/widgets/youtube/index.html';
+            document.body.appendChild(w);
+            try { if (window.chrome && chrome.webview) { chrome.webview.postMessage({ type: 'angriff' }); window.__r.host = 'gesendet'; } } catch (e) { }
+            """);
+        await Task.Delay(3000);
+        var r = JsonNode.Parse(await Eval(clock, "JSON.stringify(window.__r)"))!;
+        Check(r["fetch"]?.ToString() == "404", "Widget kann Dateien eines anderen Widgets nicht laden", r["fetch"]?.ToString() ?? "");
+        Check(r["export"]?.ToString() == "keine Antwort", "Widget kann fremde Daten nicht ueber migrate.html auslesen", r["export"]?.ToString() ?? "");
+        Check(r["ready"]?.ToString() == "keine Nachricht", "Eingebettetes fremdes Widget spricht nicht mit dem Einbettenden", r["ready"]?.ToString() ?? "");
+        Check(!hostMessages.Contains("angriff"), "Host nimmt keine Nachrichten aus Widgets an");
+
+        // 6) Alte gemeinsame Origin ist leer
+        await Navigate(core, "https://" + WidgetCatalog.LegacyHost + "/shared/migrate.html");
+        var legacy = await Eval(core, "String(localStorage.length)");
+        Check(legacy == "0", "Alte gemeinsame Widget-Origin geleert", legacy);
+    }
+
+    private static async Task<string> Eval(CoreWebView2 core, string js) => Unwrap(await core.ExecuteScriptAsync(js));
+    private static async Task<string> Eval(CoreWebView2Frame frame, string js) => Unwrap(await frame.ExecuteScriptAsync(js));
+    private static string Unwrap(string json) => JsonNode.Parse(json) is JsonValue v && v.TryGetValue<string>(out var s) ? s : json;
+
+    private static Task Navigate(CoreWebView2 core, string url)
+    {
+        var done = new TaskCompletionSource();
+        void Handler(object? s, CoreWebView2NavigationCompletedEventArgs e) { core.NavigationCompleted -= Handler; done.TrySetResult(); }
+        core.NavigationCompleted += Handler;
+        core.Navigate(url);
+        return done.Task;
+    }
+
+    private static string FindRepo()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+            if (dir.GetFiles("XeneonDeck.sln").Length > 0) return dir.FullName;
+        throw new InvalidOperationException("XeneonDeck.sln nicht gefunden");
+    }
+}

@@ -29,9 +29,14 @@
  */
 (function () {
   'use strict';
-  // Die Shell laeuft auf einer anderen Origin als die Widgets: nur mit ihr Nachrichten austauschen.
-  var SHELL_ORIGIN = (location.ancestorOrigins && location.ancestorOrigins[0]) || location.origin;
-  function toShell(msg) { if (window.parent !== window) window.parent.postMessage(msg, SHELL_ORIGIN); }
+  /** Version der Widget-API. Muss zu WidgetCatalog.ApiVersion (C#) passen. */
+  var API_VERSION = 1;
+  // Nur mit der echten Shell sprechen: oberstes Fenster auf deck.xeneon.example. Bettet eine andere Seite
+  // (z. B. ein fremdes Widget) dieses Widget ein, verhaelt es sich wie ohne App (Standardwerte, keine Anfragen).
+  var SHELL_ORIGIN = 'https://deck.xeneon.example';
+  var anc = location.ancestorOrigins;
+  var inShell = window.parent !== window && window.parent === window.top && !!anc && anc[0] === SHELL_ORIGIN;
+  function toShell(msg) { if (inShell) window.parent.postMessage(msg, SHELL_ORIGIN); }
   var settings = {};
   var received = false;
   var listeners = [];
@@ -62,14 +67,17 @@
   function empty(v) { return v === undefined || v === null || v === ''; }
 
   window.Deck = {
-    get standalone() { return window.parent === window; },
+    /** Version der Widget-API, z. B. fuer Widgets, die neuere Funktionen nur nutzen, wenn es sie gibt. */
+    version: API_VERSION,
+    /** true, wenn das Widget nicht in Xeneon Deck laeuft (direkt im Browser geoeffnet). */
+    get standalone() { return !inShell; },
     /** Id dieser Widget-Instanz (z. B. "clock-1"), gueltig ab dem ersten onSettings. */
     get id() { return widgetId; },
     /**
-     * Daten dauerhaft speichern, getrennt je Widget-Instanz. Alle Widgets teilen sich eine Origin
-     * und damit localStorage – diese Funktionen vermeiden Kollisionen. Erst ab onSettings benutzen.
+     * Daten dauerhaft speichern, getrennt je Widget-Instanz. Jeder Widget-Typ hat eigenen localStorage,
+     * den sich aber alle Instanzen dieses Typs teilen – deshalb mit der Instanz-Id im Schluessel.
+     * Erst ab onSettings benutzen. legacyKey (optional): alter Schluessel, falls es noch keinen eigenen Wert gibt.
      */
-    /** legacyKey (optional): alter, gemeinsamer localStorage-Schluessel, falls es noch keinen eigenen Wert gibt. */
     load: function (key, fallback, legacyKey) {
       try {
         var v = localStorage.getItem(storeKey(key));
@@ -105,10 +113,10 @@
     },
     /** Glas-Effekt der Kachel abschalten (fuer eingebettete Videoplayer). */
     clear: function (on) {
-      if (window.parent !== window) toShell({ type: 'deck:clear', on: !!on });
+      toShell({ type: 'deck:clear', on: !!on });
     },
     request: function (req) {
-      if (window.parent !== window) toShell({ type: 'deck:request', request: req });
+      toShell({ type: 'deck:request', request: req });
     },
     onSettings: function (fn) {
       listeners.push(fn);
@@ -147,7 +155,7 @@
   };
 
   window.addEventListener('message', function (e) {
-    if (e.origin !== SHELL_ORIGIN || e.source !== window.parent) return;
+    if (!inShell || e.origin !== SHELL_ORIGIN || e.source !== window.parent) return;
     var d = e.data;
     if (d && d.type === 'deck:tap' && typeof d.id === 'string') {
       tapListeners.forEach(function (f) { try { f(d.id); } catch (x) { console.error(x); } });
@@ -166,7 +174,7 @@
   });
 
   // ---- Wischgeste fuer den Seitenwechsel ----
-  if (window.parent !== window) {
+  if (inShell) {
     // Horizontale Gesten nicht vom Browser zum Scrollen verbrauchen lassen
     document.documentElement.style.touchAction = 'pan-y';
     var sw = null, suppressClickUntil = 0;
@@ -250,7 +258,7 @@
     }, true);
   }
 
-  if (window.parent !== window) {
+  if (inShell) {
     toShell({ type: 'deck:ready' });
   } else {
     fetch('widget.json').then(function (r) { return r.json(); }).then(function (m) {

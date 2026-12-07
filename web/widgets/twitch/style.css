@@ -1,0 +1,103 @@
+:root {
+  --text-color: #fff; --accent-color: #a970ff; --bg-color: #0e0e10; --bg-opacity: .75;
+  --card: 300px;
+  --pad: clamp(12px, 2.6vmin, 26px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+body {
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  color: var(--text-color);
+  user-select: none;
+}
+.bg { position: absolute; inset: 0; background: var(--bg-color); opacity: var(--bg-opacity); }
+
+/* ---------- Liste ---------- */
+.list-view { position: absolute; inset: 0; display: flex; flex-direction: column; }
+header {
+  display: flex; align-items: center; gap: 12px;
+  padding: var(--pad) var(--pad) calc(var(--pad) * .6);
+}
+header h1 { margin: 0; font-size: clamp(18px, 3.6vmin, 30px); font-weight: 650; letter-spacing: -.01em; }
+.live-dot { width: .55em; height: .55em; border-radius: 50%; background: #eb0400; box-shadow: 0 0 10px #eb0400; font-size: clamp(18px, 3.6vmin, 30px); }
+.count { color: color-mix(in srgb, var(--text-color) 60%, transparent); font-size: clamp(13px, 2.4vmin, 18px); }
+.spacer { flex: 1; }
+.icon-btn {
+  width: clamp(36px, 6.4vmin, 52px); height: clamp(36px, 6.4vmin, 52px); border-radius: 50%;
+  border: 0; display: grid; place-items: center; cursor: pointer;
+  background: color-mix(in srgb, var(--text-color) 10%, transparent); color: var(--text-color);
+}
+.icon-btn:active { transform: scale(.94); }
+.icon-btn svg { width: 52%; height: 52%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn.spin svg { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.grid {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--card), 100%), 1fr));
+  gap: calc(var(--pad) * .8); align-content: start;
+  padding: 0 var(--pad) var(--pad);
+  scrollbar-width: none;
+}
+.grid::-webkit-scrollbar { display: none; }
+.card { cursor: pointer; min-width: 0; transition: transform .15s ease; }
+.card:active { transform: scale(.97); }
+.thumb {
+  position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden;
+  background: color-mix(in srgb, var(--text-color) 8%, transparent);
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.badge {
+  position: absolute; top: 8px; left: 8px; padding: 2px 7px; border-radius: 5px;
+  background: #eb0400; color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .04em;
+}
+.viewers {
+  position: absolute; bottom: 8px; left: 8px; padding: 2px 8px; border-radius: 5px;
+  background: rgba(0, 0, 0, .7); font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.uptime { left: auto; right: 8px; }
+.meta { display: flex; gap: 10px; padding-top: 9px; }
+.avatar { width: 38px; height: 38px; border-radius: 50%; flex: none; object-fit: cover; background: color-mix(in srgb, var(--text-color) 12%, transparent); }
+.meta-text { min-width: 0; }
+.name { font-weight: 650; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title, .game { font-size: 13.5px; color: color-mix(in srgb, var(--text-color) 65%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game { color: var(--accent-color); }
+
+.msg {
+  position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 8vmin; text-align: center;
+}
+.msg h2 { margin: 0; font-size: clamp(18px, 4.4vmin, 32px); font-weight: 650; }
+.msg p { margin: 0; font-size: clamp(14px, 2.8vmin, 20px); opacity: .7; line-height: 1.45; max-width: 640px; }
+.msg svg { width: clamp(44px, 10vmin, 84px); height: auto; }
+body.state-msg .msg { display: flex; }
+body.state-msg .grid { display: none; }
+
+/* ---------- Player ----------
+   Twitch schwaerzt/verwischt das Video, sobald etwas darueber liegt.
+   Darum liegt die Steuerung als eigene Leiste NEBEN dem Video. */
+:root { --btn: clamp(52px, 10vmin, 80px); }
+.player-view { position: absolute; inset: 0; display: none; background: #000; }
+body.playing .player-view { display: flex; }
+body.playing .list-view { visibility: hidden; }
+.video { position: relative; flex: 1; min-width: 0; }
+#player, #player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+#chat { border: 0; display: none; height: 100%; width: clamp(300px, 26%, 380px); flex: none; }
+body.with-chat #chat { display: block; }
+
+.side {
+  flex: none; width: calc(var(--btn) + 28px); display: flex; flex-direction: column; align-items: center;
+  gap: clamp(8px, 1.6vmin, 14px); padding: 14px 0; background: #0e0e10;
+}
+.cbtn {
+  width: var(--btn); height: var(--btn); flex: none; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center; color: #fff; background: rgba(255, 255, 255, .12);
+}
+.cbtn:active { transform: scale(.92); background: rgba(255, 255, 255, .28); }
+.cbtn svg { width: 46%; height: 46%; fill: currentColor; }
+.cbtn.main { background: var(--accent-color); }
+.vol { flex: 1; min-height: 80px; width: var(--btn); position: relative; touch-action: none; cursor: pointer; }
+.vol .track { position: absolute; top: 0; bottom: 0; left: 50%; width: 14px; margin-left: -7px; border-radius: 7px; background: rgba(255, 255, 255, .22); overflow: hidden; }
+.vol .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent-color); }
+.vol .knob { position: absolute; left: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+.vol-val { font-variant-numeric: tabular-nums; font-size: clamp(13px, 2.4vmin, 17px); opacity: .85; }

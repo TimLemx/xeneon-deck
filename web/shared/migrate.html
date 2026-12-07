@@ -1,7 +1,10 @@
 <!DOCTYPE html>
 <!--
-  Einmaliger Umzug des localStorage von der Shell-Origin auf die Widget-Origin (siehe web/shell/index.html,
-  startMigration). Laeuft unsichtbar auf der Widget-Origin und nimmt Daten nur von der einbettenden Shell an.
+  Einmaliger Umzug von localStorage-Daten zwischen Origins (siehe web/shell/index.html, startMigration).
+  Laeuft unsichtbar auf einer Widget-Origin und nimmt Befehle nur von der einbettenden Shell an:
+    deck:migrate-export          -> antwortet deck:migrate-items { items } mit allen eigenen Daten
+    deck:migrate-import { items }-> uebernimmt sie (vorhandene Werte bleiben), antwortet deck:migrate-done
+    deck:migrate-clear           -> loescht alle eigenen Daten, antwortet deck:migrate-done
 -->
 <html lang="de">
 <head><meta charset="UTF-8"><title>Umzug</title></head>
@@ -9,18 +12,35 @@
 <script>
   (function () {
     'use strict';
-    var shell = (location.ancestorOrigins && location.ancestorOrigins[0]) || null;
-    if (!shell || window.parent === window) return;
+    // Nur direkt in der echten Shell (oberstes Fenster). Bettet ein Widget diese Seite selbst ein, passiert nichts:
+    // sonst koennte es die Daten eines anderen Widget-Typs auslesen.
+    var shell = 'https://deck.xeneon.example';
+    var a = location.ancestorOrigins;
+    if (window.parent === window || window.parent !== window.top || !a || a[0] !== shell) return;
+    function reply(msg) { window.parent.postMessage(msg, shell); }
     window.addEventListener('message', function (e) {
-      if (e.origin !== shell || e.source !== window.parent || !e.data || e.data.type !== 'deck:migrate') return;
-      var items = e.data.items || {};
-      Object.keys(items).forEach(function (k) {
-        // Vorhandene Werte nicht ueberschreiben
-        try { if (localStorage.getItem(k) === null) localStorage.setItem(k, String(items[k])); } catch (x) { }
-      });
-      window.parent.postMessage({ type: 'deck:migrate-done' }, shell);
+      if (e.origin !== shell || e.source !== window.parent || !e.data) return;
+      var d = e.data;
+      try {
+        if (d.type === 'deck:migrate-export') {
+          var items = {};
+          for (var i = 0; i < localStorage.length; i++) items[localStorage.key(i)] = localStorage.getItem(localStorage.key(i));
+          reply({ type: 'deck:migrate-items', items: items });
+        } else if (d.type === 'deck:migrate-import') {
+          var src = d.items || {};
+          Object.keys(src).forEach(function (k) {
+            if (localStorage.getItem(k) === null) localStorage.setItem(k, String(src[k]));
+          });
+          reply({ type: 'deck:migrate-done' });
+        } else if (d.type === 'deck:migrate-clear') {
+          localStorage.clear();
+          reply({ type: 'deck:migrate-done' });
+        }
+      } catch (x) {
+        // Ohne Antwort bricht die Shell nach Ablauf der Wartezeit ab und versucht es beim naechsten Start erneut
+      }
     });
-    window.parent.postMessage({ type: 'deck:migrate-ready' }, shell);
+    reply({ type: 'deck:migrate-ready' });
   })();
 </script>
 </body>

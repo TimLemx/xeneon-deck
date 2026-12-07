@@ -1,4 +1,3 @@
-using System.IO.Pipes;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -25,9 +24,7 @@ internal sealed class DiscordService : IDisposable
 
     private readonly SynchronizationContext _ui;
     private readonly CancellationTokenSource _life = new();
-    private NamedPipeClientStream? _pipe;
-    private readonly SemaphoreSlim _writeLock = new(1, 1);
-    private readonly Dictionary<string, TaskCompletionSource<JsonObject>> _pending = new();
+    private readonly DiscordIpc _ipc = new();
 
     private string? _clientId, _clientSecret, _accessToken, _refreshToken;
     private string? _scope;   // vom Token gewaehrte Berechtigungen (durch Leerzeichen getrennt)
@@ -60,6 +57,8 @@ internal sealed class DiscordService : IDisposable
     public DiscordService(SynchronizationContext ui)
     {
         _ui = ui;
+        _ipc.Event += OnEvent;
+        _ipc.Lost += () => _authenticated = false;
         Load();
         if (_refreshToken != null) Start();
     }
@@ -129,7 +128,7 @@ internal sealed class DiscordService : IDisposable
             throw new InvalidOperationException("Im Feld „Client Secret“ steht die Client ID. Das Secret ist eine ca. 32-stellige Buchstaben-Zahlen-Folge (Developer Portal → OAuth2 → Client Secret → „Reset Secret“).");
         Save();
         ClosePipe();
-        await OpenPipe(_life.Token);
+        await _ipc.ConnectAsync(_clientId, _life.Token);
 
         await AuthorizeOnPipe();
         await Authenticate();
@@ -465,7 +464,7 @@ internal sealed class DiscordService : IDisposable
             // AUTHORIZE geht nur auf einer frischen, noch nicht angemeldeten Verbindung
             _authenticated = false;
             ClosePipe();
-            await OpenPipe(_life.Token);
+            await _ipc.ConnectAsync(_clientId, _life.Token);
             await AuthorizeOnPipe(ChatScopes);
             if (!ChatAllowed) throw new InvalidOperationException("Discord hat das Lesen von Nachrichten nicht freigegeben.");
             await Authenticate();
@@ -575,12 +574,12 @@ internal sealed class DiscordService : IDisposable
                 if (_reauth) { await Task.Delay(1000, _life.Token); continue; }   // Freigabe-Dialog laeuft
                 if (!_authenticated)
                 {
-                    if (_pipe is not { IsConnected: true }) await OpenPipe(_life.Token);
+                    if (!_ipc.IsConnected) await _ipc.ConnectAsync(_clientId, _life.Token);
                     if (DateTime.UtcNow > _expiresAt - TimeSpan.FromMinutes(5)) await RefreshToken();
                     await Authenticate();
                 }
                 await Task.Delay(5000, _life.Token);
-                if (!_reauth && _pipe is not { IsConnected: true }) throw new IOException("Discord getrennt");
+                if (!_reauth && !_ipc.IsConnected) throw new IOException("Discord getrennt");
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
@@ -809,128 +808,17 @@ internal sealed class DiscordService : IDisposable
 
     // ------------------------------------------------------------------ IPC
 
-    private async Task OpenPipe(CancellationToken ct)
-    {
-        Exception? last = null;
-        for (int i = 0; i < 10; i++)
-        {
-            var p = new NamedPipeClientStream(".", $"discord-ipc-{i}", PipeDirection.InOut, PipeOptions.Asynchronous);
-            try
-            {
-                await p.ConnectAsync(500, ct);
-                _pipe = p;
-                break;
-            }
-            catch (Exception ex) { last = ex; p.Dispose(); }
-        }
-        if (_pipe == null) throw last as TimeoutException ?? new TimeoutException("Discord läuft nicht");
-
-        var ready = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
-        lock (_pending) _pending["READY"] = ready;
-        _ = Task.Run(() => ReadLoop(_pipe));
-        await WriteFrame(0, $"{{\"v\":1,\"client_id\":\"{_clientId}\"}}");
-        var res = await ready.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
-        if (res["evt"]?.GetValue<string>() != "READY") throw new InvalidOperationException(ErrorText(res) ?? "Discord lehnt die Verbindung ab (Client ID pruefen).");
-    }
-
     private void ClosePipe()
     {
-        try { _pipe?.Dispose(); } catch { }
-        _pipe = null;
+        _ipc.Close();
         _presenceSubs.Clear();   // Abos gelten nur fuer die jeweilige Verbindung
         lock (_gate) _chatChannel = null;
-        lock (_pending)
-        {
-            foreach (var p in _pending.Values) p.TrySetException(new IOException("Discord getrennt"));
-            _pending.Clear();
-        }
     }
 
-    private async Task ReadLoop(NamedPipeClientStream pipe)
-    {
-        var header = new byte[8];
-        try
-        {
-            while (pipe.IsConnected)
-            {
-                await ReadExact(pipe, header);
-                int op = BitConverter.ToInt32(header, 0), len = BitConverter.ToInt32(header, 4);
-                var body = new byte[len];
-                await ReadExact(pipe, body);
-                if (op == 2) throw new IOException("Discord hat die Verbindung geschlossen: " + Encoding.UTF8.GetString(body));
-                if (op == 3) { await WriteFrame(4, Encoding.UTF8.GetString(body)); continue; }
-                if (JsonNode.Parse(body) is not JsonObject msg) continue;
+    private Task<JsonObject> Send(string cmd, string args, TimeSpan? timeout = null, string? evt = null) =>
+        _ipc.Send(cmd, args, timeout, evt);
 
-                var cmd = msg["cmd"]?.GetValue<string>();
-                var nonce = msg["nonce"]?.GetValue<string>();
-                var evt = msg["evt"]?.GetValue<string>();
-                TaskCompletionSource<JsonObject>? waiter = null;
-                lock (_pending)
-                {
-                    var key = nonce ?? (evt == "READY" || (cmd == "DISPATCH" && evt == "ERROR") ? "READY" : null);
-                    if (key != null && _pending.Remove(key, out var w)) waiter = w;
-                }
-                if (waiter != null) waiter.TrySetResult(msg);
-                else if (cmd == "DISPATCH" && evt != null) OnEvent(evt, msg["data"] as JsonObject);
-            }
-        }
-        catch (Exception ex)
-        {
-            if (ReferenceEquals(pipe, _pipe))
-            {
-                _authenticated = false;
-                lock (_pending)
-                {
-                    foreach (var p in _pending.Values) p.TrySetException(ex);
-                    _pending.Clear();
-                }
-            }
-        }
-    }
-
-    private static async Task ReadExact(Stream s, byte[] buf)
-    {
-        int read = 0;
-        while (read < buf.Length)
-        {
-            int n = await s.ReadAsync(buf.AsMemory(read));
-            if (n == 0) throw new IOException("Pipe geschlossen");
-            read += n;
-        }
-    }
-
-    private async Task WriteFrame(int op, string json)
-    {
-        var pipe = _pipe ?? throw new IOException("Nicht verbunden");
-        var body = Encoding.UTF8.GetBytes(json);
-        var frame = new byte[8 + body.Length];
-        BitConverter.GetBytes(op).CopyTo(frame, 0);
-        BitConverter.GetBytes(body.Length).CopyTo(frame, 4);
-        body.CopyTo(frame, 8);
-        await _writeLock.WaitAsync();
-        try { await pipe.WriteAsync(frame); await pipe.FlushAsync(); }
-        finally { _writeLock.Release(); }
-    }
-
-    private async Task<JsonObject> Send(string cmd, string args, TimeSpan? timeout = null, string? evt = null)
-    {
-        var nonce = Guid.NewGuid().ToString("N");
-        var tcs = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
-        lock (_pending) _pending[nonce] = tcs;
-        var payload = $"{{\"cmd\":\"{cmd}\",\"args\":{args},\"nonce\":\"{nonce}\"" + (evt != null ? $",\"evt\":\"{evt}\"" : "") + "}";
-        await WriteFrame(1, payload);
-        try
-        {
-            return await tcs.Task.WaitAsync(timeout ?? TimeSpan.FromSeconds(10));
-        }
-        finally
-        {
-            lock (_pending) _pending.Remove(nonce);
-        }
-    }
-
-    private static string? ErrorText(JsonObject? res) =>
-        res?["data"]?["message"]?.GetValue<string>() is { } m ? "Discord: " + m : null;
+    private static string? ErrorText(JsonObject? res) => DiscordIpc.ErrorText(res);
 
     // ------------------------------------------------------------------ OAuth
 

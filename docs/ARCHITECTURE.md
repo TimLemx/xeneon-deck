@@ -17,21 +17,35 @@ Xeneon Deck besteht aus drei Schichten, die nur über JSON-Nachrichten miteinand
 │ Hintergrund, Browser-Overlays     │   │ Widget-Eigenschaften       │
 └───────▲──────────────────────────┘   └────────────────────────────┘
         │ window.postMessage (über Origin-Grenze, nur über deck.js)
-┌───────┴──────── web/widgets/<typ> (je ein iframe) ───────────────┐
-│ index.html + /shared/deck.js                                     │
-└──────────────────────────────────────────────────────────────────┘
+┌───────┴──── web/widgets/<typ> oder %APPDATA%\XeneonDeck\widgets\<typ> ───┐
+│ je ein iframe auf eigener Origin: index.html, widget.js, style.css  │
+│ + /shared/deck.js                                                    │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
-Der Ordner `web/` ist unter zwei virtuellen Adressen erreichbar (`WebHost`):
+Die Seiten sind unter virtuellen Adressen erreichbar (`WebHost`):
 
-| Origin | Wer | Darf |
-|---|---|---|
-| `https://deck.xeneon.example` | Shell, Einstellungen | Nachrichten an den Host (`chrome.webview`) |
-| `https://widgets.xeneon.example` | alle Widget-iframes | nur `postMessage` an die Shell über `deck.js` |
+| Origin | Wer | Inhalt | Darf |
+|---|---|---|---|
+| `https://deck.xeneon.example` | Shell, Einstellungen | Ordner `web/` (Ordner-Zuordnung von WebView2) | Nachrichten an den Host (`chrome.webview`) |
+| `https://<typ>.widgets.xeneon.example` | je Widget-Typ | nur `/shared/*` und `/widgets/<typ>/*`, ausgeliefert von `WidgetCatalog.ResolveFile` | nur `postMessage` an die Shell über `deck.js` |
+| `https://widgets.xeneon.example` | alte gemeinsame Widget-Origin | nur `/shared/migrate.html` (Umzug) | – |
+| `https://host.xeneon.example` | – | `/wallpaper`: Hintergrundbild | – |
 
-Der Host nimmt Nachrichten nur von der Shell-Origin an (`WebMessageReceived` prüft `Source`). Shell und `deck.js` schicken und akzeptieren `postMessage` nur von der jeweils anderen Origin. Das Hintergrundbild liefert der Host unter `https://host.xeneon.example/wallpaper`. Alle WebViews teilen sich ein Profil in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
+Jeder Widget-Typ hat damit eigenen `localStorage` und kommt weder an die Daten noch an die Dateien eines anderen Typs. Ein Widget kann unter seiner Origin keine Dateien eines anderen Widgets laden (sonst liefe fremder Code mit seinen Daten).
 
-Beim ersten Start mit getrennten Origins kopiert die Shell den alten `localStorage` (von früher, als Widgets auf der Shell-Origin liefen) über `/shared/migrate.html` auf die Widget-Origin, bevor die Widgets starten. Danach löscht sie ihn auf der Shell-Origin (Merker `deck:storage-moved-v1`).
+Wer mit wem spricht:
+- Der Host nimmt Nachrichten nur von `deck.xeneon.example` an (`WebMessageReceived` prüft `Source`).
+- Die Shell nimmt von einer Kachel nur Nachrichten an, wenn sie aus deren iframe und von der Origin ihres Typs kommen.
+- `deck.js` und `migrate.html` sprechen nur mit dem obersten Fenster auf `deck.xeneon.example`. Bettet ein Widget ein anderes Widget oder `migrate.html` selbst ein, antworten diese nicht.
+
+Alle WebViews teilen sich ein Profil in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
+
+**Widgets finden** (`WidgetCatalog`): Unterordner von `web/widgets` (mitgeliefert) und `%APPDATA%\XeneonDeck\widgets` (eigene) mit `widget.json`. Bei gleichem Typ gewinnt das mitgelieferte Widget. Ordner mit `_`/`.` am Anfang, ungültigem Namen (kein DNS-Label), kaputtem Manifest oder `"api"` größer als `WidgetCatalog.ApiVersion` werden übersprungen und im Log vermerkt. Der Benutzerordner wird immer beobachtet (`FolderWatcher`), `web/` nur im Entwicklermodus.
+
+**Widget-API-Version:** `WidgetCatalog.ApiVersion` (C#) und `Deck.version` (`deck.js`) sind gleich und werden erhöht, wenn Widgets etwas Neues voraussetzen können. Ein Unit-Test prüft, dass beide übereinstimmen.
+
+**Umzug alter Daten** (`web/shell/index.html`, `startMigration`): Früher lagen Widget-Daten im `localStorage` der Shell bzw. der gemeinsamen Origin `widgets.xeneon.example`. Beim ersten Start sammelt die Shell sie ein (`deck:migrate-export` an `migrate.html` auf der alten Origin), ordnet jeden Schlüssel einem Typ zu (`deck:<id>:…` über die Konfiguration, alte Schlüssel wie `ytVolume` oder `spw.*` über eine feste Tabelle), schreibt sie per `deck:migrate-import` auf die Origin des Typs und löscht danach die alten Daten (`deck:migrate-clear`). Erst dann starten die Widgets. Merker: `deck:storage-moved-v2` im `localStorage` der Shell. Gelingt der Umzug nicht in 8 s, starten die Widgets trotzdem, und beim nächsten Start wird es erneut versucht.
 
 ## Dateien
 
@@ -40,13 +54,16 @@ Beim ersten Start mit getrennten Origins kopiert die Shell den alten `localStora
 | Datei | Aufgabe |
 |---|---|
 | `Program.cs` | Einzelinstanz. Ein zweiter Start öffnet die Einstellungen der laufenden Instanz. |
-| `TrayApp.cs` | Zentrale: Tray-Symbol, Bildschirmerkennung, Nachrichten Web ↔ Host, Manifeste, Platzierung von Stream Deck und angedockten Fenstern. Setzt `IHostContext` für die Integrationen um. |
+| `TrayApp.cs` | Zentrale: Tray-Menü, Bildschirmerkennung, Nachrichten Web ↔ Host, Platzierung von Stream Deck und angedockten Fenstern. Setzt `IHostContext` für die Integrationen um. |
+| `WidgetCatalog.cs` | Widgets finden (mitgeliefert und eigene), Manifeste, Dateien je Widget-Origin ausliefern, `ApiVersion` |
+| `FolderWatcher.cs` | Ordner beobachten, Änderungen gebündelt melden (Live-Neuladen, eigene Widgets) |
+| `AppIcon.cs` | Tray- und Fenstersymbol |
 | `Integrations/IHostIntegration.cs` | Schnittstellen `IHostIntegration` (eine Host-Funktion für Widgets) und `IHostContext` |
 | `Integrations/HostIntegrations.cs` | Registrierung und die Integrationen Twitch, Discord, Spotify, Fenster andocken |
 | `SecureStore.cs` | Verschlüsselung mit DPAPI für Tokens und geheime Einstellungen |
 | `EdgeWindow.cs` | Randloses Fenster auf dem Edge: nie aktivieren, Löcher ausschneiden, Watchdog gegen Win+D |
 | `SettingsWindow.cs` | Einstellungsfenster |
-| `WebHost.cs` | Gemeinsame WebView2-Umgebung, virtueller Host, Erweiterungen, Navigation sperren |
+| `WebHost.cs` | Gemeinsame WebView2-Umgebung, virtuelle Hosts (inkl. Auslieferung der Widget-Origins), Erweiterungen, Navigation sperren |
 | `ConfigStore.cs` | `config.json` laden/speichern/migrieren, Helfer zum Lesen von Widget-Einstellungen |
 | `AppPaths.cs` | Pfade und `Log` |
 | `MouseGuard.cs` | Low-Level-Maus-Hook: Maus bleibt vom Edge fern, Touch geht durch |
@@ -57,6 +74,7 @@ Beim ersten Start mit getrennten Origins kopiert die Shell den alten `localStora
 | `BrowserOverlay.cs` | Eigenes WebView2 über einer Kachel (für YouTube) |
 | `WebLoginWindow.cs` | Normales Fenster mit Tastatur zum Anmelden im gemeinsamen Profil |
 | `TwitchService.cs`, `DiscordService.cs`, `SpotifyConnect.cs` | Anmeldung und Daten für die jeweiligen Widgets |
+| `DiscordIpc.cs` | Transport zum Discord-Client: Named Pipe, Rahmen, Anfrage/Antwort per Nonce |
 | `WallpaperService.cs` | Windows-Hintergrund des Edge-Monitors auslesen |
 | `SystemTweaks.cs` | Autostart, „Taskleiste auf allen Bildschirmen“ |
 | `Native.cs` | P/Invoke |
@@ -69,9 +87,19 @@ Beim ersten Start mit getrennten Origins kopiert die Shell den alten `localStora
 | `settings/settings.js` | Einstellungen: Layout-Editor, Eigenschaften aus `widget.json` |
 | `settings/integrations.js` | Eigene Eigenschafts-Typen mit Oberfläche (Anmelde-Boxen Spotify, Twitch, Discord), registriert in `DeckSettingsTypes` |
 | `shared/deck.js` | Brücke für Widgets (siehe [WIDGETS.md](WIDGETS.md)) |
-| `shared/migrate.html` | Einmaliger Umzug des alten `localStorage` auf die Widget-Origin |
+| `shared/migrate.html` | Umzug von `localStorage`-Daten zwischen Origins (`deck:migrate-export`, `-import`, `-clear`), nur für die Shell |
 | `shared/widget.css`, `shared/widget.schema.json` | Grundgerüst und Schema für Widgets |
-| `widgets/<typ>/` | Die Widgets |
+| `widgets/<typ>/` | Die mitgelieferten Widgets (`index.html`, `widget.js`, `style.css`, `widget.json`, `icon.svg`) |
+
+### Tests und Werkzeuge
+
+| Pfad | Aufgabe |
+|---|---|
+| `tests/XeneonDeck.Tests` | Unit-Tests (xUnit): `WidgetCatalog` (Laden, Auslieferung, Pfad-Ausbrüche), `SecureStore`, `ConfigStore`, Abgleich der Versionen und Domains zwischen C# und JS |
+| `tests/XeneonDeck.WebTests` | Ende-zu-Ende in echtem WebView2 (Fenster außerhalb des Bildschirms): Shell, Widgets, eigenes Widget, Umzug, Angriffe aus einem Widget. Braucht einen Desktop, läuft nur lokal. |
+| `tools/check-web.js` | Syntax aller Skripte, JSON, `widget.json` gegen das Schema (ohne Abhängigkeiten) |
+| `tools/new-widget.ps1` | Neues Widget aus `templates/widget` anlegen (`-User`: im Ordner für eigene Widgets) |
+| `.github/workflows/ci.yml` | Bei jedem Push: `check-web.js`, Build mit Warnungen als Fehler, Unit-Tests |
 
 Im Debug-Build findet `AppPaths.ResolveWebRoot` die `.sln` und benutzt direkt den Quellordner `web/` (Entwicklermodus mit Live-Neuladen). Im veröffentlichten Build liegt `web/` neben der EXE.
 
@@ -89,7 +117,7 @@ Im Debug-Build findet `AppPaths.ResolveWebRoot` die `.sln` und benutzt direkt de
   "gap": 12, "radius": 20, "grid": 80, "pages": 1,
   "widgets": [
     {
-      "id": "clock-1", "type": "clock",       // type = Ordnername unter web/widgets
+      "id": "clock-1", "type": "clock",       // type = Ordnername des Widgets
       "page": 0, "x": 0, "y": 0, "w": 760, "h": 720, "z": 0,  // Edge-Pixel
       "glass": 24,                            // Unschärfe hinter der Kachel
       "stack": "spotify-1",                   // optional: liegt im Stapel dieses Widgets
@@ -102,11 +130,13 @@ Im Debug-Build findet `AppPaths.ResolveWebRoot` die `.sln` und benutzt direkt de
 
 Geheime Widget-Einstellungen (Eigenschaften mit `"secret": true` und vom Typ `spotify`) stehen in der Datei verschlüsselt als `"dpapi:…"`. `ConfigStore` entschlüsselt sie beim Laden. Im Speicher und in den Nachrichten an Shell und Einstellungen sind sie Klartext.
 
-Weitere Dateien: `twitch.json` und `discord.json` (beide komplett DPAPI-verschlüsselt) sowie `extensions\` in `%APPDATA%\XeneonDeck\`, außerdem `log.txt`, `docks.json`, `extensions.json` und das WebView2-Profil in `%LOCALAPPDATA%\XeneonDeck\`.
+Weitere Dateien: `twitch.json` und `discord.json` (beide komplett DPAPI-verschlüsselt) sowie `widgets\` (eigene Widgets) und `extensions\` in `%APPDATA%\XeneonDeck\`, außerdem `log.txt`, `docks.json`, `extensions.json` und das WebView2-Profil in `%LOCALAPPDATA%\XeneonDeck\`.
 
 ## Nachrichten
 
 ### Widget ↔ Shell (`window.postMessage` zwischen Widget- und Shell-Origin)
+
+Dazu kommen beim Umzug zwischen Shell und `migrate.html`: `deck:migrate-ready`, `deck:migrate-export` → `deck:migrate-items`, `deck:migrate-import`/`deck:migrate-clear` → `deck:migrate-done`.
 
 | Richtung | `type` | Inhalt |
 |---|---|---|
@@ -146,4 +176,4 @@ Nachrichten der Einstellungen, die `TrayApp` nicht selbst kennt, gehen der Reihe
 - **Fokus:** `EdgeWindow` hat `WS_EX_NOACTIVATE`. Antippen aktiviert es nicht, Spiele behalten den Fokus. Ist die Maus freigegeben, darf das Fenster aktiv werden (Tastatur).
 - **Gesten:** `deck.js` erkennt Wischen im Widget und meldet es der Shell. Über Flächen, die Touch selbst verarbeiten (fremde Fenster, Videoplayer, Browser-Overlays), erkennt `RawTouch` die Geste. Die Shell meldet dafür die Flächen (`swipeZones`, `tapZones`).
 - **Native Kacheln:** Für Widgets mit `"native"` berechnet der Host die Kachel selbst (`ConfigStore.TileOf`, Abstand wie in der Shell) und setzt das fremde Fenster darüber. Auf anderen Seiten wird es weggeparkt.
-- **Manifeste** liest `TrayApp.Manifests()` einmal und speichert sie zwischen. Neu gelesen wird bei jedem `ready` (Neuladen von Shell oder Einstellungen) und bei Dateiänderungen im Entwicklermodus.
+- **Manifeste** liest `WidgetCatalog` einmal und speichert sie zwischen. Neu gelesen wird bei jedem `ready` (Neuladen von Shell oder Einstellungen), bei Änderungen im Ordner für eigene Widgets und im Entwicklermodus bei Änderungen in `web/`.

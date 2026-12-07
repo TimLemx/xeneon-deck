@@ -11,14 +11,6 @@ internal static class WebHost
     public const string Host = "deck.xeneon.example";
     public const string Origin = "https://" + Host;
 
-    /// <summary>
-    /// Eigene Origin fuer die Widget-iframes (gleicher web-Ordner). Widgets sind damit von Shell, Einstellungen
-    /// und der Host-Schnittstelle (chrome.webview) getrennt und sprechen nur per postMessage ueber deck.js.
-    /// Muss zu WIDGET_ORIGIN in web/shell/index.html passen.
-    /// </summary>
-    public const string WidgetHost = "widgets.xeneon.example";
-    public const string WidgetOrigin = "https://" + WidgetHost;
-
     /// <summary>Vom Host selbst beantwortete Adressen (z. B. das Hintergrundbild).</summary>
     public const string HostOrigin = "https://host.xeneon.example";
 
@@ -35,7 +27,7 @@ internal static class WebHost
         {
             // Videos und Audio duerfen ohne vorheriges Tippen starten.
             AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required",
-            // Eigene Browser-Erweiterungen (z. B. Werbeblocker) aus %APPDATA%XeneonDeckextensions
+            // Eigene Browser-Erweiterungen (z. B. Werbeblocker) aus %APPDATA%\XeneonDeck\extensions
             AreBrowserExtensionsEnabled = true,
         };
         return CoreWebView2Environment.CreateAsync(null, AppPaths.WebViewData, options);
@@ -50,10 +42,12 @@ internal static class WebHost
         await LoadExtensions(core.Profile);
 
         core.SetVirtualHostNameToFolderMapping(Host, WebRoot, CoreWebView2HostResourceAccessKind.Allow);
-        core.SetVirtualHostNameToFolderMapping(WidgetHost, WebRoot, CoreWebView2HostResourceAccessKind.Allow);
         // Nachrichten aus iframes (chrome.webview in Frames) werden bewusst nicht abonniert:
         // nur die oberste Seite (Shell bzw. Einstellungen) spricht mit dem Host.
 
+        // Widgets: je Typ eine eigene Origin, Dateien aus web/widgets oder dem Benutzerordner (WidgetCatalog).
+        core.AddWebResourceRequestedFilter("https://*." + WidgetCatalog.Domain + "/*", CoreWebView2WebResourceContext.All);
+        core.AddWebResourceRequestedFilter("https://" + WidgetCatalog.LegacyHost + "/*", CoreWebView2WebResourceContext.All);
         // Hintergrundbild direkt aus Windows ausliefern (liegt ausserhalb des web-Ordners).
         core.AddWebResourceRequestedFilter(HostOrigin + "/*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (_, e) =>
@@ -61,6 +55,11 @@ internal static class WebHost
             try
             {
                 var uri = new Uri(e.Request.Uri);
+                if (uri.Host.EndsWith(WidgetCatalog.Domain, StringComparison.OrdinalIgnoreCase))
+                {
+                    e.Response = WidgetResponse(env, uri);
+                    return;
+                }
                 if (uri.AbsolutePath == "/wallpaper" && WallpaperService.CurrentFile is { } file && File.Exists(file))
                 {
                     var bytes = File.ReadAllBytes(file);
@@ -71,7 +70,7 @@ internal static class WebHost
             }
             catch (Exception ex)
             {
-                Log.Write("Hintergrundbild konnte nicht geladen werden: " + ex.Message);
+                Log.Write($"Datei {e.Request.Uri} konnte nicht ausgeliefert werden: {ex.Message}");
             }
             e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", "");
         };
@@ -138,6 +137,17 @@ internal static class WebHost
         }
 
         core.Navigate($"{Origin}/{page}");
+    }
+
+    /// <summary>Antwort fuer eine Widget-Origin: Datei aus dem Widget- bzw. shared-Ordner, sonst 404.</summary>
+    internal static CoreWebView2WebResourceResponse WidgetResponse(CoreWebView2Environment env, Uri uri)
+    {
+        var file = WidgetCatalog.ResolveFile(uri, Path.Combine(WebRoot, "shared"), WidgetCatalog.FolderOf);
+        if (file == null) return env.CreateWebResourceResponse(null, 404, "Not Found", "");
+        // Ganz einlesen: haelt keine Datei offen, die gerade bearbeitet wird (Live-Neuladen)
+        var bytes = File.ReadAllBytes(file);
+        return env.CreateWebResourceResponse(new MemoryStream(bytes), 200, "OK",
+            $"Content-Type: {WidgetCatalog.ContentType(file)}\r\nCache-Control: no-cache");
     }
 
     public static string ExtensionsDir => Path.Combine(AppPaths.ConfigDir, "extensions");

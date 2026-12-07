@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Ende-zu-Ende-Test der Web-Oberflaeche in echtem WebView2 (Fenster ausserhalb des Bildschirms):
+    Start: dotnet run im Ordner tests/XeneonDeck.WebTests
+    Braucht einen Desktop (nicht in CI). Rueckgabewert = Anzahl der Fehler.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <IsPackable>false</IsPackable>
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <ProjectReference Include="..\..\src\XeneonDeck\XeneonDeck.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -2,30 +2,44 @@
 
 *Deutsch · [English](WIDGETS.en.md)*
 
-Ein Widget ist ein Ordner mit einer HTML-Seite unter `web/widgets/<typ>/`. Xeneon Deck zeigt jedes Widget in einer eigenen Kachel (iframe) auf dem Edge. Die Einstellungen beschreibt `widget.json`, den Dialog dafür baut die App selbst. C# braucht man nur, wenn das Widget etwas vom Windows-Host braucht (siehe [Host-Funktionen](#host-funktionen)).
+Ein Widget ist ein Ordner mit einer HTML-Seite. Xeneon Deck zeigt jedes Widget in einer eigenen Kachel (iframe) auf dem Edge. Die Einstellungen beschreibt `widget.json`, den Dialog dafür baut die App selbst. C# braucht man nur, wenn das Widget etwas vom Windows-Host braucht (siehe [Host-Funktionen](#host-funktionen)).
 
 ## Schnellstart
+
+**Eigenes Widget** (ohne den Quellcode anzufassen, Xeneon Deck läuft einfach weiter):
+
+```powershell
+./tools/new-widget.ps1 -Type mein-widget -Name "Mein Widget" -User
+```
+
+Das legt `%APPDATA%\XeneonDeck\widgets\mein-widget\` aus der Vorlage `templates/widget/` an. Das Widget erscheint sofort unter **+ Widget**, jede gespeicherte Änderung im Ordner lädt Edge und Einstellungen neu. Ohne Skript geht es genauso: den Ordner `templates/widget` dorthin kopieren, umbenennen und `__NAME__` ersetzen. Ein fertiges Widget weitergeben heißt: diesen Ordner weitergeben.
+
+**Mitgeliefertes Widget** (im Repository, wird mit Xeneon Deck ausgeliefert):
 
 ```powershell
 ./tools/new-widget.ps1 -Type mein-widget -Name "Mein Widget"
 dotnet run --project src/XeneonDeck
 ```
 
-Das Skript kopiert `templates/widget/` nach `web/widgets/mein-widget/`. Mit `dotnet run` läuft die App direkt auf dem Quellordner `web/`. Jede gespeicherte Änderung lädt das Edge neu, eine Änderung an `widget.json` auch die Einstellungen. Das neue Widget steht danach in den Einstellungen unter **+ Widget**.
+Das legt `web/widgets/mein-widget/` an. Mit `dotnet run` läuft die App direkt auf dem Quellordner `web/` und lädt bei Änderungen neu.
 
-Ordner, deren Name mit `_` oder `.` beginnt, werden ignoriert. So lässt sich ein Widget zum Ausprobieren abschalten, ohne es zu löschen.
+Gibt es einen Typ in beiden Ordnern, gilt das mitgelieferte Widget (sonst könnte ein eigenes Widget zum Beispiel die Twitch-Anmeldung abgreifen). Ordner, deren Name mit `_` oder `.` beginnt, werden ignoriert. So lässt sich ein Widget zum Ausprobieren abschalten, ohne es zu löschen.
 
 ## Dateien
 
 ```
-web/widgets/<typ>/
+<typ>/
   widget.json   Manifest: Name, Größe, Einstellungen (Pflicht)
-  index.html    Die Oberfläche (Pflicht)
+  index.html    Aufbau der Oberfläche (Pflicht)
+  widget.js     Logik (empfohlen, ab ein paar Zeilen Code)
+  style.css     Aussehen (empfohlen)
   icon.svg      Symbol für Menü und Layout-Editor (empfohlen)
-  *.css, *.js   Beliebige weitere Dateien, relativ einbinden
+  …             Beliebige weitere Dateien, relativ einbinden
 ```
 
-Der Ordnername ist der **Widget-Typ**. Er steht in der Konfiguration jeder Instanz (`"type": "mein-widget"`) und darf sich nach der Veröffentlichung nicht mehr ändern. Erlaubt sind Kleinbuchstaben, Ziffern und `-`.
+So sind auch die mitgelieferten Widgets aufgebaut (z. B. `web/widgets/twitch/`). Die Vorlage hält alles in `index.html`, weil sie kaum Code enthält.
+
+Der Ordnername ist der **Widget-Typ**. Er steht in der Konfiguration jeder Instanz (`"type": "mein-widget"`) und in der Adresse des Widgets, darf sich nach der Veröffentlichung also nicht mehr ändern. Erlaubt sind Kleinbuchstaben, Ziffern und `-` (nicht am Anfang oder Ende), höchstens 63 Zeichen.
 
 Gemeinsame Dateien unter `/shared/` (absolute Pfade):
 
@@ -33,7 +47,7 @@ Gemeinsame Dateien unter `/shared/` (absolute Pfade):
 |---|---|
 | `/shared/deck.js` | Brücke zur App: Einstellungen, Host-Zustand, Gesten. **Pflicht.** |
 | `/shared/widget.css` | Optionales Grundgerüst: transparente Seite, `.deck-bg`, `.deck-btn`, Theme-Variablen |
-| `/shared/widget.schema.json` | JSON-Schema für `widget.json`. Mit `"$schema": "../../shared/widget.schema.json"` gibt es Autovervollständigung im Editor. |
+| `/shared/widget.schema.json` | JSON-Schema für `widget.json`. Mit `"$schema": "../../shared/widget.schema.json"` gibt es Autovervollständigung im Editor (`new-widget.ps1 -User` trägt den Pfad zum Repository ein). |
 
 ## widget.json
 
@@ -61,6 +75,7 @@ Gemeinsame Dateien unter `/shared/` (absolute Pfade):
 | `icon` | Pfad relativ zum Widget-Ordner |
 | `defaultSize`, `minSize` | In Edge-Pixeln. Das Edge hat 2560×720, das Raster im Editor ist 80 px. |
 | `properties` | Einstellungen, siehe unten |
+| `api` | Mindestens nötige Version der Widget-API (`Deck.version`), Standard `1`. Kennt Xeneon Deck die Version noch nicht, wird das Widget nicht geladen und das Log nennt den Grund. Nur setzen, wenn das Widget eine neuere Funktion zwingend braucht. |
 | `auth` | `"twitch"` oder `"discord"`: Der Host schickt die Anmeldung über `Deck.onHost` |
 | `native` | `"streamdeck"` oder `"window"`: Der Host dockt ein natives Fenster in die Kachel. Solche Widgets lassen sich nicht stapeln. |
 
@@ -109,9 +124,10 @@ Werte stehen in `%APPDATA%\XeneonDeck\config.json`. Für API-Schlüssel und Toke
 | `Deck.id` | Id dieser Instanz (z. B. `"mein-widget-x7k2ab"`), gültig ab dem ersten `onSettings` |
 | `Deck.load(key, fallback, legacyKey?)` / `Deck.save(key, value)` | Dauerhafter Speicher je Instanz (JSON in `localStorage`). Erst ab `onSettings` verwenden. `legacyKey`: alter Schlüssel, der gelesen wird, solange es noch keinen eigenen Wert gibt. |
 | `Deck.onHost(fn)` | `fn(data)`: Zustand vom Host, nur bei Widgets mit `auth` oder `native` |
-| `Deck.standalone` | `true`, wenn die Seite ohne App geöffnet ist |
+| `Deck.standalone` | `true`, wenn die Seite nicht in Xeneon Deck läuft (direkt im Browser geöffnet). Dann gelten die `default`-Werte, Anfragen an den Host passieren nicht. |
+| `Deck.version` | Version der Widget-API (zurzeit `1`). Für Widgets, die neuere Funktionen nur nutzen, wenn es sie gibt. |
 
-> **Achtung `localStorage`:** Alle Widgets laufen auf derselben Origin (`https://widgets.xeneon.example`) und teilen sich `localStorage`, auch zwei Instanzen desselben Widgets. Deshalb `Deck.load`/`Deck.save` nehmen. Gemeinsame Daten mit Absicht (z. B. ein Cache für alle Instanzen) bekommen einen Schlüssel mit dem Widget-Typ als Präfix.
+> **`localStorage`:** Jeder Widget-Typ hat seinen eigenen `localStorage` (eigene Origin), den sich aber alle Instanzen dieses Typs teilen. Für Daten je Instanz `Deck.load`/`Deck.save` nehmen. Daten für alle Instanzen (z. B. ein Cache) dürfen direkt in `localStorage`.
 
 ### Bitten an Shell und Host
 
@@ -152,14 +168,15 @@ Mit `<html data-deck-theme>` setzt `deck.js` vor jedem `onSettings` die CSS-Vari
 - **Fokus nicht festhalten.** Nach dem Antippen den Fokus nicht auf Knöpfen lassen, sonst kann der Browser bei einem späteren Fokuswechsel versteckte Bereiche ins Bild scrollen. Die Uhr zeigt ein Beispiel.
 - **Netzwerk.** `fetch` funktioniert wie in Chrome. Es gelten die normalen CORS-Regeln. APIs ohne CORS-Freigabe brauchen eine Host-Funktion.
 - **Unsichtbar heißt nicht pausiert.** Widgets auf anderen Seiten oder hinten im Stapel laufen weiter. Teure Animationen bei `document.visibilityState` bzw. per `IntersectionObserver` drosseln.
-- **Eigene Origin.** Widgets laufen unter `https://widgets.xeneon.example`, die Shell unter `https://deck.xeneon.example`. Ein Widget kommt weder an die Shell noch an die Host-Schnittstelle (`chrome.webview`), sondern spricht nur über `deck.js`. Pfade wie `/shared/deck.js` funktionieren wie gewohnt.
-- **Vertrauen.** Widgets untereinander sind nicht getrennt: Sie teilen sich `localStorage` und können sich gegenseitig erreichen. Ein Widget mit `auth` bekommt außerdem echte Tokens. Nur Widgets aus vertrauenswürdigen Quellen installieren.
+- **Eigene Origin.** Jeder Widget-Typ läuft unter `https://<typ>.widgets.xeneon.example`, die Shell unter `https://deck.xeneon.example`. Ein Widget kommt weder an die Shell noch an die Host-Schnittstelle (`chrome.webview`) noch an Daten oder Dateien anderer Widgets. Es spricht nur über `deck.js`. Erreichbar sind nur die eigenen Dateien und `/shared/*`, Pfade wie `/shared/deck.js` funktionieren wie gewohnt.
+- **Vertrauen.** Ein Widget ist trotzdem eine Webseite mit Netzwerkzugriff und läuft mit deinen Browser-Cookies (gemeinsames Profil). Ein Widget mit `auth` bekommt echte Tokens, deshalb kann ein eigenes Widget keinen mitgelieferten Typ ersetzen. Nur Widgets aus vertrauenswürdigen Quellen installieren.
 
 ## Testen
 
 - **In der App:** `dotnet run --project src/XeneonDeck`, Live-Neuladen ist aktiv. DevTools für das Edge über das Tray-Menü **Entwicklertools (Edge)** oder im Entwicklermodus in den Einstellungen unter „Allgemein“. Jedes Widget ist dort ein eigener Frame.
 - **Im Browser:** `web/` über einen lokalen Server ausliefern, z. B. `python -m http.server -d web 8080`, dann `http://localhost:8080/widgets/<typ>/index.html` öffnen. `deck.js` liest dann die `default`-Werte aus `widget.json`. Host-Funktionen gibt es dort nicht.
-- **Log:** `%LOCALAPPDATA%\XeneonDeck\log.txt`, im Tray-Menü **Log-Datei öffnen**. Fehlerhafte `widget.json` steht dort.
+- **Prüfen:** `node tools/check-web.js` prüft Syntax, JSON und jede `widget.json` gegen das Schema. Für eigene Widgets: `node tools/check-web.js "%APPDATA%\XeneonDeck\widgets"`.
+- **Log:** `%LOCALAPPDATA%\XeneonDeck\log.txt`, im Tray-Menü **Log-Datei öffnen**. Dort steht auch, warum ein Widget nicht geladen wurde (kaputte `widget.json`, ungültiger Ordnername, zu neue `api`).
 
 ## Host-Funktionen
 
@@ -181,7 +198,7 @@ Den Nachrichtenfluss beschreibt [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Checkliste vor dem Veröffentlichen
 
-- [ ] Ordnername = Typ, endgültig gewählt
+- [ ] Ordnername = Typ, endgültig gewählt (Kleinbuchstaben, Ziffern, `-`)
 - [ ] `widget.json` mit `$schema`, `name`, `description`, `icon`, sinnvollem `defaultSize`/`minSize`
 - [ ] Standard-Eigenschaften `transparency`, `textColor`, `accentColor`, `backgroundColor`
 - [ ] Sieht bei `minSize`, bei 760×720 und bei 2560×720 gut aus
@@ -189,4 +206,5 @@ Den Nachrichtenfluss beschreibt [ARCHITECTURE.md](ARCHITECTURE.md).
 - [ ] Wischen über das Widget wechselt Seite und Stapel; eigene Ziehbereiche mit `data-noswipe`
 - [ ] Gespeicherte Daten über `Deck.load`/`Deck.save`
 - [ ] API-Schlüssel als `text` mit `"secret": true`
+- [ ] `node tools/check-web.js` meldet keine Fehler
 - [ ] Keine Fehler in der DevTools-Konsole und keine Meldungen im Log

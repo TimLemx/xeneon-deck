@@ -1,0 +1,453 @@
+var $ = function (id) { return document.getElementById(id); };
+var state = null, popUser = null, popTimer = null;
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+var ICON = {
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  micOff: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/></svg>',
+  head: '<svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/></svg>',
+  headOff: '<svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/><path d="M3 3l18 18"/></svg>',
+  bMic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M4 4l16 16"/></svg>',
+  bHead: '<svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><path d="M3 3l18 18"/></svg>'
+};
+
+function cmd(c, extra) {
+  var r = { type: 'discord', cmd: c };
+  for (var k in extra || {}) r[k] = extra[k];
+  Deck.request(r);
+}
+
+Deck.onSettings(function () {
+  document.documentElement.style.setProperty('--speak-color', Deck.get('speakColor', '#23a55a'));
+  document.body.classList.toggle('no-names', !Deck.bool('showNames', true));
+  document.body.classList.toggle('no-leave', !Deck.bool('showLeave', true));
+  setView(view);
+});
+
+// ---- Ansicht: Sprachkanal oder Kanalwahl ----
+var view = 'voice';
+function setView(v) {
+  var was = view;
+  view = v === 'channels' ? 'channels' : 'voice';
+  document.body.classList.toggle('channels', view === 'channels');
+  if (view !== 'channels' && sortMode) setSortMode(false);
+  document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.dataset.view === view); });
+  // Beim Oeffnen der Kanalwahl Server und Kanaele frisch laden (Leute in den Kanaelen)
+  if (view === 'channels' && was !== 'channels') {
+    if (state && state.guilds && state.browse) cmd('browse', { guildId: state.browse.guildId });
+    else cmd('guilds', { prefer: guildOrder()[0] });   // oberster Server der eigenen Sortierung
+  }
+  layout();
+}
+document.querySelector('.tabs').addEventListener('click', function (e) {
+  var t = e.target.closest('.tab');
+  if (t) setView(t.dataset.view);
+});
+$('btnPick').addEventListener('click', function () { setView('channels'); });
+
+Deck.onHost(function (d) {
+  state = d && d.discord;
+  render();
+});
+
+var prevChannel = null, wasConnected = false;
+function render() {
+  var s = state || {};
+  var b = document.body.classList;
+  b.toggle('unconfigured', !s.configured);
+  var inChannel = !!(s.connected && s.channel);
+  b.toggle('no-channel', !inChannel);
+  b.toggle('offline', !s.connected);
+  b.toggle('idle', !!s.connected && !s.channel);
+  if (!s.connected && view !== 'voice') setView('voice');   // ohne Verbindung: Hinweis in der Sprach-Ansicht
+  // Standard-Tab ist "Kanäle": beim Start bzw. sobald Discord verbunden ist
+  if (s.connected && !wasConnected) setView('channels');
+  wasConnected = !!s.connected;
+  // Sprachkanal verlassen (Auflegen hier oder am PC) -> gleich zur Kanalwahl
+  var chId = s.connected && s.channel ? s.channel.id : null;
+  if (prevChannel && !chId && s.connected && view === 'voice') setView('channels');
+  if (prevChannel && !chId && s.chat && s.chat.open) cmd('chatClose');   // naechster Kanal startet wieder mit den Avataren
+  prevChannel = chId;
+  renderPicker(s);
+
+  $('btnMute').innerHTML = s.mute ? ICON.micOff : ICON.mic;
+  $('btnMute').classList.toggle('on', !!s.mute);
+  $('btnDeaf').innerHTML = s.deaf ? ICON.headOff : ICON.head;
+  $('btnDeaf').classList.toggle('on', !!s.deaf);
+
+  if (!s.configured) { msg('Discord verbinden', 'In den Xeneon-Deck-Einstellungen beim Discord-Widget einrichten.'); header('Discord', ''); }
+  else if (!s.connected) { msg(s.status || 'Discord läuft nicht', 'Sobald Discord läuft, verbindet sich das Widget automatisch.'); header('Discord', ''); }
+  else if (!s.channel) { msg('Nicht in einem Sprachkanal', 'Wähle hier einen Sprachkanal oder tritt in Discord einem bei.'); header('Discord', s.user ? s.user.name : ''); }
+  else header(s.channel.name || 'Sprachkanal', s.channel.guild || '');
+
+  if (inChannel) renderMembers(s.members || []);
+  renderChat(s);
+  if (popUser) updatePop();
+}
+
+// ---- Text-Chat des Sprachkanals (nur lesen) ----
+var lastChat = '';
+function renderChat(s) {
+  var c = s.chat || {}, open = !!(c.open && s.channel);
+  document.body.classList.toggle('chat-open', open);
+  $('btnChat').classList.toggle('on', open);
+  var n = c.unread || 0;
+  $('chatCnt').textContent = n > 99 ? '99+' : n;
+  $('chatCnt').classList.toggle('show', n > 0 && !open);
+  if (!open) { lastChat = ''; return; }
+
+  var key = JSON.stringify([c.allowed, c.authorizing, c.loading, c.error, c.channelId, c.messages]);
+  if (key === lastChat) return;
+  var first = !lastChat || JSON.parse(lastChat)[4] !== c.channelId;
+  lastChat = key;
+  var el = $('chat'), list = el.querySelector('.clist');
+  var atBottom = first || !list || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+
+  if (!c.allowed) {
+    el.innerHTML = '<div class="cnote"><h2>Chat freigeben</h2><p>' +
+      (c.authorizing ? 'Bitte jetzt im Discord-Fenster am PC auf „Autorisieren“ tippen …'
+        : 'Zum Anzeigen des Kanal-Chats braucht das Widget einmalig die Erlaubnis „Nachrichten lesen“. Discord fragt danach am PC nach.') + '</p>' +
+      (c.error ? '<p class="cerr">' + esc(c.error) + '</p>' : '') +
+      '<button class="go" id="chatAuth"' + (c.authorizing ? ' disabled' : '') + '>' + (c.authorizing ? 'Warte auf Discord …' : 'Freigeben') + '</button></div>';
+    return;
+  }
+  var msgs = c.messages || [];
+  if (!msgs.length) {
+    el.innerHTML = '<div class="cnote"><p>' + (c.loading ? 'Nachrichten werden geladen …' : 'Noch keine Nachrichten in diesem Kanal.') + '</p>' +
+      (c.error ? '<p class="cerr">' + esc(c.error) + '</p>' : '') + '</div>';
+    return;
+  }
+  var h = '', prev = null;
+  msgs.forEach(function (m) {
+    var t = m.time ? new Date(m.time) : null;
+    // Wie in Discord: Folgenachrichten derselben Person innerhalb von 7 Minuten ohne Kopf
+    var grouped = prev && prev.authorId === m.authorId && t && prev.t && t - prev.t < 7 * 60000;
+    h += '<div class="cm' + (grouped ? '' : ' first') + '"><div class="cav">' +
+      (grouped ? '' : '<img alt="" src="' + esc(m.avatar || '') + '">') + '</div><div class="cb">' +
+      (grouped ? '' : '<div class="who"><b' + (m.color ? ' style="color:' + esc(m.color) + '"' : '') + '>' + esc(m.author) + '</b><time>' + fmtTime(t) + '</time></div>') +
+      (m.text ? '<div class="tx">' + fmtText(m.text) + (m.edited ? ' <span class="ed">(bearbeitet)</span>' : '') + '</div>' : '') +
+      ((m.images || []).length ? '<div class="pics">' + m.images.map(function (u) { return '<img alt="" src="' + esc(u) + '">'; }).join('') + '</div>' : '') +
+      (m.files || []).map(function (f) { return '<div class="file">📎 ' + esc(f) + '</div>'; }).join('') +
+      (m.embeds || []).map(function (e) { return '<div class="emb">' + (e.title ? '<b>' + esc(e.title) + '</b>' : '') + (e.text ? fmtText(e.text) : '') + '</div>'; }).join('') +
+      '</div></div>';
+    prev = { authorId: m.authorId, t: t };
+  });
+  var top = list ? list.scrollTop : 0;
+  el.innerHTML = (c.error ? '<div class="cerr">' + esc(c.error) + '</div>' : '') +
+    '<div class="clist">' + h + '<div class="chint">Nur lesen – schreiben geht in Discord.</div></div>';
+  list = el.querySelector('.clist');
+  if (atBottom) {
+    list.scrollTop = list.scrollHeight;
+    // Bilder laden nach -> unten bleiben
+    list.querySelectorAll('img').forEach(function (img) { img.addEventListener('load', function () { if (stick) list.scrollTop = list.scrollHeight; }); });
+  } else list.scrollTop = top;
+  stick = atBottom;
+  list.addEventListener('scroll', function () { stick = list.scrollHeight - list.scrollTop - list.clientHeight < 60; });
+}
+var stick = true;
+
+function fmtTime(t) {
+  if (!t || isNaN(t)) return '';
+  var now = new Date(), hm = t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  if (t.toDateString() === now.toDateString()) return hm;
+  var y = new Date(now); y.setDate(now.getDate() - 1);
+  if (t.toDateString() === y.toDateString()) return 'Gestern ' + hm;
+  return t.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' ' + hm;
+}
+
+// Discord-Markdown (Grundzuege): Code, fett/kursiv/unterstrichen/durchgestrichen, Spoiler, Emojis, Zeitstempel
+function fmtText(raw) {
+  return String(raw).split(/(```[\s\S]*?```|`[^`\n]+`)/).map(function (part, i) {
+    if (i % 2) {
+      if (part.slice(0, 3) === '```') return '<pre>' + esc(part.slice(3, -3).replace(/^[\w+-]*\n/, '')) + '</pre>';
+      return '<code>' + esc(part.slice(1, -1)) + '</code>';
+    }
+    // Links, Emojis und Zeitstempel vorher beiseitelegen, damit die Formatierung sie nicht zerlegt
+    var keep = [];
+    function hold(html) { keep.push(html); return '\u0000' + (keep.length - 1) + '\u0000'; }
+    return esc(part)
+      .replace(/&lt;(https?:\/\/[^\s]+?)&gt;/g, function (_, u) { return hold('<span class="url">' + u + '</span>'); })
+      .replace(/https?:\/\/[^\s\u0000]+/g, function (u) { return hold('<span class="url">' + u + '</span>'); })
+      .replace(/&lt;(a?):(\w+):(\d+)&gt;/g, function (_, an, name, id) {
+        return hold('<img class="emo" alt=":' + name + ':" title=":' + name + ':" src="https://cdn.discordapp.com/emojis/' + id + '.' + (an ? 'gif' : 'webp') + '?size=48">');
+      })
+      .replace(/&lt;t:(-?\d+)(?::\w)?&gt;/g, function (_, s) { return hold(fmtTime(new Date(Number(s) * 1000))); })
+      .replace(/(^|\s)(@[^\s@\u0000]+|#Kanal)/g, function (_, a, m) { return a + hold('<span class="men">' + m + '</span>'); })
+      .replace(/\|\|([\s\S]+?)\|\|/g, '<span class="spo">$1</span>')
+      .replace(/\*\*([\s\S]+?)\*\*/g, '<b>$1</b>')
+      .replace(/__([\s\S]+?)__/g, '<u>$1</u>')
+      .replace(/~~([\s\S]+?)~~/g, '<s>$1</s>')
+      .replace(/(^|[^\w*])\*(?!\s)([^*\n]+?)\*(?!\w)/g, '$1<i>$2</i>')
+      .replace(/(^|[^\w])_(?!\s)([^_\n]+?)_(?!\w)/g, '$1<i>$2</i>')
+      .replace(/\u0000(\d+)\u0000/g, function (_, i) { return keep[i]; });
+  }).join('');
+}
+
+$('btnChat').addEventListener('click', function () {
+  var open = !!(state && state.chat && state.chat.open);
+  cmd(open ? 'chatClose' : 'chatOpen');
+  // sofort umschalten, der Dienst bestaetigt gleich
+  document.body.classList.toggle('chat-open', !open);
+  $('btnChat').classList.toggle('on', !open);
+  if (!open) setView('voice');
+});
+$('chat').addEventListener('click', function (e) {
+  if (e.target.closest('#chatAuth')) { cmd('chatAuthorize'); return; }
+  var sp = e.target.closest('.spo');
+  if (sp) sp.classList.add('open');
+});
+
+function header(ch, g) {
+  $('ch').innerHTML = (state && state.channel ? '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>' : '') + esc(ch);
+  $('g').textContent = g;
+}
+function msg(t, p) { $('msgT').textContent = t; $('msgP').textContent = p; }
+
+// ---- Kanalwahl ----
+var SPK = '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>';
+var lastGuilds = '', lastChans = '';
+function initials(n) {
+  return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 3).map(function (w) { return w[0]; }).join('');
+}
+function renderPicker(s) {
+  var guilds = s.guilds || [], br = s.browse || {}, here = s.channel ? s.channel.id : null;
+  var curGuild = s.channel ? s.channel.guildId : null;
+
+  guilds = sortGuilds(guilds);
+  var gk = JSON.stringify([guilds, br.guildId, curGuild]);
+  if (gk !== lastGuilds && !drag) {   // waehrend des Verschiebens nicht neu aufbauen
+    lastGuilds = gk;
+    $('guilds').innerHTML = guilds.map(function (g) {
+      return '<button class="gd' + (g.id === br.guildId ? ' on' : '') + (g.id === curGuild ? ' here' : '') + '" data-g="' + esc(g.id) + '" title="' + esc(g.name) + '">' +
+        (g.icon ? '<img alt="" src="' + esc(g.icon) + '">' : esc(initials(g.name))) + '</button>';
+    }).join('');
+  }
+
+  var chans = br.channels, gname = '';
+  guilds.forEach(function (g) { if (g.id === br.guildId) gname = g.name; });
+  var ck = JSON.stringify([chans, here, br.loading, gname, guilds.length]);
+  if (ck === lastChans) return;
+  lastChans = ck;
+  var h = '<div class="gname">' + esc(gname) + '</div>';
+  if (!guilds.length) h = '<div class="empty">Server werden geladen …</div>';
+  else if (!chans) h += '<div class="empty">' + (br.loading ? 'Kanäle werden geladen …' : 'Keine Sprachkanäle.') + '</div>';
+  else if (!chans.length) h += '<div class="empty">Keine Sprachkanäle auf diesem Server.</div>';
+  else h += chans.map(function (c) {
+    var ppl = (c.members || []), shown = ppl.slice(0, 5);
+    return '<button class="vc' + (c.id === here ? ' here' : '') + '" data-c="' + esc(c.id) + '">' + SPK +
+      '<span class="n">' + esc(c.name) + '</span>' +
+      (shown.length ? '<span class="ppl">' + shown.map(function (m) { return '<img alt="" title="' + esc(m.name) + '" src="' + esc(m.avatar || '') + '">'; }).join('') + '</span>' : '') +
+      (ppl.length > shown.length ? '<span class="more">+' + (ppl.length - shown.length) + '</span>' : '') +
+      '</button>';
+  }).join('');
+  $('chans').innerHTML = h;
+}
+// ---- Server-Reihenfolge: lange druecken und verschieben (wird lokal gespeichert) ----
+function guildOrder() {
+  var o = Deck.load('guildOrder', [], 'dcGuildOrder');
+  return Array.isArray(o) ? o : [];
+}
+function sortGuilds(list) {
+  var order = guildOrder(), pos = {};
+  order.forEach(function (id, i) { pos[id] = i; });
+  // Bekannte nach gespeicherter Reihenfolge, neue Server hinten in Discord-Reihenfolge
+  return list.map(function (g, i) { return { g: g, k: g.id in pos ? pos[g.id] : order.length + i }; })
+    .sort(function (a, b) { return a.k - b.k; })
+    .map(function (x) { return x.g; });
+}
+
+// Windows haelt bei stillstehendem Finger alle Bewegungen zurueck ("Gedrueckt halten = Rechtsklick")
+// und bricht nach ~2 s ab. Darum: langes Druecken schaltet nur den Sortiermodus ein; darin wird
+// sofort gezogen (ohne Halten), dann kommen die Bewegungen normal an.
+var drag = null, press = null, sortMode = false;
+var box = $('guilds');
+var LONG = 450;
+
+function setSortMode(on) {
+  sortMode = !!on;
+  box.classList.toggle('sortmode', sortMode);
+  document.body.classList.toggle('sorting-guilds', sortMode);
+}
+$('sortDone').addEventListener('click', function () { setSortMode(false); });
+
+box.addEventListener('pointerdown', function (e) {
+  var el = e.target.closest('.gd');
+  if (!el || !e.isPrimary || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  box.setPointerCapture(e.pointerId);
+  press = { el: el, pid: e.pointerId, x: e.clientX, y: e.clientY, scroll: box.scrollTop, moved: false };
+  if (sortMode) return;   // im Sortiermodus startet die erste Bewegung das Ziehen
+  press.timer = setTimeout(function () {
+    if (press && !press.moved) { setSortMode(true); press.el.classList.add('picked'); }
+  }, LONG);
+});
+box.addEventListener('pointermove', function (e) {
+  if (drag) { if (e.pointerId === drag.pid) moveDrag(e.clientY); return; }
+  if (!press || e.pointerId !== press.pid) return;
+  if (!press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) {
+    press.moved = true;
+    clearTimeout(press.timer);
+    if (sortMode) { startDrag(press, e.clientY); return; }
+  }
+  if (press.moved) box.scrollTop = press.scroll - (e.clientY - press.y);   // normal: Leiste scrollen
+});
+function up(e) {
+  if (drag) { if (e.pointerId === drag.pid) endDrag(); return; }   // auch bei Abbruch die Zielstelle uebernehmen
+  if (!press || e.pointerId !== press.pid) return;
+  clearTimeout(press.timer);
+  var p = press; press = null;
+  p.el.classList.remove('picked');
+  if (!p.moved && !sortMode && e.type === 'pointerup') cmd('browse', { guildId: p.el.dataset.g });   // kurz antippen
+}
+box.addEventListener('pointerup', up);
+box.addEventListener('pointercancel', up);
+box.addEventListener('contextmenu', function (e) { e.preventDefault(); });   // langes Druecken: kein Kontextmenue
+
+// Waehrend des Ziehens bleibt die Reihenfolge im DOM unveraendert; eine Linie zeigt die Zielstelle.
+function startDrag(p, y) {
+  var el = p.el;
+  press = null;
+  var others = Array.prototype.filter.call(box.querySelectorAll('.gd'), function (n) { return n !== el; });
+  drag = { el: el, pid: p.pid, startY: p.y, startScroll: box.scrollTop, others: others, index: -1, line: document.createElement('div') };
+  drag.line.className = 'dropline';
+  box.appendChild(drag.line);
+  el.classList.add('drag');
+  box.classList.add('sorting');
+  moveDrag(y);
+}
+function moveDrag(y) {
+  // Am Rand automatisch weiterscrollen
+  var br = box.getBoundingClientRect();
+  if (y < br.top + 40) box.scrollTop -= 10; else if (y > br.bottom - 40) box.scrollTop += 10;
+  var dy = y - drag.startY + (box.scrollTop - drag.startScroll);
+  drag.el.style.transform = 'translateY(' + dy + 'px) scale(1.12)';
+
+  // Zielstelle: vor dem ersten Icon, dessen Mitte unter dem Finger liegt
+  var idx = drag.others.length;
+  for (var i = 0; i < drag.others.length; i++) {
+    var r = drag.others[i].getBoundingClientRect();
+    if (y < r.top + r.height / 2) { idx = i; break; }
+  }
+  drag.index = idx;
+  var top, n = drag.others;
+  if (!n.length) top = 0;
+  else if (idx === 0) top = Math.max(2, n[0].offsetTop - 5);
+  else top = n[idx - 1].offsetTop + n[idx - 1].offsetHeight + 4;
+  drag.line.style.top = top + 'px';
+}
+function endDrag() {
+  var d = drag;
+  drag = null;
+  d.line.remove();
+  d.el.style.transform = '';
+  d.el.classList.remove('drag');
+  box.classList.remove('sorting');
+  if (d.index >= 0) {
+    var order = d.others.map(function (n) { return n.dataset.g; });
+    order.splice(d.index, 0, d.el.dataset.g);
+    Deck.save('guildOrder', order);
+  }
+  lastGuilds = '';
+  renderPicker(state || {});
+}
+$('chans').addEventListener('click', function (e) {
+  var c = e.target.closest('.vc');
+  if (!c) return;
+  if (state && state.channel && state.channel.id === c.dataset.c) { setView('voice'); return; }
+  cmd('join', { channelId: c.dataset.c });
+  setView('voice');
+});
+
+var lastKey = '';
+function renderMembers(list) {
+  var box = $('members');
+  // Nur neu aufbauen, wenn sich die Teilnehmer aendern – Sprechen nur per Klasse
+  var key = list.map(function (m) { return m.id + (m.avatar || '') + m.name; }).join('|');
+  if (key !== lastKey) {
+    lastKey = key;
+    box.innerHTML = list.map(function (m) {
+      return '<div class="m" data-id="' + esc(m.id) + '"><div class="av"><img alt="" src="' + esc(m.avatar || '') + '"><div class="badges"></div></div>' +
+        '<div class="name">' + esc(m.name) + '</div></div>';
+    }).join('');
+    layout();
+  }
+  list.forEach(function (m) {
+    var el = box.querySelector('.m[data-id="' + m.id + '"]');
+    if (!el) return;
+    el.classList.toggle('speaking', !!m.speaking);
+    el.classList.toggle('localmute', !!m.localMute);
+    var badges = (m.deaf ? '<span class="badge">' + ICON.bHead + '</span>' : '') + (m.mute && !m.deaf ? '<span class="badge">' + ICON.bMic + '</span>' : '');
+    var bx = el.querySelector('.badges');
+    if (bx.innerHTML !== badges) bx.innerHTML = badges;
+  });
+}
+
+// Avatar-Groesse so waehlen, dass alle Teilnehmer in die Flaeche passen
+function layout() {
+  var box = $('members'), n = box.children.length;
+  if (!n) return;
+  var W = box.clientWidth, H = box.clientHeight;
+  if (!W || !H) return;
+  var names = Deck.bool('showNames', true), best = 0, bestCols = 1;
+  for (var cols = 1; cols <= n; cols++) {
+    var rows = Math.ceil(n / cols);
+    var gap = Math.min(W, H) * .05;
+    var cellW = (W - gap * (cols - 1)) / cols, cellH = (H - gap * (rows - 1)) / rows;
+    var av = Math.min(cellW / 1.25, cellH / (names ? 1.45 : 1.1));
+    if (av > best) { best = av; bestCols = cols; }
+  }
+  best = Math.min(best, 220);
+  var r = box.style;
+  r.setProperty('--av', Math.floor(best) + 'px');
+  r.setProperty('--gap', Math.floor(Math.min(W, H) * .05) + 'px');
+  r.setProperty('--nfs', Math.max(12, Math.min(26, best * .17)) + 'px');
+  r.gridTemplateColumns = 'repeat(' + bestCols + ', ' + Math.floor(best * 1.25) + 'px)';
+}
+window.addEventListener('resize', layout);
+
+// ---- Knoepfe ----
+$('btnMute').addEventListener('click', function () { cmd('toggleMute'); });
+$('btnDeaf').addEventListener('click', function () { cmd('toggleDeaf'); });
+$('btnLeave').addEventListener('click', function () { cmd('leave'); });
+
+// ---- Lautstaerke pro Person (Teilnehmer antippen) ----
+$('members').addEventListener('click', function (e) {
+  var el = e.target.closest('.m');
+  if (!el) return;
+  var m = member(el.dataset.id);
+  if (!m || m.self) return;
+  popUser = m.id;
+  updatePop(true);
+  $('pop').classList.add('show');
+  bumpPop();
+});
+function member(id) { return ((state && state.members) || []).find(function (m) { return m.id === id; }); }
+function updatePop(full) {
+  var m = member(popUser);
+  if (!m) { closePop(); return; }
+  $('popAv').src = m.avatar || '';
+  $('popName').textContent = m.name;
+  $('popMute').classList.toggle('on', !!m.localMute);
+  $('popMute').textContent = m.localMute ? 'Stumm' : 'Ton an';
+  if (full || document.activeElement !== $('popVol')) setVolUi(m.volume == null ? 100 : m.volume);
+}
+function setVolUi(v) {
+  $('popVol').value = v;
+  $('popVol').style.setProperty('--p', (v / 2) + '%');
+  $('popVal').textContent = v + ' %';
+}
+var volTimer = null;
+$('popVol').addEventListener('input', function (e) {
+  var v = Number(e.target.value);
+  setVolUi(v);
+  bumpPop();
+  clearTimeout(volTimer);
+  volTimer = setTimeout(function () { cmd('userVolume', { userId: popUser, volume: v }); }, 60);
+});
+$('popMute').addEventListener('click', function () { cmd('userMute', { userId: popUser }); bumpPop(); });
+function bumpPop() { clearTimeout(popTimer); popTimer = setTimeout(closePop, 6000); }
+function closePop() { popUser = null; $('pop').classList.remove('show'); }
+document.addEventListener('pointerdown', function (e) {
+  if (popUser && !e.target.closest('.pop') && !e.target.closest('.m')) closePop();
+});
+
+render();

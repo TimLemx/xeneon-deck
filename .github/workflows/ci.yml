@@ -1,0 +1,30 @@
+# Bei jedem Push und Pull Request: bauen, Unit-Tests, Web-Dateien pruefen.
+# Der WebView2-Test (tests/XeneonDeck.WebTests) braucht einen Desktop und laeuft nur lokal.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Web-Dateien pruefen (Syntax, JSON, widget.json gegen Schema)
+        run: node tools/check-web.js
+
+      - name: Bauen
+        run: dotnet build XeneonDeck.sln -c Release -warnaserror
+
+      - name: Unit-Tests
+        run: dotnet test tests/XeneonDeck.Tests -c Release --no-build

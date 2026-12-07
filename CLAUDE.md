@@ -1,31 +1,63 @@
 # Xeneon Deck – Hinweise für Claude
 
-Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair Xeneon Edge (2560×720, Touch) zeigt. Architektur: `docs/ARCHITECTURE.md`. Widget-Entwicklung: `docs/WIDGETS.md`.
+Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair Xeneon Edge (2560×720, Touch) zeigt. Architektur: `docs/ARCHITECTURE.md`. Widget-Entwicklung: `docs/WIDGETS.md`. GitHub-Repo ist privat und hat bewusst keine Lizenz.
 
-## Bauen und Starten
+## Bauen, Starten, Prüfen
 
-- `dotnet build src/XeneonDeck`: Läuft die App gerade, ist die EXE in `bin\` gesperrt. Dann mit `-o <scratch-ordner>` bauen, um nur das Kompilieren zu prüfen.
 - `dotnet run --project src/XeneonDeck`: Entwicklermodus, benutzt direkt `web/`, Live-Neuladen.
-- Es gibt keine automatischen Tests. Verhalten auf dem Gerät (Touch, Fokus, Maus-Sperre, angedockte Fenster) lässt sich hier nicht prüfen. Nach Änderungen daran sagen, was der Nutzer auf dem Edge testen soll.
-- JS-Syntax prüfen: `node --check web/shared/deck.js`. Bei Inline-Skripten den `<script>`-Inhalt herausziehen und mit `new Function(...)` prüfen.
+- Läuft die App gerade (meist der Fall), ist die Debug-EXE in `bin\` gesperrt. Dann alles mit `-c Release` bauen und testen, nicht die App beenden.
+- Nach jeder Änderung, in dieser Reihenfolge:
+  1. `node tools/check-web.js`: Syntax aller Skripte (auch Inline-`<script>`), JSON, jede `widget.json` gegen das Schema.
+  2. `dotnet build XeneonDeck.sln -c Release -warnaserror`: so baut auch die CI.
+  3. `dotnet test tests/XeneonDeck.Tests -c Release`: Unit-Tests (WidgetCatalog, SecureStore, ConfigStore, Abgleich C# ↔ JS).
+  4. Bei Änderungen an Shell, `deck.js`, Origins, Umzug oder Auslieferung: `dotnet run --project tests/XeneonDeck.WebTests -c Release`. Echtes WebView2 im Fenster außerhalb des Bildschirms, Rückgabewert = Anzahl Fehler. Neue Abläufe dort als `Check(...)` ergänzen. Ein Headless-Browser ist auf dem Rechner nicht vorhanden.
+- Sicherheitsprüfungen (Origin-Checks, Pfade) einmal absichtlich kaputt machen und schauen, ob der Test anschlägt. Danach den Originalzustand wiederherstellen.
+- CI (`.github/workflows/ci.yml`) macht 1–3 bei jedem Push. Der WebView2-Test läuft nur lokal.
+- Verhalten auf dem Gerät (Touch, Fokus, Maus-Sperre, angedockte Fenster, Twitch-Einbettung, Discord) lässt sich hier nicht prüfen. Nach Änderungen daran sagen, was der Nutzer auf dem Edge testen soll.
 
 ## Neues Widget erstellen
 
-1. `./tools/new-widget.ps1 -Type <typ> -Name "<Name>"` (oder `templates/widget/` nach `web/widgets/<typ>/` kopieren und `__NAME__` ersetzen).
-2. `widget.json`: Eigenschaften nach `docs/WIDGETS.md`. Immer `transparency` (slider, `invert: true`), `textColor`, `accentColor`, `backgroundColor`. Neue Felder oder Typen auch in `web/shared/widget.schema.json` eintragen.
-3. `index.html`: `<html data-deck-theme>`, `/shared/widget.css`, `/shared/deck.js`, Hintergrund als `<div class="deck-bg">`. Einstellungen nur in `Deck.onSettings` lesen.
-4. Pflichtregeln: jede Kachelgröße von `minSize` bis 2560×720 (vmin/clamp/ResizeObserver); nur Touch, keine Tastatureingaben im Widget; Knöpfe ≥ 56 px; eigene Ziehbereiche mit `data-noswipe`; Speicher über `Deck.load`/`Deck.save` (localStorage ist für alle Widgets gemeinsam).
-5. API-Schlüssel des Nutzers: Eigenschaft `type: "text"` mit `"secret": true` (wird verschlüsselt gespeichert).
-6. Braucht das Widget Windows-Funktionen, OAuth mit Secret o. Ä.: neue `IHostIntegration` in `src/XeneonDeck/Integrations/` und in `HostIntegrations.Create` registrieren, Anmelde-Oberfläche als Typ in `web/settings/integrations.js`. `TrayApp` dafür nicht anfassen. Details: `docs/WIDGETS.md#host-funktionen`.
+1. Für den Nutzer selbst: `./tools/new-widget.ps1 -Type <typ> -Name "<Name>" -User`. Das legt das Widget in `%APPDATA%\XeneonDeck\widgets\<typ>\` an, ohne den Quellcode anzufassen. Als mitgeliefertes Widget das Skript ohne `-User` aufrufen, Ziel ist dann `web/widgets/<typ>/`.
+2. Typ = Ordnername = DNS-Label: Kleinbuchstaben, Ziffern, `-` (nicht am Rand), höchstens 63 Zeichen. Er steckt in der Origin und darf sich nicht mehr ändern. Mitgelieferte Typen haben Vorrang vor eigenen.
+3. `widget.json`: Eigenschaften nach `docs/WIDGETS.md`. Immer `transparency` (slider, `invert: true`), `textColor`, `accentColor`, `backgroundColor`. Neue Felder oder Typen auch in `web/shared/widget.schema.json` eintragen; `tools/check-web.js` prüft dagegen.
+4. Dateien:
+   - `index.html` mit `<html data-deck-theme>`, `/shared/widget.css`, `/shared/deck.js` und dem Hintergrund als `<div class="deck-bg">`.
+   - Logik in `widget.js`, Aussehen in `style.css`, wie bei den mitgelieferten Widgets.
+   - Einstellungen nur in `Deck.onSettings` lesen.
+5. Pflichtregeln:
+   - Jede Kachelgröße von `minSize` bis 2560×720 (vmin/clamp/ResizeObserver).
+   - Nur Touch, keine Tastatureingaben im Widget. Knöpfe ≥ 56 px.
+   - Eigene Ziehbereiche mit `data-noswipe`.
+   - Daten je Instanz über `Deck.load`/`Deck.save`. `localStorage` gehört dem Widget-Typ und wird von allen seinen Instanzen geteilt.
+6. API-Schlüssel des Nutzers: Eigenschaft `type: "text"` mit `"secret": true` (wird verschlüsselt gespeichert).
+7. Braucht das Widget Windows-Funktionen, OAuth mit Secret o. Ä.:
+   - Neue `IHostIntegration` in `src/XeneonDeck/Integrations/` anlegen und in `HostIntegrations.Create` registrieren.
+   - Die Anmelde-Oberfläche als Typ in `web/settings/integrations.js` eintragen.
+   - `TrayApp` dafür nicht anfassen. Details: `docs/WIDGETS.md#host-funktionen`.
+
+## Widget-Origins und Sicherheit (nicht aufweichen)
+
+- Jeder Widget-Typ läuft auf `https://<typ>.widgets.xeneon.example`, Shell und Einstellungen auf `https://deck.xeneon.example`.
+- Widget-Dateien liefert `WidgetCatalog.ResolveFile` über `WebResourceRequested` aus. Die Widget-Origins werden bewusst nicht per `SetVirtualHostNameToFolderMapping` auf einen Ordner gelegt. Unter einer Widget-Origin sind nur `/shared/*` und `/widgets/<eigener typ>/*` erreichbar. Sonst könnte ein Widget fremden Code unter fremder Origin laden und an dessen Daten kommen.
+- Die alte gemeinsame Origin `widgets.xeneon.example` liefert nur noch `/shared/migrate.html`.
+- Wer mit wem spricht:
+  - `deck.js` und `migrate.html` sprechen nur mit dem obersten Fenster auf `https://deck.xeneon.example` (`window.parent === window.top`, `ancestorOrigins[0]`).
+  - Die Shell nimmt Nachrichten einer Kachel nur aus deren iframe und von `originOf(typ)` an.
+  - Der Host nimmt nur Nachrichten von `deck.xeneon.example` an.
+- Widgets greifen nie direkt auf `parent`, `chrome.webview` oder die Shell zu, alles läuft über `deck.js`.
+- Die Domain steht an drei Stellen und muss gleich bleiben: `WidgetCatalog.Domain`, `WIDGET_DOMAIN` in `web/shell/index.html` und `iconUrl` in `web/settings/settings.js`. Ein Unit-Test prüft das.
+- Widget-API-Version: `WidgetCatalog.ApiVersion` und `API_VERSION` in `deck.js` gemeinsam erhöhen, wenn Widgets etwas Neues voraussetzen können (neue `Deck.*`-Funktion, neues Manifest-Feld mit Wirkung). Widgets verlangen sie mit `"api"` im Manifest.
+- Neue Speicherorte, die beim Umzug zugeordnet werden müssen (alte gemeinsame Schlüssel), stehen in `LEGACY_KEYS`/`LEGACY_PREFIXES` in `web/shell/index.html`.
 
 ## Konventionen
 
 - Sprache: Oberfläche, Doku und Kommentare auf Deutsch. In Code-Kommentaren werden Umlaute als ae/oe/ue/ss geschrieben, in UI-Texten und Markdown echte Umlaute.
 - JavaScript ohne Build-Schritt und ohne Abhängigkeiten: ES5-Stil (`var`, `function`), IIFE mit `'use strict'`, kein Framework.
 - C#: `internal sealed`, Nullable an, `System.Text.Json.Nodes` für Konfiguration und Nachrichten. Konfiguration nur über `ConfigStore` lesen (`Widgets`, `Gap`, `Grid`, `Setting`, `TileOf`).
-- `TrayApp.Manifests()` ist zwischengespeichert. Nur lesen; wer sie in eine Nachricht hängt, nimmt `.DeepClone()`.
-- Widgets laufen auf der eigenen Origin `https://widgets.xeneon.example`, Shell und Einstellungen auf `https://deck.xeneon.example`. Widgets nie direkt auf `parent`, `chrome.webview` oder `location.origin` der Shell zugreifen lassen, alles läuft über `deck.js`.
+- Manifeste kommen aus `WidgetCatalog.Manifests` (zwischengespeichert, `Invalidate()` liest neu). Nur lesen; wer sie in eine Nachricht hängt, nimmt `.DeepClone()`.
 - Tokens und Secrets nur über `SecureStore` (DPAPI) auf die Platte schreiben.
-- Neue Nachrichtentypen in `docs/ARCHITECTURE.md` nachtragen. Deutsche Doku hat eine englische Fassung (`README.en.md`, `docs/WIDGETS.en.md`): beide aktualisieren.
-- Testen ohne Gerät: Ein kleines WinForms-Programm mit WebView2 (Fenster außerhalb des Bildschirms), das beide virtuellen Hosts auf `web/` abbildet, die Host-Nachrichten nachspielt und per `ExecuteScriptAsync` / `CoreWebView2Frame` prüft, hat sich bewährt. Ein Headless-Browser ist auf dem Rechner nicht vorhanden.
-- Fehler nie bis zum Nutzer durchreichen: abfangen und mit `Log.Write` protokollieren.
+- Neue Nachrichtentypen in `docs/ARCHITECTURE.md` nachtragen. Neue Dateien in die Dateitabellen dort.
+- Deutsche Doku hat eine englische Fassung (`README.en.md`, `docs/WIDGETS.en.md`): beide aktualisieren.
+- Fehler nie bis zum Nutzer durchreichen: abfangen und mit `Log.Write` protokollieren. Unbeobachtete Task-Fehler landen über `TaskScheduler.UnobservedTaskException` im Log. `async void` nur in Event-Handlern mit eigenem `try/catch`.
+- Testbarkeit: Pfade, die Tests ändern müssen, sind einstellbar (`new ConfigStore(file)`, `WidgetCatalog.UserDir`). Tests dürfen nie die echte Konfiguration, `%APPDATA%\XeneonDeck` oder das echte WebView2-Profil anfassen.
+- Bei Text-Ersetzungen per Node-Skript gehen Backslashes leicht verloren (Windows-Pfade in Markdown). Solche Stellen lieber mit dem Edit-Werkzeug ändern und danach per grep prüfen.

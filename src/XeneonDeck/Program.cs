@@ -30,6 +30,12 @@ internal static class Program
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Log.Write("Unbehandelter Fehler: " + e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("Unbehandelter Fehler: " + e.ExceptionObject);
+        // Fehler in Tasks, die mit "_ = ..." gestartet und nie abgewartet werden, sonst stillschweigend verloren
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Log.Write("Unbeobachteter Fehler in einer Hintergrundaufgabe: " + e.Exception.Flatten().InnerException);
+            e.SetObserved();
+        };
 
         ApplicationConfiguration.Initialize();
         Application.Run(new TrayApp(showSettings));

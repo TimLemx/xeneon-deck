@@ -19,11 +19,14 @@ src/XeneonDeck/      C# host: tray, Edge window, mouse lock, touch, window docki
 web/shell/           UI on the Edge (widgets as iframes, pages, stacks, gestures)
 web/settings/        Settings (layout editor, widget properties, sign-ins)
 web/shared/          deck.js (widget API), widget.css, widget.schema.json
-web/widgets/         Widgets: clock, spotify, weather, twitch, youtube, discord, streamdeck, window
+web/widgets/         Bundled widgets: clock, spotify, weather, twitch, youtube, discord, streamdeck, window
 templates/widget/    Template for new widgets
-tools/               new-widget.ps1
+tools/               new-widget.ps1, check-web.js
+tests/               Unit tests (XeneonDeck.Tests), WebView2 test (XeneonDeck.WebTests)
 docs/                ARCHITECTURE.md, WIDGETS.md (WIDGETS.en.md)
 ```
+
+Your own widgets live outside the source code in `%APPDATA%\XeneonDeck\widgets\`.
 
 Architecture, configuration and message protocol: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (German).
 
@@ -40,6 +43,16 @@ Release build (needs the .NET 10 Desktop Runtime):
 ```
 dotnet publish src/XeneonDeck -c Release -r win-x64 --self-contained false -o publish
 ```
+
+Checks (also run on every push to GitHub):
+
+```
+node tools/check-web.js                                # scripts, JSON, widget.json against the schema
+dotnet test tests/XeneonDeck.Tests                     # unit tests
+dotnet run --project tests/XeneonDeck.WebTests         # end-to-end in WebView2 (local only)
+```
+
+While the app is running, the debug EXE is locked: build and test with `-c Release` instead.
 
 Data: configuration in `%APPDATA%\XeneonDeck\config.json`, WebView profile and `log.txt` in `%LOCALAPPDATA%\XeneonDeck\`. Tokens and secret settings are encrypted with Windows DPAPI and can only be read by the same Windows account.
 
@@ -64,11 +77,12 @@ The window is recognised by its title (default: contains "Virtual"). If it is no
 ## Writing your own widget
 
 ```powershell
-./tools/new-widget.ps1 -Type my-widget -Name "My Widget"
-dotnet run --project src/XeneonDeck
+./tools/new-widget.ps1 -Type my-widget -Name "My Widget" -User
 ```
 
-This creates `web/widgets/my-widget/` from the template (`widget.json`, `index.html`, `icon.svg`). The widget shows up under **+ Widget** right away, and changes are reloaded live. A widget is an ordinary HTML page in an iframe. The app builds the settings dialog from `widget.json`, and the values arrive through `Deck.onSettings`.
+This creates `%APPDATA%\XeneonDeck\widgets\my-widget\` from the template (`widget.json`, `index.html`, `icon.svg`). The widget shows up under **+ Widget** right away, without a restart and without touching the source code, and changes are reloaded live. To share it, share this folder. Without `-User` the widget goes to `web/widgets/` and ships with Xeneon Deck.
+
+A widget is an ordinary HTML page in an iframe; each widget type has its own address and is isolated from the others. The app builds the settings dialog from `widget.json`, and the values arrive through `Deck.onSettings`.
 
 Everything else (manifest, property types, widget API, rules for touch and transparency, host integrations, checklist): **[docs/WIDGETS.en.md](docs/WIDGETS.en.md)**.
 
