@@ -179,7 +179,9 @@ internal sealed partial class SystemSampler : IDisposable
         if (mem == null || mem.Count == 0) return null;
         var byLuid = mem.GroupBy(kv => Luid().Match(kv.Key).Value).Where(g => g.Key.Length > 0)
             .ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value));
-        if (byLuid.Count == 0) return null;
+        // Nur virtuelle Adapter (VM, Remotedesktop, "Microsoft Basic Display") belegen keinen dedizierten Speicher:
+        // dann keine GPU melden, statt einer leeren Anzeige
+        if (byLuid.Count == 0 || byLuid.Values.Max() <= 0) return null;
         var main = byLuid.MaxBy(kv => kv.Value).Key;
         var load = (_gpu3d?.Values() ?? []).Where(kv => kv.Key.Contains(main, StringComparison.OrdinalIgnoreCase)).Sum(kv => kv.Value);
         var o = new JsonObject { ["load"] = Pct(load), ["memUsed"] = (long)byLuid[main] };
