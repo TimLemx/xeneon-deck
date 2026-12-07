@@ -85,7 +85,7 @@ Alle WebViews teilen sich ein Profil in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
 | Pfad | Aufgabe |
 |---|---|
 | `shell/index.html` | Oberfläche auf dem Edge: legt die Widgets als iframes an, Seiten, Stapel, Gesten |
-| `settings/settings.js` | Einstellungen: Layout-Editor, Eigenschaften aus `widget.json` |
+| `settings/settings.js` | Einstellungen: Reiter „Layout“ (Vorschau, Elemente, Inspektor mit Eigenschaften aus `widget.json`) und „Allgemein“ (Karten) |
 | `settings/integrations.js` | Eigene Eigenschafts-Typen mit Oberfläche (Anmelde-Boxen Spotify, Twitch, Discord), registriert in `DeckSettingsTypes` |
 | `shared/deck.js` | Brücke für Widgets (siehe [WIDGETS.md](WIDGETS.md)) |
 | `shared/migrate.html` | Umzug von `localStorage`-Daten zwischen Origins (`deck:migrate-export`, `-import`, `-clear`), nur für die Shell |
@@ -97,7 +97,7 @@ Alle WebViews teilen sich ein Profil in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
 | Pfad | Aufgabe |
 |---|---|
 | `tests/XeneonDeck.Tests` | Unit-Tests (xUnit): `WidgetCatalog` (Laden, Auslieferung, Pfad-Ausbrüche), `SecureStore`, `ConfigStore`, Abgleich der Versionen und Domains zwischen C# und JS |
-| `tests/XeneonDeck.WebTests` | Ende-zu-Ende in echtem WebView2 (Fenster außerhalb des Bildschirms): Shell, Widgets, eigenes Widget, Umzug, Angriffe aus einem Widget. Braucht einen Desktop, läuft nur lokal. |
+| `tests/XeneonDeck.WebTests` | Ende-zu-Ende in echtem WebView2 (Fenster außerhalb des Bildschirms): Shell, Widgets, eigenes Widget, Umzug, Angriffe aus einem Widget, Einstellungsseite. Mit `-- --screenshots <ordner>` stattdessen Bilder der Einstellungen (`Screenshots.cs`). Braucht einen Desktop, läuft nur lokal. |
 | `tools/check-web.js` | Syntax aller Skripte, JSON, `widget.json` gegen das Schema (ohne Abhängigkeiten) |
 | `tools/new-widget.ps1` | Neues Widget aus `templates/widget` anlegen (`-User`: im Ordner für eigene Widgets) |
 | `.github/workflows/ci.yml` | Bei jedem Push: `check-web.js`, Build mit Warnungen als Fehler, Unit-Tests |

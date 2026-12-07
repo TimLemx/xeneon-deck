@@ -22,7 +22,7 @@ internal static class Program
     }
 
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
         var repo = FindRepo();
         var temp = Path.Combine(Path.GetTempPath(), "xeneon-deck-webtests", Guid.NewGuid().ToString("N"));
@@ -51,7 +51,11 @@ internal static class Program
         form.Controls.Add(web);
         form.Shown += async (_, _) =>
         {
-            try { await Run(web, temp); }
+            try
+            {
+                if (args.Length == 2 && args[0] == "--screenshots") await Screenshots.RunAsync(form, web, temp, args[1]);
+                else await Run(web, temp);
+            }
             catch (Exception ex) { Check(false, "Testlauf", ex.ToString()); }
             form.Close();
         };
@@ -206,6 +210,13 @@ internal static class Program
             "Einstellungen: eigene und nicht geladene Widgets mit Grund", general.Length > 300 ? general[..300] : general);
         var status = await Eval(core, "document.getElementById('status').textContent");
         Check(status.Contains("1 Widget nicht geladen"), "Einstellungen: Hinweis in der Statuszeile", status);
+        Check(await Eval(core, "String(document.getElementById('viewGeneral').hidden && !document.getElementById('btnRemove').hidden)") == "true",
+            "Einstellungen: Start in „Layout“, Entfernen-Knopf beim gewählten Element");
+        await core.ExecuteScriptAsync("document.querySelector('#status [data-goto]').click()");
+        Check(await Eval(core, "String(document.getElementById('viewLayout').hidden && !document.getElementById('viewGeneral').hidden && " +
+            "document.querySelector('#tabs .on').dataset.view)") == "general", "Warnung in der Statuszeile führt zu „Allgemein“");
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"layout\"]').click()");
+        Check(await Eval(core, "String(!document.getElementById('viewLayout').hidden)") == "true", "Reiter zurück zu „Layout“");
         await core.ExecuteScriptAsync("document.getElementById('btnAdd').click()");
         var menu = await Eval(core, "document.getElementById('addList').innerHTML");
         Check(menu.Contains("class=\"tag\">eigenes") && menu.Contains("menu-note"), "„+ Widget“: eigenes markiert, Hinweis auf nicht geladene");

@@ -305,6 +305,7 @@
   document.addEventListener('keydown', function (e) {
     var tag = (e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    if ($('viewLayout').hidden) return;
     var it = selected();
     if (it && S.sel.kind === 'widget' && stackAnchor(it)) it = stackAnchor(it);   // gestapelt: den ganzen Stapel bewegen
     if (!it) return;
@@ -325,17 +326,28 @@
   function updateItemList() {
     var box = $('items');
     var list = allItems();
-    if (!list.length) { box.innerHTML = '<div class="empty">Noch keine Elemente. Füge oben ein Widget hinzu.</div>'; return; }
-    box.innerHTML = list.map(function (e) {
+    if (!list.length) { box.innerHTML = '<div class="empty">Noch leer. Oben über „+ Widget“ hinzufügen.</div>'; return; }
+    function row(e, member) {
       var isSel = S.sel && S.sel.kind === e.kind && S.sel.id === e.item.id;
       var ico = e.kind === 'area' ? '<div class="area-ico"></div>'
         : (iconUrl(e.item.type) ? '<img alt="" src="' + esc(iconUrl(e.item.type)) + '">' : '<div class="area-ico"></div>');
-      return '<div class="item' + (isSel ? ' selected' : '') + '" data-kind="' + e.kind + '" data-id="' + esc(e.item.id) + '">' + ico +
-        '<div class="item-text"><div class="item-t">' + esc(itemName(e.kind, e.item)) +
-          (pageCount() > 1 ? '<span class="pg">Seite ' + (pageOf(e.item) + 1) + '</span>' : '') +
-          (e.kind === 'widget' && stackAnchor(e.item) ? '<span class="pg">Stapel: ' + esc(itemName('widget', stackAnchor(e.item))) + '</span>' : '') + '</div>' +
-        '<div class="item-s">' + e.item.w + ' × ' + e.item.h + '  ·  x ' + e.item.x + ', y ' + e.item.y + '</div></div></div>';
-    }).join('');
+      return '<div class="item' + (isSel ? ' selected' : '') + (member ? ' member' : '') + '" data-kind="' + e.kind + '" data-id="' + esc(e.item.id) + '"' +
+        (member ? ' title="Im Stapel von ' + esc(itemName('widget', stackAnchor(e.item))) + '"' : '') + '>' + ico +
+        '<div class="item-text"><span class="item-t">' + esc(itemName(e.kind, e.item)) + '</span>' +
+        (member ? '' : '<span class="item-s">' + e.item.w + '×' + e.item.h + '</span>') + '</div></div>';
+    }
+    // Nach Seiten gruppiert; gestapelte Widgets eingerueckt unter ihrem Stapel
+    var h = '', pages = pageCount();
+    for (var p = 0; p < pages; p++) {
+      var onPage = list.filter(function (e) { return pageOf(e.item) === p && !(e.kind === 'widget' && stackAnchor(e.item)); });
+      if (pages > 1) h += '<div class="page-head">Seite ' + (p + 1) + '</div>';
+      if (!onPage.length && pages > 1) h += '<div class="empty" style="padding:2px 8px 6px;font-size:12.5px">Leer</div>';
+      onPage.forEach(function (e) {
+        h += row(e, false);
+        if (e.kind === 'widget') stackMembers(e.item).forEach(function (m) { h += row({ kind: 'widget', item: m }, true); });
+      });
+    }
+    box.innerHTML = h;
   }
   $('items').addEventListener('click', function (e) {
     var el = e.target.closest('.item');
@@ -505,7 +517,7 @@
     $('addList').innerHTML = (types.length ? types.map(function (t) {
       var m = S.manifests[t];
       var own = S.userWidgets.indexOf(t) >= 0 ? ' <em class="tag">eigenes</em>' : '';
-      return '<button data-type="' + esc(t) + '">' + (m.icon ? '<img alt="" src="' + esc(iconUrl(t)) + '">' : '') +
+      return '<button data-type="' + esc(t) + '" title="' + esc(m.description || '') + '">' + (m.icon ? '<img alt="" src="' + esc(iconUrl(t)) + '">' : '') +
         '<span>' + esc(m.name || t) + own + '<small>' + esc(m.description || '') + '</small></span></button>';
     }).join('') : '<div class="empty">Keine Widgets gefunden.</div>') +
       (problems ? '<div class="menu-note">' + problems + (problems === 1 ? ' Widget' : ' Widgets') +
@@ -525,6 +537,29 @@
     save(0);
   });
   $('btnReload').addEventListener('click', function () { send({ type: 'reloadEdge' }); });
+  $('btnRemove').addEventListener('click', function () { removeSelected(false); });
+
+  // ------------------------------------------------------------ Ansichten (Reiter oben)
+
+  function showView(name) {
+    $('viewLayout').hidden = name !== 'layout';
+    $('viewGeneral').hidden = name !== 'general';
+    var tabs = document.querySelectorAll('#tabs .tab');
+    for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.view === name);
+    window.scrollTo(0, 0);
+  }
+  $('tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-view]');
+    if (b) showView(b.dataset.view);
+  });
+  // Warnungen in der Statuszeile fuehren zur passenden Stelle unter "Allgemein"
+  $('status').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-goto]');
+    if (!b) return;
+    showView('general');
+    var target = $(b.dataset.goto);
+    if (target) target.scrollIntoView({ block: 'start' });
+  });
 
   // ------------------------------------------------------------ Seiten
 
@@ -565,9 +600,10 @@
   // ------------------------------------------------------------ Eigenschaften
 
   function geoHtml(it) {
+    // Kurze Beschriftung im Feld, die lange als Tooltip (Pixel auf dem Edge)
     return '<div class="geo">' + ['x', 'y', 'w', 'h'].map(function (k) {
-      var label = { x: 'X', y: 'Y', w: 'Breite', h: 'Höhe' }[k];
-      return '<label>' + label + '<input type="number" data-geo="' + k + '" value="' + it[k] + '" step="1"></label>';
+      var l = { x: ['X', 'Abstand von links'], y: ['Y', 'Abstand von oben'], w: ['B', 'Breite'], h: ['H', 'Höhe'] }[k];
+      return '<label title="' + l[1] + ' in Pixel"><span>' + l[0] + '</span><input type="number" data-geo="' + k + '" value="' + it[k] + '" step="1"></label>';
     }).join('') + '</div>';
   }
 
@@ -614,7 +650,7 @@
   // Zustand des Virtual Stream Deck (vom Host)
   function nativeHtml(it) {
     var st = S.native[it.id] || {};
-    var html = '<div class="group-title">Status</div><div class="spotify-box">';
+    var html = '<div class="spotify-box">';
     if (st.found) {
       html += '<div class="sp-state on"><i></i>Angedockt: „' + esc(st.title) + '“' + (st.w ? '  ·  ' + st.w + '×' + st.h : '') + '</div>';
       if (st.w && (st.w > it.w || st.h > it.h)) html += '<div class="sp-msg err">Das Stream Deck ist größer als die Kachel – Kachel vergrößern oder in der Stream-Deck-App kleiner stellen.</div>';
@@ -632,9 +668,15 @@
     return html + '</div>';
   }
 
+  /** Eine Gruppe im Inspektor; Gruppen verteilen sich bei genug Breite auf zwei Spalten. */
+  function grp(title, body, wide) {
+    return '<div class="grp' + (wide ? ' wide' : '') + '">' + (title ? '<div class="group-title">' + esc(title) + '</div>' : '') + body + '</div>';
+  }
+
   function renderInspector() {
     var box = $('inspector');
     var it = selected();
+    $('btnRemove').hidden = !it;
     if (!it) {
       $('inspTitle').textContent = 'Eigenschaften';
       box.innerHTML = '<div class="empty">Wähle ein Element in der Vorschau oder in der Liste.</div>';
@@ -644,45 +686,46 @@
     $('inspTitle').textContent = itemName(kind, it);
     var html, sa = kind === 'widget' ? stackAnchor(it) : null, sm = kind === 'widget' && !sa ? stackMembers(it) : [];
     if (sa) {
-      html = '<div class="group-title">Stapel</div>' +
+      html = grp('Stapel',
         '<div class="note">Liegt im Stapel von <b>' + esc(itemName('widget', sa)) + '</b> und übernimmt dessen Position und Größe. ' +
         'Auf dem Edge senkrecht wischen, um zu wechseln.</div>' +
-        '<div class="actions"><button class="btn small" data-stack-act="stackfront">Im Stapel nach vorne</button>' +
-        '<button class="btn small" data-stack-act="unstack">Aus Stapel lösen</button></div>';
+        '<div class="actions"><button class="btn small" data-stack-act="stackfront">Nach vorne</button>' +
+        '<button class="btn small" data-stack-act="unstack">Aus Stapel lösen</button></div>');
     } else {
-      html = '<div class="group-title">Position &amp; Größe (Pixel auf dem Edge)</div>' + geoHtml(it);
-      if (sm.length) html += '<div class="note">Stapel: Darunter liegen ' + sm.map(function (m) { return '<b>' + esc(itemName('widget', m)) + '</b>'; }).join(', ') +
-        '. Auf dem Edge senkrecht wischen, um zu wechseln. Einstellungen der anderen Widgets über die Liste wählen.</div>' +
+      var geo = geoHtml(it);
+      if (sm.length) geo += '<div class="note" style="margin-top:10px">Im Stapel darunter: ' + sm.map(function (m) { return '<b>' + esc(itemName('widget', m)) + '</b>'; }).join(', ') +
+        '. Auf dem Edge senkrecht wischen, um zu wechseln.</div>' +
         '<div class="actions"><button class="btn small" data-stack-act="dissolve">Stapel auflösen</button></div>';
-      else if (kind === 'widget' && canStack(it)) html += '<div class="note">Tipp: Per Rechtsklick → „Stapeln auf …“ lassen sich mehrere Widgets übereinanderlegen.</div>';
+      else if (kind === 'widget' && canStack(it)) geo += '<p class="tip">Rechtsklick → „Stapeln auf …“ legt mehrere Widgets übereinander.</p>';
+      html = grp('Position und Größe', geo);
     }
 
     if (kind === 'area') {
-      html += '<div class="group-title">Freier Bereich</div>' +
+      html += grp('Freier Bereich',
         '<div class="row stack"><label>Name</label><input type="text" id="areaName" value="' + esc(it.name || '') + '"></div>' +
-        '<div class="note">Xeneon Deck zeichnet hier nichts und schneidet den Bereich aus seinem Fenster aus. ' +
-        'Platziere das <b>Virtual Stream Deck</b> (Stream-Deck-App) genau auf diese Fläche – es bleibt dann sichtbar und per Touch bedienbar.</div>';
+        '<p class="tip">Xeneon Deck lässt diese Fläche frei. Lege das <b>Virtual Stream Deck</b> der Stream-Deck-App genau darauf, ' +
+        'dann bleibt es sichtbar und per Touch bedienbar.</p>');
     } else {
       var m = manifest(it.type);
       if (!m) {
-        html += '<div class="note">Widget-Typ „' + esc(it.type) + '“ wurde nicht gefunden.</div>';
+        html += grp('', '<div class="note warn">Widget-Typ „' + esc(it.type) + '“ wurde nicht gefunden.</div>');
       } else {
         var settings = it.settings || (it.settings = {});
-        if (m.native === 'streamdeck') html += nativeHtml(it);
-        var lastGroup = null;
+        if (m.native === 'streamdeck') html += grp('Status', nativeHtml(it));
+        var groups = [], cur = null;
         (m.properties || []).forEach(function (p) {
-          if (p.group !== lastGroup) { html += '<div class="group-title">' + esc(p.group || 'Einstellungen') + '</div>'; lastGroup = p.group; }
+          if (!cur || p.group !== cur.title) groups.push(cur = { title: p.group, body: '' });
           var v = settings[p.key];
           if (v === undefined) v = p['default'];
-          html += propHtml(p, v);
+          cur.body += propHtml(p, v);
         });
+        groups.forEach(function (g) { html += grp(g.title || 'Einstellungen', g.body); });
         var glass = it.glass === undefined ? 24 : it.glass;
-        html += '<div class="group-title">Kachel</div>' +
-          '<div class="row"><label>Glas-Unschärfe<span class="sub">Verwischt den Hintergrund hinter der Kachel (wirkt bei Transparenz)</span></label>' +
-          '<span class="slider"><input type="range" data-tile="glass" min="0" max="60" step="2" value="' + glass + '"><output>' + glass + ' px</output></span></div>';
+        html += grp('Kachel',
+          '<div class="row"><label>Glas-Unschärfe<span class="sub">Wirkt nur bei Transparenz</span></label>' +
+          '<span class="slider"><input type="range" data-tile="glass" min="0" max="60" step="2" value="' + glass + '"><output>' + glass + ' px</output></span></div>');
       }
     }
-    html += '<div class="actions"><button class="btn danger" id="btnRemove">Entfernen</button></div>';
     box.innerHTML = html;
   }
 
@@ -750,7 +793,6 @@
       if (it) { it.settings = it.settings || {}; it.settings.windowTitle = t.dataset.pickWindow; save(0); renderInspector(); }
       return;
     }
-    if (t.id === 'btnRemove') { removeSelected(false); return; }
     var wl = t.closest('[data-weblogin]');
     if (wl) { send({ type: 'webLogin', url: wl.dataset.weblogin, title: wl.dataset.title }); return; }
     // Knoepfe der Anmelde-Boxen (integrations.js)
@@ -766,48 +808,59 @@
       return '<option value="' + esc(s.id) + '"' + (c.display === s.id ? ' selected' : '') + '>' + esc(name) + '</option>';
     }).join('');
     var tb = S.taskbarAll;
+    var bgColor = c.backgroundMode === 'color';
+    function card(id, title, body) { return '<section class="card"' + (id ? ' id="' + id + '"' : '') + '><h2>' + title + '</h2>' + body + '</section>'; }
+    function slider(id, min, max, step, value, unit) {
+      return '<span class="slider"><input type="range" id="' + id + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '"><output>' + value + ' ' + unit + '</output></span>';
+    }
     $('general').innerHTML =
-      '<div class="group-title">Bildschirm</div>' +
-      '<div class="row stack"><label>Edge-Bildschirm<span class="sub">Automatisch = Bildschirm im Format 2560×720</span></label>' +
-        '<select id="gDisplay"><option value="auto"' + (c.display === 'auto' || !c.display ? ' selected' : '') + '>Automatisch</option>' + screens + '</select></div>' +
-      '<div class="row"><label>Maus auf dem Edge sperren<span class="sub">Nur Touch bedient das Edge</span></label>' + switchHtml('id="gMouse"', c.blockMouse !== false) + '</div>' +
-      '<div class="row"><label>Maus-Knopf auf dem Edge<span class="sub">Runder Knopf in einer Ecke: Maus per Touch erlauben/sperren</span></label>' + switchHtml('id="gMouseBtn"', c.mouseButton !== false) + '</div>' +
-      (c.mouseButton !== false ? '<div class="row"><label>Ecke des Maus-Knopfs</label><select id="gMouseCorner">' +
-        [['top-left', 'Oben links'], ['top-right', 'Oben rechts'], ['bottom-left', 'Unten links'], ['bottom-right', 'Unten rechts']].map(function (o) {
-          return '<option value="' + o[0] + '"' + ((c.mouseButtonCorner || 'top-left') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-        }).join('') + '</select></div>' : '') +
-      '<div class="row"><label>Immer im Vordergrund<span class="sub">Fenster anderer Programme verdecken das Edge nicht</span></label>' + switchHtml('id="gTop"', !!c.alwaysOnTop) + '</div>' +
+      card('cardScreen', 'Edge-Bildschirm',
+        '<div class="row stack"><select id="gDisplay" aria-label="Edge-Bildschirm"><option value="auto"' + (c.display === 'auto' || !c.display ? ' selected' : '') +
+          '>Automatisch (Bildschirm mit 2560×720)</option>' + screens + '</select></div>' +
+        '<div class="row"><label>Immer im Vordergrund<span class="sub">Andere Fenster verdecken das Edge nicht</span></label>' + switchHtml('id="gTop"', !!c.alwaysOnTop) + '</div>') +
 
-      '<div class="group-title">Aussehen</div>' +
-      '<div class="row"><label>Abstand zwischen Widgets</label><span class="slider"><input type="range" id="gGap" min="0" max="48" step="2" value="' + (c.gap || 0) + '"><output>' + (c.gap || 0) + ' px</output></span></div>' +
-      '<div class="row"><label>Eckenradius</label><span class="slider"><input type="range" id="gRadius" min="0" max="60" step="2" value="' + (c.radius || 0) + '"><output>' + (c.radius || 0) + ' px</output></span></div>' +
-      '<div class="row"><label>Hintergrund</label><select id="gBgMode">' +
-        '<option value="wallpaper"' + ((c.backgroundMode || 'wallpaper') === 'wallpaper' ? ' selected' : '') + '>Windows-Hintergrund</option>' +
-        '<option value="color"' + (c.backgroundMode === 'color' ? ' selected' : '') + '>Farbe</option></select></div>' +
-      '<div class="row"><label>Hintergrundfarbe<span class="sub">Bei „Farbe“ oder wenn kein Hintergrundbild da ist</span></label><input type="color" id="gBg" value="' + esc(c.background || '#000000') + '"></div>' +
-      '<div class="row"><label>Abdunkeln</label><span class="slider"><input type="range" id="gDim" min="0" max="90" step="5" value="' + (c.backgroundDim || 0) + '"><output>' + (c.backgroundDim || 0) + ' %</output></span></div>' +
-      '<div class="row"><label>Unschärfe</label><span class="slider"><input type="range" id="gBlur" min="0" max="40" step="2" value="' + (c.backgroundBlur || 0) + '"><output>' + (c.backgroundBlur || 0) + ' px</output></span></div>' +
+      card('', 'Maus und Touch',
+        '<div class="row"><label>Maus auf dem Edge sperren<span class="sub">Nur Touch bedient das Edge</span></label>' + switchHtml('id="gMouse"', c.blockMouse !== false) + '</div>' +
+        '<div class="row"><label>Maus-Knopf auf dem Edge<span class="sub">Hebt die Sperre per Touch auf</span></label>' + switchHtml('id="gMouseBtn"', c.mouseButton !== false) + '</div>' +
+        (c.mouseButton !== false ? '<div class="row"><label>Ecke des Knopfs</label><select id="gMouseCorner">' +
+          [['top-left', 'Oben links'], ['top-right', 'Oben rechts'], ['bottom-left', 'Unten links'], ['bottom-right', 'Unten rechts']].map(function (o) {
+            return '<option value="' + o[0] + '"' + ((c.mouseButtonCorner || 'top-left') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+          }).join('') + '</select></div>' : '')) +
 
-      renderOwnWidgets() +
-      (S.extensions.length ? '<div class="group-title">Browser-Erweiterungen</div>' +
+      card('', 'Hintergrund',
+        '<div class="row"><label>Quelle</label><select id="gBgMode">' +
+          '<option value="wallpaper"' + (!bgColor ? ' selected' : '') + '>Windows-Hintergrund</option>' +
+          '<option value="color"' + (bgColor ? ' selected' : '') + '>Farbe</option></select></div>' +
+        '<div class="row"><label>' + (bgColor ? 'Farbe' : 'Ersatzfarbe<span class="sub">Falls kein Hintergrundbild da ist</span>') + '</label>' +
+          '<input type="color" id="gBg" value="' + esc(c.background || '#000000') + '"></div>' +
+        '<div class="row"><label>Abdunkeln</label>' + slider('gDim', 0, 90, 5, c.backgroundDim || 0, '%') + '</div>' +
+        '<div class="row"><label>Unschärfe</label>' + slider('gBlur', 0, 40, 2, c.backgroundBlur || 0, 'px') + '</div>') +
+
+      card('', 'Kacheln',
+        '<div class="row"><label>Abstand</label>' + slider('gGap', 0, 48, 2, c.gap || 0, 'px') + '</div>' +
+        '<div class="row"><label>Eckenradius</label>' + slider('gRadius', 0, 60, 2, c.radius || 0, 'px') + '</div>') +
+
+      card('cardOwn', 'Eigene Widgets', renderOwnWidgets()) +
+
+      card('', 'Windows',
+        '<div class="row"><label>Mit Windows starten</label>' + switchHtml('id="gAuto"', S.autostart) + '</div>' +
+        '<div class="row"><label>Taskleiste auf allen Bildschirmen<span class="sub">Aus: nur auf dem Hauptbildschirm' +
+          (tb === null ? ' (jetzt: Windows-Standard)' : '') + '</span></label>' + switchHtml('id="gTaskbar"', tb !== false) + '</div>') +
+
+      (S.extensions.length ? card('', 'Browser-Erweiterungen',
         S.extensions.map(function (x) {
           return '<div class="row"><label>' + esc(x.name) + '</label>' +
             (x.hasOptions ? '<button class="btn small" data-ext="' + esc(x.id) + '">Einstellungen</button>' : '') + '</div>';
-        }).join('') : '') +
-      '<div class="group-title">Windows</div>' +
-      '<div class="row"><label>Mit Windows starten</label>' + switchHtml('id="gAuto"', S.autostart) + '</div>' +
-      '<div class="row"><label>Taskleiste auf allen Bildschirmen<span class="sub">Aus = Taskleiste nur auf dem Hauptbildschirm, nicht auf dem Edge' +
-        (tb === null ? ' (aktuell Windows-Standard)' : '') + '</span></label>' + switchHtml('id="gTaskbar"', tb !== false) + '</div>' +
+        }).join('')) : '') +
 
-      '<div class="actions">' +
-        '<button class="btn" id="gReload">Edge neu laden</button>' +
-        (S.devMode ? '<button class="btn" id="gDevEdge">DevTools Edge</button><button class="btn" id="gDevSettings">DevTools Einstellungen</button>' : '') +
-      '</div>';
+      (S.devMode ? card('', 'Entwicklung',
+        '<p class="lead">Änderungen in web/ werden sofort geladen.</p>' +
+        '<div class="actions"><button class="btn" id="gDevEdge">DevTools Edge</button><button class="btn" id="gDevSettings">DevTools Einstellungen</button></div>') : '');
   }
 
   /** Eigene Widgets (%APPDATA%\XeneonDeck\widgets): Liste, nicht geladene mit Grund, Installieren aus ZIP. */
   function renderOwnWidgets() {
-    var h = '<div class="group-title">Eigene Widgets</div>';
+    var h = '';
     S.widgetProblems.forEach(function (p) {
       h += '<div class="row problem"><label>' + esc(p.name) + ' <em class="tag warn">nicht geladen</em>' +
         '<span class="sub">' + esc(p.reason) + '</span></label></div>';
@@ -816,19 +869,18 @@
       var m = manifest(t) || {};
       var used = widgets().filter(function (w) { return w.type === t; }).length;
       h += '<div class="row"><label>' + esc(m.name || t) +
-        '<span class="sub">' + esc(t) + (used ? ' · ' + used + (used === 1 ? ' Kachel' : ' Kacheln') : '') + '</span></label>' +
+        '<span class="sub">' + (used ? used + (used === 1 ? ' Kachel' : ' Kacheln') : 'Nicht im Layout') + '</span></label>' +
         '<button class="btn small danger" data-remove-widget="' + esc(t) + '">Entfernen</button></div>';
     });
     if (!S.userWidgets.length && !S.widgetProblems.length)
-      h += '<div class="row"><label><span class="sub">Noch keine. Ein Widget ist ein Ordner mit widget.json und index.html, ' +
-        'meist als ZIP weitergegeben. Anleitung zum Selberbauen: docs/WIDGETS.md</span></label></div>';
+      h += '<p class="lead">Noch keine. Widgets werden meist als ZIP weitergegeben.</p>';
     if (S.widgetMsg) {
       h += '<div class="widget-msg ' + (S.widgetMsg.ok ? 'ok' : 'err') + '">' + esc(S.widgetMsg.text) +
         (S.widgetMsg.addType && manifest(S.widgetMsg.addType) ? ' <button class="btn small primary" data-add-widget="' + esc(S.widgetMsg.addType) + '">Zum Layout hinzufügen</button>' : '') +
         '</div>';
     }
-    h += '<div class="actions"><button class="btn" id="gWidgetZip">Widget aus ZIP installieren…</button>' +
-      '<button class="btn" id="gWidgetDir" title="' + esc(S.widgetFolder) + '">Widget-Ordner öffnen</button></div>';
+    h += '<div class="actions"><button class="btn" id="gWidgetZip">Aus ZIP installieren…</button>' +
+      '<button class="btn ghost" id="gWidgetDir" title="' + esc(S.widgetFolder) + '">Ordner öffnen</button></div>';
     return h;
   }
 
@@ -859,7 +911,7 @@
   general.addEventListener('change', function (e) {
     var t = e.target, c = S.config;
     if (t.id === 'gDisplay') { c.display = t.value; save(0); }
-    else if (t.id === 'gBgMode') { c.backgroundMode = t.value; save(0); }
+    else if (t.id === 'gBgMode') { c.backgroundMode = t.value; save(0); renderGeneral(); }
     else if (t.id === 'gMouse') { c.blockMouse = t.checked; save(0); }
     else if (t.id === 'gMouseBtn') { c.mouseButton = t.checked; save(0); renderGeneral(); }
     else if (t.id === 'gMouseCorner') { c.mouseButtonCorner = t.value; save(0); }
@@ -894,13 +946,14 @@
 
   function renderStatus() {
     var edge = S.screens.find(function (s) { return s.id === S.edgeScreen; });
-    var html = edge
-      ? '<span class="pill ok"><i></i>Edge: ' + esc(edge.id.replace(/^\\\\\.\\/, '')) + ' · ' + edge.w + '×' + edge.h + '</span>'
-      : '<span class="pill warn"><i></i>Edge nicht gefunden – Bildschirm unter „Allgemein“ wählen</span>';
-    html += S.config.blockMouse !== false ? '<span class="pill ok"><i></i>Maus gesperrt</span>' : '<span class="pill"><i></i>Maus frei</span>';
-    if (S.devMode) html += '<span class="pill"><i></i>Entwicklermodus (Live-Neuladen)</span>';
-    var np = S.widgetProblems.length;
-    if (np) html += '<span class="pill warn" title="Details unter „Allgemein → Eigene Widgets“"><i></i>' + np + (np === 1 ? ' Widget' : ' Widgets') + ' nicht geladen</span>';
+    // Ruhig, solange alles passt; Warnungen sind Knoepfe und fuehren zur passenden Karte unter "Allgemein"
+    var np = S.widgetProblems.length, html = '';
+    if (np) html += '<button class="pill warn" data-goto="cardOwn" title="Details unter „Allgemein → Eigene Widgets“"><i></i>' + np + (np === 1 ? ' Widget' : ' Widgets') + ' nicht geladen</button>';
+    if (S.devMode) html += '<span class="pill" title="Änderungen in web/ werden sofort geladen"><i></i>Entwicklermodus</span>';
+    html += edge
+      ? '<span class="pill ok" title="' + esc(edge.id.replace(/^\\\\\.\\/, '')) + ' · ' + edge.w + '×' + edge.h + '"><i></i>Edge verbunden · ' +
+        (S.config.blockMouse !== false ? 'Maus gesperrt' : 'Maus frei') + '</span>'
+      : '<button class="pill warn" data-goto="cardScreen"><i></i>Edge nicht gefunden – Bildschirm wählen</button>';
     $('status').innerHTML = html;
   }
 

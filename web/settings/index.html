@@ -10,56 +10,62 @@
   <header class="topbar">
     <div class="brand">
       <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="17" width="58" height="30" rx="9" fill="#181a20" stroke="#7c9cff" stroke-width="3.5"/><rect x="12" y="27" width="14" height="10" fill="#1ed760"/><rect x="31" y="27" width="21" height="4" fill="#e6e8f0"/><rect x="31" y="34" width="13" height="3" fill="#e6e8f0"/></svg>
-      <div>
-        <div class="brand-name">Xeneon Deck</div>
-        <div class="brand-sub" id="version"></div>
-      </div>
+      <div class="brand-name">Xeneon Deck</div>
     </div>
+    <nav class="tabs" id="tabs">
+      <button class="tab on" data-view="layout">Layout</button>
+      <button class="tab" data-view="general">Allgemein</button>
+    </nav>
     <div class="status" id="status"></div>
-    <div class="top-actions">
-      <button class="btn ghost" id="btnReload" title="Oberfläche auf dem Edge neu laden">Edge neu laden</button>
-    </div>
+    <button class="btn icon" id="btnReload" title="Oberfläche auf dem Edge neu laden" aria-label="Edge neu laden">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
   </header>
 
-  <section class="card preview-card">
-    <div class="card-head">
-      <h2>Layout</h2>
-      <div class="toolbar">
-        <span class="lbl">Raster</span>
-        <select id="gridSel" title="Größe der Felder, auf die Widgets einrasten">
-          <option value="40">Fein · 40 px</option>
-          <option value="80">Normal · 80 px</option>
-          <option value="160">Grob · 160 px</option>
-        </select>
-        <div class="add-menu" id="addMenu">
-          <button class="btn primary" id="btnAdd">+ Widget</button>
-          <div class="menu" id="addList"></div>
+  <main class="view" id="viewLayout">
+    <section class="card preview-card">
+      <div class="card-head">
+        <div class="pages" id="pages"></div>
+        <div class="toolbar">
+          <label class="lbl" for="gridSel">Raster</label>
+          <select id="gridSel" title="Größe der Felder, auf die Widgets einrasten">
+            <option value="40">Fein</option>
+            <option value="80">Normal</option>
+            <option value="160">Grob</option>
+          </select>
+          <div class="add-menu" id="addMenu">
+            <button class="btn primary" id="btnAdd">+ Widget</button>
+            <div class="menu" id="addList"></div>
+          </div>
         </div>
       </div>
-    </div>
-    <div class="pages" id="pages"></div>
-    <div class="preview-wrap">
       <div class="preview" id="preview"></div>
+      <p class="hint">Ziehen verschiebt, die Ecke unten rechts ändert die Größe, Rechtsklick zeigt mehr.
+        <span class="more" tabindex="0" title="Alt gedrückt: ohne Einrasten · Pfeiltasten: ein Feld · Umschalt+Pfeil: 1 px · Entf: entfernen. Auf dem Edge wechselst du die Seiten mit einer Wischgeste nach links oder rechts.">Tastatur &amp; Gesten</span></p>
+    </section>
+
+    <div class="split">
+      <section class="card list-card">
+        <div class="card-head"><h2>Elemente</h2></div>
+        <div class="items" id="items"></div>
+      </section>
+
+      <section class="card inspector-card">
+        <div class="card-head">
+          <h2 id="inspTitle">Eigenschaften</h2>
+          <button class="btn icon danger" id="btnRemove" title="Element entfernen" aria-label="Entfernen" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <div id="inspector"></div>
+      </section>
     </div>
-    <p class="hint">Ziehen zum Verschieben, Ecke unten rechts zum Ändern der Größe. Position und Größe rasten auf die Felder ein (Alt gedrückt = frei, Pfeiltasten = ein Feld, Umschalt+Pfeil = 1 px). Änderungen erscheinen sofort auf dem Edge. Auf dem Edge wechselst du die Seiten mit einer Wischgeste nach links/rechts.</p>
-  </section>
+  </main>
 
-  <div class="columns">
-    <section class="card">
-      <div class="card-head"><h2>Elemente</h2></div>
-      <div class="items" id="items"></div>
-    </section>
-
-    <section class="card inspector-card">
-      <div class="card-head"><h2 id="inspTitle">Eigenschaften</h2></div>
-      <div id="inspector"></div>
-    </section>
-
-    <section class="card">
-      <div class="card-head"><h2>Allgemein</h2></div>
-      <div id="general"></div>
-    </section>
-  </div>
+  <main class="view" id="viewGeneral" hidden>
+    <div class="general" id="general"></div>
+    <p class="version" id="version"></p>
+  </main>
 
   <script src="integrations.js"></script>
   <script src="settings.js"></script>
