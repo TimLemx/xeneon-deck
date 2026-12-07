@@ -56,6 +56,7 @@ Alle WebViews teilen sich ein Profil in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
 | `Program.cs` | Einzelinstanz. Ein zweiter Start öffnet die Einstellungen der laufenden Instanz. |
 | `TrayApp.cs` | Zentrale: Tray-Menü, Bildschirmerkennung, Nachrichten Web ↔ Host, Platzierung von Stream Deck und angedockten Fenstern. Setzt `IHostContext` für die Integrationen um. |
 | `WidgetCatalog.cs` | Widgets finden (mitgeliefert und eigene), Manifeste, Dateien je Widget-Origin ausliefern, `ApiVersion` |
+| `WidgetInstaller.cs` | Eigenes Widget aus ZIP installieren (Prüfungen, Schutz vor Pfad-Ausbruch, Ersetzen) und entfernen |
 | `FolderWatcher.cs` | Ordner beobachten, Änderungen gebündelt melden (Live-Neuladen, eigene Widgets) |
 | `AppIcon.cs` | Tray- und Fenstersymbol |
 | `Integrations/IHostIntegration.cs` | Schnittstellen `IHostIntegration` (eine Host-Funktion für Widgets) und `IHostContext` |
@@ -100,6 +101,7 @@ Alle WebViews teilen sich ein Profil in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
 | `tools/check-web.js` | Syntax aller Skripte, JSON, `widget.json` gegen das Schema (ohne Abhängigkeiten) |
 | `tools/new-widget.ps1` | Neues Widget aus `templates/widget` anlegen (`-User`: im Ordner für eigene Widgets) |
 | `.github/workflows/ci.yml` | Bei jedem Push: `check-web.js`, Build mit Warnungen als Fehler, Unit-Tests |
+| `.github/workflows/release.yml` | Bei Tag `vX.Y.Z`: eigenständige Einzeldatei-EXE plus `web/` als ZIP, GitHub-Release |
 
 Im Debug-Build findet `AppPaths.ResolveWebRoot` die `.sln` und benutzt direkt den Quellordner `web/` (Entwicklermodus mit Live-Neuladen). Im veröffentlichten Build liegt `web/` neben der EXE.
 
@@ -165,9 +167,9 @@ Dazu kommen beim Umzug zwischen Shell und `migrate.html`: `deck:migrate-ready`, 
 
 ### Einstellungen ↔ Host
 
-Einstellungen → Host: `ready`, `saveConfig`, `setAutostart`, `setTaskbarAllDisplays`, `reloadEdge`, `devtools`, `openUrl`, `showPage`, `webLogin`, `openExtension`, `spotifyConnect`/`spotifyCancel`, `twitchConnect`/`twitchWebLogin`/`twitchCancel`/`twitchDisconnect`, `discordConnect`/`discordDisconnect`, `log`.
+Einstellungen → Host: `ready`, `saveConfig`, `setAutostart`, `setTaskbarAllDisplays`, `reloadEdge`, `devtools`, `openUrl`, `showPage`, `webLogin`, `openExtension`, `openWidgetFolder`, `installWidget` (Dateiauswahl im Host), `removeWidget` (`widgetType`), `spotifyConnect`/`spotifyCancel`, `twitchConnect`/`twitchWebLogin`/`twitchCancel`/`twitchDisconnect`, `discordConnect`/`discordDisconnect`, `log`.
 
-Host → Einstellungen: `state` (alles), `status` (nur Bildschirm und Zustand, ohne Konfiguration), `native`, `spotifyResult`, `twitchProgress`, `twitchResult`, `discordResult`.
+Host → Einstellungen: `state` (alles, dazu `widgetFolder`, `userWidgets` und `widgetProblems` mit Grund je nicht geladenem Widget), `widgetResult` (`ok`, `text`, `widgetType`, `updated`), `status` (nur Bildschirm und Zustand, ohne Konfiguration), `native`, `spotifyResult`, `twitchProgress`, `twitchResult`, `discordResult`.
 
 Nachrichten der Einstellungen, die `TrayApp` nicht selbst kennt, gehen der Reihe nach an `IHostIntegration.HandleSettingsMessage`. Antworten wie `twitchResult` landen in `integrations.js` (`message`).
 

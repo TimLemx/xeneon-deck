@@ -38,6 +38,12 @@ internal static class Program
         WebHost.WebRoot = Path.Combine(repo, "web");
         WidgetCatalog.UserDir = user;
 
+        // Notbremse: Haengt etwas (z. B. ein Dialog), nach 3 Minuten mit Fehler beenden statt ewig zu warten
+        _ = Task.Delay(TimeSpan.FromMinutes(3)).ContinueWith(_ =>
+        {
+            Console.WriteLine("FEHLER Zeitueberschreitung: Test haengt (Dialog? Navigation?)");
+            Environment.Exit(99);
+        });
         Application.EnableVisualStyles();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         var form = new Form { StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(-4000, -4000, 2560, 720), ShowInTaskbar = false };
@@ -77,11 +83,19 @@ internal static class Program
               { "id": "eigen-1", "type": "zz-eigen", "x": 1920, "y": 0, "w": 640, "h": 720, "settings": { "title": "Hallo Test" } } ] }
             """)!;
         var hostMessages = new List<string>();
+        var settingsMessages = new List<JsonObject>();
+        var settingsMode = false;
         core.WebMessageReceived += (_, e) =>
         {
             var msg = JsonNode.Parse(e.WebMessageAsJson)!.AsObject();
             var type = msg["type"]?.ToString();
             hostMessages.Add(type ?? "");
+            if (settingsMode)
+            {
+                settingsMessages.Add(msg);
+                if (type == "ready") core.PostWebMessageAsJson(SettingsState(config, manifests).ToJsonString());
+                return;
+            }
             if (type == "ready")
                 core.PostWebMessageAsJson(new JsonObject
                 {
@@ -178,7 +192,55 @@ internal static class Program
         await Navigate(core, "https://" + WidgetCatalog.LegacyHost + "/shared/migrate.html");
         var legacy = await Eval(core, "String(localStorage.length)");
         Check(legacy == "0", "Alte gemeinsame Widget-Origin geleert", legacy);
+
+        // 7) Einstellungen: eigene Widgets, nicht geladene Widgets, Entfernen
+        settingsMode = true;
+        // confirm("... loeschen?") bestaetigen. Ohne das Abschalten der Standard-Dialoge oeffnet WebView2 ein echtes
+        // (hier unsichtbares) Fenster und der Test haengt.
+        core.Settings.AreDefaultScriptDialogsEnabled = false;
+        core.ScriptDialogOpening += (_, e) => e.Accept();
+        await Navigate(core, Deck + "/settings/index.html");
+        await Task.Delay(1500);
+        var general = await Eval(core, "document.getElementById('general').textContent");
+        Check(general.Contains("Eigenes") && general.Contains("Kaputt") && general.Contains("index.html fehlt."),
+            "Einstellungen: eigene und nicht geladene Widgets mit Grund", general.Length > 300 ? general[..300] : general);
+        var status = await Eval(core, "document.getElementById('status').textContent");
+        Check(status.Contains("1 Widget nicht geladen"), "Einstellungen: Hinweis in der Statuszeile", status);
+        await core.ExecuteScriptAsync("document.getElementById('btnAdd').click()");
+        var menu = await Eval(core, "document.getElementById('addList').innerHTML");
+        Check(menu.Contains("class=\"tag\">eigenes") && menu.Contains("menu-note"), "„+ Widget“: eigenes markiert, Hinweis auf nicht geladene");
+        Check(menu.Contains("https://zz-eigen.widgets.xeneon.example/widgets/zz-eigen/icon.svg"), "„+ Widget“: Symbol eines eigenen Widgets von seiner Origin");
+
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.querySelector('[data-remove-widget=\"zz-eigen\"]').click()");
+        await Task.Delay(300);
+        var remove = settingsMessages.FirstOrDefault(m => m["type"]?.ToString() == "removeWidget");
+        Check(remove?["widgetType"]?.ToString() == "zz-eigen", "Entfernen fragt nach und schickt removeWidget");
+        core.PostWebMessageAsJson("""{ "type": "widgetResult", "ok": true, "text": "„zz-eigen“ wurde entfernt.", "widgetType": "zz-eigen" }""");
+        await Task.Delay(800);
+        var saved = settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig");
+        var ids = saved?["config"]?["widgets"]?.AsArray().Select(w => w?["id"]?.ToString()).ToList() ?? [];
+        Check(saved != null && !ids.Contains("eigen-1") && ids.Contains("clock-1"), "Nach dem Entfernen verschwinden nur seine Kacheln", string.Join(",", ids));
+
+        core.PostWebMessageAsJson("""{ "type": "widgetResult", "ok": true, "text": "„Uhr“ wurde installiert.", "widgetType": "clock" }""");
+        await Task.Delay(300);
+        var msgHtml = await Eval(core, "(document.querySelector('.widget-msg') || {}).outerHTML || ''");
+        Check(msgHtml.Contains("installiert") && msgHtml.Contains("data-add-widget=\"clock\""), "Nach der Installation: Meldung mit „Zum Layout hinzufügen“", msgHtml);
+        core.PostWebMessageAsJson("""{ "type": "widgetResult", "ok": false, "text": "Die Datei ist keine gültige ZIP-Datei." }""");
+        await Task.Delay(300);
+        Check((await Eval(core, "(document.querySelector('.widget-msg.err') || {}).textContent || ''")).Contains("keine gültige ZIP"), "Fehler bei der Installation wird angezeigt");
     }
+
+    /// <summary>Zustand wie TrayApp.PushStateToSettings, mit einem eigenen und einem nicht geladenen Widget.</summary>
+    private static JsonObject SettingsState(JsonNode config, JsonObject manifests) => new()
+    {
+        ["type"] = "state", ["config"] = config.DeepClone(), ["manifests"] = manifests.DeepClone(),
+        ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 },
+        ["screens"] = new JsonArray(), ["edgeScreen"] = null, ["extensions"] = new JsonArray(), ["native"] = new JsonObject(),
+        ["version"] = "test", ["widgetFolder"] = WidgetCatalog.UserDir,
+        ["userWidgets"] = new JsonArray("zz-eigen"),
+        ["widgetProblems"] = new JsonArray(new JsonObject { ["folder"] = "x", ["name"] = "Kaputt", ["reason"] = "index.html fehlt.", ["user"] = true }),
+    };
 
     private static async Task<string> Eval(CoreWebView2 core, string js) => Unwrap(await core.ExecuteScriptAsync(js));
     private static async Task<string> Eval(CoreWebView2Frame frame, string js) => Unwrap(await frame.ExecuteScriptAsync(js));

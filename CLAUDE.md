@@ -10,14 +10,15 @@ Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair 
   1. `node tools/check-web.js`: Syntax aller Skripte (auch Inline-`<script>`), JSON, jede `widget.json` gegen das Schema.
   2. `dotnet build XeneonDeck.sln -c Release -warnaserror`: so baut auch die CI.
   3. `dotnet test tests/XeneonDeck.Tests -c Release`: Unit-Tests (WidgetCatalog, SecureStore, ConfigStore, Abgleich C# ↔ JS).
-  4. Bei Änderungen an Shell, `deck.js`, Origins, Umzug oder Auslieferung: `dotnet run --project tests/XeneonDeck.WebTests -c Release`. Echtes WebView2 im Fenster außerhalb des Bildschirms, Rückgabewert = Anzahl Fehler. Neue Abläufe dort als `Check(...)` ergänzen. Ein Headless-Browser ist auf dem Rechner nicht vorhanden.
+  4. Bei Änderungen an Shell, `deck.js`, Origins, Umzug oder Auslieferung: `dotnet run --project tests/XeneonDeck.WebTests -c Release`. Echtes WebView2 im Fenster außerhalb des Bildschirms, Rückgabewert = Anzahl Fehler. Neue Abläufe dort als `Check(...)` ergänzen, auch für die Einstellungsseite (Abschnitt 7 spielt den Host-Zustand nach). `confirm()`/`alert()` brauchen `AreDefaultScriptDialogsEnabled = false` plus `ScriptDialogOpening`, sonst hängt der Test; nach 3 Minuten bricht er ab. Ein Headless-Browser ist auf dem Rechner nicht vorhanden.
 - Sicherheitsprüfungen (Origin-Checks, Pfade) einmal absichtlich kaputt machen und schauen, ob der Test anschlägt. Danach den Originalzustand wiederherstellen.
 - CI (`.github/workflows/ci.yml`) macht 1–3 bei jedem Push. Der WebView2-Test läuft nur lokal.
+- Release (`.github/workflows/release.yml`): Ein Tag `vX.Y.Z` baut eine eigenständige `XeneonDeck.exe` (Einzeldatei, kein .NET nötig) plus `web/` als ZIP und legt ein GitHub-Release an. Tags nur setzen, wenn der Nutzer eine Version veröffentlichen will. „Run workflow“ baut nur eine Probe-ZIP als Artefakt. Die Version kommt aus dem Tag, nicht aus der csproj.
 - Verhalten auf dem Gerät (Touch, Fokus, Maus-Sperre, angedockte Fenster, Twitch-Einbettung, Discord) lässt sich hier nicht prüfen. Nach Änderungen daran sagen, was der Nutzer auf dem Edge testen soll.
 
 ## Neues Widget erstellen
 
-1. Für den Nutzer selbst: `./tools/new-widget.ps1 -Type <typ> -Name "<Name>" -User`. Das legt das Widget in `%APPDATA%\XeneonDeck\widgets\<typ>\` an, ohne den Quellcode anzufassen. Als mitgeliefertes Widget das Skript ohne `-User` aufrufen, Ziel ist dann `web/widgets/<typ>/`.
+1. Für den Nutzer selbst: `./tools/new-widget.ps1 -Type <typ> -Name "<Name>" -User`. Das legt das Widget in `%APPDATA%\XeneonDeck\widgets\<typ>\` an, ohne den Quellcode anzufassen. Als mitgeliefertes Widget das Skript ohne `-User` aufrufen, Ziel ist dann `web/widgets/<typ>/`. Weitergegeben werden Widgets als ZIP des Ordners. Installieren geht in den Einstellungen unter „Allgemein → Eigene Widgets“ (`WidgetInstaller`).
 2. Typ = Ordnername = DNS-Label: Kleinbuchstaben, Ziffern, `-` (nicht am Rand), höchstens 63 Zeichen. Er steckt in der Origin und darf sich nicht mehr ändern. Mitgelieferte Typen haben Vorrang vor eigenen.
 3. `widget.json`: Eigenschaften nach `docs/WIDGETS.md`. Immer `transparency` (slider, `invert: true`), `textColor`, `accentColor`, `backgroundColor`. Neue Felder oder Typen auch in `web/shared/widget.schema.json` eintragen; `tools/check-web.js` prüft dagegen.
 4. Dateien:
@@ -52,11 +53,12 @@ Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair 
 ## Konventionen
 
 - Sprache: Oberfläche, Doku und Kommentare auf Deutsch. In Code-Kommentaren werden Umlaute als ae/oe/ue/ss geschrieben, in UI-Texten und Markdown echte Umlaute.
-- JavaScript ohne Build-Schritt und ohne Abhängigkeiten: ES5-Stil (`var`, `function`), IIFE mit `'use strict'`, kein Framework.
+- JavaScript ohne Build-Schritt, ohne Abhängigkeiten, ohne Framework. Modernes JavaScript ist erlaubt (`const`/`let`, Pfeilfunktionen, `async`/`await`, Optional Chaining, ES-Module), WebView2 ist immer ein aktuelles Chromium. Neuer Code nutzt es. Bestehenden ES5-Code (`deck.js`, Shell, Einstellungen, Widgets) nicht nur deshalb umschreiben; in einer Datei den vorhandenen Stil beibehalten. Klassische Skripte ohne Module in eine IIFE mit `'use strict'` packen.
 - C#: `internal sealed`, Nullable an, `System.Text.Json.Nodes` für Konfiguration und Nachrichten. Konfiguration nur über `ConfigStore` lesen (`Widgets`, `Gap`, `Grid`, `Setting`, `TileOf`).
 - Manifeste kommen aus `WidgetCatalog.Manifests` (zwischengespeichert, `Invalidate()` liest neu). Nur lesen; wer sie in eine Nachricht hängt, nimmt `.DeepClone()`.
 - Tokens und Secrets nur über `SecureStore` (DPAPI) auf die Platte schreiben.
 - Neue Nachrichtentypen in `docs/ARCHITECTURE.md` nachtragen. Neue Dateien in die Dateitabellen dort.
+- Lädt `WidgetCatalog.Scan` ein Widget nicht, immer einen `Problem` mit verständlichem deutschem Grund und einem Lösungshinweis anlegen. Die Einstellungen zeigen ihn dem Nutzer, nicht nur das Log.
 - Deutsche Doku hat eine englische Fassung (`README.en.md`, `docs/WIDGETS.en.md`): beide aktualisieren.
 - Fehler nie bis zum Nutzer durchreichen: abfangen und mit `Log.Write` protokollieren. Unbeobachtete Task-Fehler landen über `TaskScheduler.UnobservedTaskException` im Log. `async void` nur in Event-Handlern mit eigenem `try/catch`.
 - Testbarkeit: Pfade, die Tests ändern müssen, sind einstellbar (`new ConfigStore(file)`, `WidgetCatalog.UserDir`). Tests dürfen nie die echte Konfiguration, `%APPDATA%\XeneonDeck` oder das echte WebView2-Profil anfassen.

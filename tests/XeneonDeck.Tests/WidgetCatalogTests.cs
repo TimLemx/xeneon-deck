@@ -17,37 +17,57 @@ public class WidgetCatalogTests
     [InlineData("", false)]
     public void IsValidType(string name, bool valid) => Assert.Equal(valid, WidgetCatalog.IsValidType(name));
 
+    private static void Widget(TempDir dir, string folder, string manifest = Manifest, bool index = true)
+    {
+        dir.File(folder + "/widget.json", manifest);
+        if (index) dir.File(folder + "/index.html", "");
+    }
+
     [Fact]
-    public void Scan_LiestBeideOrdner_UndDerErsteGewinnt()
+    public void Scan_LiestBeideOrdner_UndDasMitgelieferteGewinnt()
     {
         using var bundled = new TempDir();
         using var user = new TempDir();
-        bundled.File("clock/widget.json", """{ "name": "Uhr (mitgeliefert)" }""");
-        user.File("clock/widget.json", """{ "name": "Uhr (eigene)" }""");
-        user.File("notes/widget.json", Manifest);
+        Widget(bundled, "clock", """{ "name": "Uhr (mitgeliefert)" }""");
+        Widget(user, "clock", """{ "name": "Uhr (eigene)" }""");
+        Widget(user, "notes");
 
         var snap = WidgetCatalog.Scan(bundled.Path, user.Path);
 
         Assert.Equal("Uhr (mitgeliefert)", snap.Manifests["clock"]?["name"]?.GetValue<string>());
         Assert.Equal(Path.Combine(bundled.Path, "clock"), snap.Folders["clock"]);
         Assert.Equal(Path.Combine(user.Path, "notes"), snap.Folders["notes"]);
+        Assert.Equal(["notes"], snap.UserTypes);
+        var p = Assert.Single(snap.Problems);
+        Assert.True(p.User);
+        Assert.Contains("mitgeliefertes Widget", p.Reason);
     }
 
     [Fact]
-    public void Scan_UeberspringtAbgeschalteteUngueltigeUndKaputteWidgets()
+    public void Scan_UeberspringtAbgeschalteteUngueltigeUndKaputteWidgets_MitGrund()
     {
         using var dir = new TempDir();
-        dir.File("_aus/widget.json", Manifest);
-        dir.File(".versteckt/widget.json", Manifest);
-        dir.File("Gross/widget.json", Manifest);
-        dir.File("kaputt/widget.json", "{ kein json");
+        Widget(dir, "_aus");
+        Widget(dir, ".versteckt");
+        Widget(dir, "Gross");
+        Widget(dir, "kaputt", "{ kein json");
+        Widget(dir, "ohne-index", Manifest, index: false);
         dir.File("ohne-manifest/index.html", "");
-        dir.File("zu-neu/widget.json", $$"""{ "name": "x", "api": {{WidgetCatalog.ApiVersion + 1}} }""");
-        dir.File("passt/widget.json", $$"""{ "name": "x", "api": {{WidgetCatalog.ApiVersion}} }""");
+        Widget(dir, "zu-tief/zu-tief");
+        Widget(dir, "zu-neu", $$"""{ "name": "x", "api": {{WidgetCatalog.ApiVersion + 1}} }""");
+        Widget(dir, "passt", $$"""{ "name": "x", "api": {{WidgetCatalog.ApiVersion}} }""");
 
-        var snap = WidgetCatalog.Scan(dir.Path, Path.Combine(dir.Path, "gibt-es-nicht"));
+        var snap = WidgetCatalog.Scan(Path.Combine(dir.Path, "gibt-es-nicht"), dir.Path);
 
         Assert.Equal(["passt"], snap.Manifests.Select(p => p.Key));
+        string Reason(string folder) => snap.Problems.Single(p => Path.GetFileName(p.Folder) == folder).Reason;
+        Assert.Contains("ungültig", Reason("Gross"));
+        Assert.Contains("fehlerhaft", Reason("kaputt"));
+        Assert.Contains("index.html", Reason("ohne-index"));
+        Assert.Contains("Keine widget.json", Reason("ohne-manifest"));
+        Assert.Contains("eine Ebene zu tief", Reason("zu-tief"));
+        Assert.Contains("Widget-API", Reason("zu-neu"));
+        Assert.DoesNotContain(snap.Problems, p => p.Folder.Contains("_aus") || p.Folder.Contains(".versteckt"));
     }
 
     // ---------------------------------------------------------------- Dateien ausliefern
@@ -116,6 +136,7 @@ public class WidgetCatalogTests
         var dir = Repo.PathOf("web", "widgets");
         var folders = Directory.GetDirectories(dir).Select(Path.GetFileName).Where(n => !n!.StartsWith('_')).ToList();
         var snap = WidgetCatalog.Scan(dir);
+        Assert.Empty(snap.Problems);
         Assert.Equal(folders.Order(), snap.Manifests.Select(p => p.Key).Order());
         foreach (var (type, m) in snap.Manifests)
         {

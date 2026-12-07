@@ -26,10 +26,14 @@
   </div>
 
   <script>
+    // Modernes JavaScript ist erlaubt (const, Pfeilfunktionen, async/await, Module), ohne Build-Schritt.
+    // Waechst der Code, in eine eigene Datei widget.js auslagern (wie bei den mitgelieferten Widgets).
+    const title = document.getElementById('title');
+
     // Wird beim Start und nach jeder Aenderung in den Einstellungen aufgerufen.
     // Die Schluessel ("title") sind die "key"-Werte aus widget.json.
-    Deck.onSettings(function () {
-      document.getElementById('title').textContent = Deck.get('title', '');
+    Deck.onSettings(() => {
+      title.textContent = Deck.get('title', '');
     });
   </script>
 </body>

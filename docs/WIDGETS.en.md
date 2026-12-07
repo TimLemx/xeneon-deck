@@ -12,7 +12,9 @@ A widget is a folder with an HTML page. Xeneon Deck shows each widget in its own
 ./tools/new-widget.ps1 -Type my-widget -Name "My Widget" -User
 ```
 
-This creates `%APPDATA%\XeneonDeck\widgets\my-widget\` from the template `templates/widget/`. The widget shows up under **+ Widget** right away, and every saved change in the folder reloads the Edge and the settings. It works the same without the script: copy `templates/widget` there, rename it and replace `__NAME__`. To share a finished widget, share this folder.
+This creates `%APPDATA%\XeneonDeck\widgets\my-widget\` from the template `templates/widget/`. The widget shows up under **+ Widget** right away, and every saved change in the folder reloads the Edge and the settings. It works the same without the script: copy `templates/widget` there, rename it and replace `__NAME__`.
+
+**Sharing and installing:** Zip the widget folder (right-click → *Send to* → *Compressed (zipped) folder*). The recipient installs it in the settings under **Allgemein → Eigene Widgets → Widget aus ZIP installieren…** (General → Own widgets → Install widget from ZIP). If `widget.json` sits at the top of the ZIP instead of in a folder, the ZIP's file name becomes the type, e.g. `My Widget (1).zip` → `my-widget`. A newer ZIP of the same widget replaces the old version. Own widgets can also be removed there, and **Widget-Ordner öffnen** (open widget folder) shows the folder in Explorer.
 
 **Bundled widget** (in the repository, shipped with Xeneon Deck):
 
@@ -163,6 +165,7 @@ With `<html data-deck-theme>`, `deck.js` sets these CSS variables before every `
 - **Transparent background.** Keep `html` and `body` transparent. Put your background on its own layer (`<div class="deck-bg">`) with `opacity: var(--bg-opacity)`. That lets the Windows wallpaper show through and the shell's glass effect work. Give every widget the four standard properties `transparency`, `textColor`, `accentColor` and `backgroundColor` so everything looks consistent.
 - **Any tile size.** Tiles can be anything from `minSize` to 2560×720, tall or wide. Use `vmin`, `%` and `clamp()`, and switch layouts with a `ResizeObserver` where needed. Tile size in CSS pixels equals Edge pixels.
 - **Touch first.** Buttons at least about 56 px. No hover-only controls. `user-select: none`.
+- **JavaScript without a build step.** Modern JavaScript works (`const`, arrow functions, `async`/`await`, ES modules via `<script type="module">`), since WebView2 is always a current Chromium. There is no bundler and no npm: put libraries as files into the widget folder.
 - **No keyboard.** The Edge window never gets focus while the mouse is locked (default). Text input belongs in `widget.json`, not in the widget. Use `weblogin` for sign-ins.
 - **Gestures belong to the app.** Horizontal swipes change the page, vertical swipes change the widget stack. Scrollable areas (`overflow: auto`) scroll first; the stack only changes at their end. Elements that handle dragging themselves need `data-noswipe` or call `setPointerCapture`. `input`, `select` and `textarea` (including `<input type="range">`) are excluded automatically.
 - **Don't keep focus.** Don't leave focus on buttons after a tap, otherwise a later focus change can make the browser scroll hidden areas into view. The clock widget shows how.
@@ -176,7 +179,7 @@ With `<html data-deck-theme>`, `deck.js` sets these CSS variables before every `
 - **In the app:** `dotnet run --project src/XeneonDeck`, live reload is on. DevTools for the Edge via the tray menu **Entwicklertools (Edge)** (developer tools), or in developer mode under "Allgemein" (general) in the settings. Each widget is its own frame there.
 - **In a browser:** serve `web/` with a local server, e.g. `python -m http.server -d web 8080`, then open `http://localhost:8080/widgets/<type>/index.html`. `deck.js` then reads the `default` values from `widget.json`. Host integrations are not available there.
 - **Check:** `node tools/check-web.js` checks syntax, JSON and every `widget.json` against the schema. For your own widgets: `node tools/check-web.js "%APPDATA%\XeneonDeck\widgets"`.
-- **Log:** `%LOCALAPPDATA%\XeneonDeck\log.txt`, tray menu **Log-Datei öffnen** (open log). It also says why a widget was not loaded (broken `widget.json`, invalid folder name, `api` too new).
+- **Log:** `%LOCALAPPDATA%\XeneonDeck\log.txt`, tray menu **Log-Datei öffnen** (open log). The settings also show under **Allgemein → Eigene Widgets** why a widget was not loaded (broken `widget.json`, invalid folder name, missing `index.html`, folder one level too deep, `api` too new).
 
 ## Host integrations
 

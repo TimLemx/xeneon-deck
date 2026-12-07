@@ -40,7 +40,14 @@ internal static partial class WidgetCatalog
 
     // ---------------------------------------------------------------- Katalog
 
-    internal sealed record Snapshot(JsonObject Manifests, IReadOnlyDictionary<string, string> Folders);
+    /// <summary>Ein Widget-Ordner, der nicht geladen wurde, mit Grund fuer den Nutzer.</summary>
+    internal sealed record Problem(string Folder, string Reason, bool User);
+
+    internal sealed record Snapshot(
+        JsonObject Manifests,
+        IReadOnlyDictionary<string, string> Folders,
+        IReadOnlySet<string> UserTypes,
+        IReadOnlyList<Problem> Problems);
 
     private static Snapshot? _current;
 
@@ -52,21 +59,41 @@ internal static partial class WidgetCatalog
 
     public static string? FolderOf(string type) => Current.Folders.GetValueOrDefault(type);
 
+    /// <summary>Widget-Typen aus dem Ordner fuer eigene Widgets.</summary>
+    public static IReadOnlySet<string> UserTypes => Current.UserTypes;
+
+    /// <summary>Widget-Ordner, die nicht geladen wurden (fuer die Einstellungen).</summary>
+    public static IReadOnlyList<Problem> Problems => Current.Problems;
+
+    /// <summary>Gibt es den Typ als mitgeliefertes Widget? (Eigene Widgets duerfen ihn nicht belegen.)</summary>
+    public static bool IsBundled(string type) =>
+        IsValidType(type) && File.Exists(Path.Combine(BundledDir, type, "widget.json"));
+
     public static void Invalidate() => _current = null;
 
     private static Snapshot Current => _current ??= Scan(BundledDir, UserDir);
 
     /// <summary>
-    /// Liest die Widget-Ordner. Bei gleichem Typ gewinnt der erste Ordner (mitgelieferte Widgets lassen sich
-    /// nicht durch eigene ersetzen, sonst bekaeme ein fremdes Widget z. B. die Twitch-Anmeldung).
+    /// Liest die Widget-Ordner. Bei gleichem Typ gewinnt das mitgelieferte Widget (sonst koennte ein
+    /// eigenes Widget einen mitgelieferten Typ ersetzen und z. B. die Twitch-Anmeldung bekommen).
+    /// Alles, was nicht geladen wird, landet mit Grund in <see cref="Snapshot.Problems"/> und im Log.
     /// </summary>
-    internal static Snapshot Scan(params string[] roots)
+    internal static Snapshot Scan(string bundled, string? user = null)
     {
         var manifests = new JsonObject();
         var folders = new Dictionary<string, string>();
-        foreach (var root in roots)
+        var userTypes = new HashSet<string>();
+        var problems = new List<Problem>();
+
+        void Skip(string folder, string reason, bool isUser)
         {
-            if (!Directory.Exists(root)) continue;
+            problems.Add(new Problem(folder, reason, isUser));
+            Log.Write($"Widget {folder} nicht geladen: {reason}");
+        }
+
+        foreach (var (root, isUser) in new[] { (bundled, false), (user, true) })
+        {
+            if (root == null || !Directory.Exists(root)) continue;
             string[] subs;
             try { subs = Directory.GetDirectories(root); }
             catch (Exception ex) { Log.Write($"Widget-Ordner {root} nicht lesbar: {ex.Message}"); continue; }
@@ -77,33 +104,57 @@ internal static partial class WidgetCatalog
                 // "_" oder "." am Anfang = abgeschaltet (z. B. "_meinwidget" zum Ausprobieren)
                 if (type.StartsWith('_') || type.StartsWith('.')) continue;
                 var file = Path.Combine(sub, "widget.json");
-                if (!File.Exists(file)) continue;
-                if (!IsValidType(type))
+                if (!File.Exists(file))
                 {
-                    Log.Write($"Widget {sub} ignoriert: Ordnername nur aus Kleinbuchstaben, Ziffern und \"-\".");
+                    // Haeufiger Fehler beim Entpacken: Ordner im Ordner
+                    var nested = SafeDirs(sub).FirstOrDefault(d => File.Exists(Path.Combine(d, "widget.json")));
+                    Skip(sub, nested != null
+                        ? $"widget.json liegt eine Ebene zu tief (in „{Path.GetFileName(nested)}“). Diesen Unterordner direkt in den Widget-Ordner legen."
+                        : "Keine widget.json im Ordner.", isUser);
                     continue;
                 }
-                if (folders.TryGetValue(type, out var existing))
+                if (!IsValidType(type))
                 {
-                    Log.Write($"Widget {sub} ignoriert: Typ \"{type}\" gibt es schon ({existing}).");
+                    Skip(sub, $"Ordnername „{type}“ ist ungültig: nur Kleinbuchstaben, Ziffern und „-“ (nicht am Anfang oder Ende).", isUser);
+                    continue;
+                }
+                if (folders.ContainsKey(type))
+                {
+                    Skip(sub, $"Den Typ „{type}“ gibt es schon als mitgeliefertes Widget. Ordner umbenennen.", isUser);
+                    continue;
+                }
+                if (!File.Exists(Path.Combine(sub, "index.html")))
+                {
+                    Skip(sub, "index.html fehlt.", isUser);
                     continue;
                 }
                 try
                 {
-                    if (JsonNode.Parse(File.ReadAllText(file)) is not JsonObject m) continue;
+                    if (JsonNode.Parse(File.ReadAllText(file)) is not JsonObject m)
+                    {
+                        Skip(sub, "widget.json enthält kein JSON-Objekt.", isUser);
+                        continue;
+                    }
                     var api = m["api"] is JsonValue av && av.TryGetValue<int>(out var a) ? a : 1;
                     if (api > ApiVersion)
                     {
-                        Log.Write($"Widget {type} braucht Widget-API {api}, diese Version kann {ApiVersion}. Xeneon Deck aktualisieren.");
+                        Skip(sub, $"Braucht Widget-API {api}, diese Version von Xeneon Deck kann {ApiVersion}. Xeneon Deck aktualisieren.", isUser);
                         continue;
                     }
                     manifests[type] = m;
                     folders[type] = sub;
+                    if (isUser) userTypes.Add(type);
                 }
-                catch (Exception ex) { Log.Write($"widget.json in {sub} fehlerhaft: {ex.Message}"); }
+                catch (Exception ex) { Skip(sub, "widget.json fehlerhaft: " + ex.Message, isUser); }
             }
         }
-        return new Snapshot(manifests, folders);
+        return new Snapshot(manifests, folders, userTypes, problems);
+    }
+
+    private static string[] SafeDirs(string dir)
+    {
+        try { return Directory.GetDirectories(dir); }
+        catch { return []; }
     }
 
     // ---------------------------------------------------------------- Dateien ausliefern

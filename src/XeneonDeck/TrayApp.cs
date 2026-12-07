@@ -100,12 +100,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
         // Beim Entwickeln: Aenderungen im web-Ordner laden Edge (und bei Bedarf die Einstellungen) neu
         if (DevMode) _webWatcher = FolderWatcher.TryCreate(webRoot, 350, _ui, OnWebFolderChanged);
         // Eigene Widgets immer beobachten: ein hineinkopiertes Widget erscheint ohne Neustart unter "+ Widget"
-        _userWidgetWatcher = FolderWatcher.TryCreate(WidgetCatalog.UserDir, 500, _ui, _ =>
-        {
-            InvalidateManifests();
-            _edge.Reload();
-            _settings?.Reload();
-        });
+        _userWidgetWatcher = FolderWatcher.TryCreate(WidgetCatalog.UserDir, 500, _ui, OnUserWidgetsChanged);
 
         // Zweiter Start der EXE -> Einstellungen dieses Prozesses oeffnen.
         ThreadPool.RegisterWaitForSingleObject(showSettingsSignal,
@@ -448,6 +443,12 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
             ["version"] = Application.ProductVersion.Split('+')[0],
             ["redirectUri"] = SpotifyConnect.RedirectUri,
             ["native"] = NativeJson(),
+            ["widgetFolder"] = WidgetCatalog.UserDir,
+            ["userWidgets"] = new JsonArray(WidgetCatalog.UserTypes.Order().Select(t => (JsonNode)t).ToArray()),
+            ["widgetProblems"] = new JsonArray(WidgetCatalog.Problems.Select(p => (JsonNode)new JsonObject
+            {
+                ["folder"] = p.Folder, ["name"] = Path.GetFileName(p.Folder), ["reason"] = p.Reason, ["user"] = p.User,
+            }).ToArray()),
         });
     }
 
@@ -555,6 +556,18 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
                     break;
                 }
 
+                case "openWidgetFolder" when fromSettings:
+                    OpenWidgetFolder();
+                    break;
+
+                case "installWidget" when fromSettings:
+                    InstallWidgetFromZip();
+                    break;
+
+                case "removeWidget" when fromSettings && Text(msg["widgetType"]) is { } removeType:
+                    WidgetChanged(WidgetInstaller.Remove(removeType, WidgetCatalog.UserDir));
+                    break;
+
                 case "webLogin" when fromSettings:
                     OpenWebLogin(Text(msg["url"]) ?? "", Text(msg["title"]) ?? "Anmelden");
                     break;
@@ -645,6 +658,40 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
         _webLogin.Activate();
     }
 
+    // ---------------------------------------------------------------- Eigene Widgets
+
+    private static void OpenWidgetFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(WidgetCatalog.UserDir);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(WidgetCatalog.UserDir) { UseShellExecute = true });
+        }
+        catch (Exception ex) { Log.Write("Widget-Ordner nicht geoeffnet: " + ex.Message); }
+    }
+
+    private void InstallWidgetFromZip()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = "Widget installieren",
+            Filter = "Widget (*.zip)|*.zip",
+            CheckFileExists = true,
+        };
+        if (dialog.ShowDialog(_settings) != DialogResult.OK) return;
+        WidgetChanged(WidgetInstaller.InstallZip(dialog.FileName, WidgetCatalog.UserDir, WidgetCatalog.IsBundled));
+    }
+
+    /// <summary>Ergebnis an die Einstellungen; neuer Zustand sofort (der Ordner-Beobachter kommt spaeter auch noch).</summary>
+    private void WidgetChanged(WidgetInstaller.Result r)
+    {
+        if (r.Ok) OnUserWidgetsChanged(r.Type == null ? [] : [Path.Combine(WidgetCatalog.UserDir, r.Type, "widget.json")]);
+        _settings?.Post(new JsonObject
+        {
+            ["type"] = "widgetResult", ["ok"] = r.Ok, ["text"] = r.Message, ["widgetType"] = r.Type, ["updated"] = r.Updated,
+        });
+    }
+
     // ---------------------------------------------------------------- Aktionen
 
     private void ShowSettings()
@@ -683,6 +730,23 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AppPaths.LogFile) { UseShellExecute = true });
         }
         catch { }
+    }
+
+    /// <summary>
+    /// Eigene Widgets geaendert: Manifeste neu lesen. Das Edge nur neu laden, wenn ein benutztes Widget betroffen ist
+    /// (sonst liefen z. B. Videos neu an); die Einstellungen bekommen nur den neuen Zustand.
+    /// </summary>
+    private void OnUserWidgetsChanged(IReadOnlyCollection<string> paths)
+    {
+        InvalidateManifests();
+        var root = Path.GetFullPath(WidgetCatalog.UserDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var changed = paths
+            .Where(p => p.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            .Select(p => p[root.Length..].Split(Path.DirectorySeparatorChar)[0])
+            .ToHashSet(StringComparer.Ordinal);
+        if (_config.Widgets.Any(w => Text(w["type"]) is { } t && changed.Contains(t))) _edge.Reload();
+        else PushToEdge();
+        PushStateToSettings();
     }
 
     private void OnWebFolderChanged(IReadOnlyCollection<string> paths)

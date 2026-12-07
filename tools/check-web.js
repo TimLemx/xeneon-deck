@@ -12,6 +12,8 @@
  */
 'use strict';
 var fs = require('fs');
+var os = require('os');
+var childProcess = require('child_process');
 var path = require('path');
 
 var repo = path.resolve(__dirname, '..');
@@ -31,7 +33,22 @@ function walk(dir, out) {
 
 // ---------------------------------------------------------------- Syntax
 
-function checkScript(file, code, where) {
+// ES-Module (import/export) lassen sich nicht mit new Function pruefen: dann node --check auf eine .mjs-Kopie
+var MODULE = /(^|\n)\s*(import\s*[\w{*'"]|export\s)/;
+
+function checkModule(file, code, where) {
+  var tmp = path.join(os.tmpdir(), 'check-web-' + process.pid + '-' + Math.random().toString(36).slice(2) + '.mjs');
+  fs.writeFileSync(tmp, code);
+  var r = childProcess.spawnSync(process.execPath, ['--check', tmp], { encoding: 'utf8' });
+  fs.unlinkSync(tmp);
+  if (r.status !== 0) {
+    var msg = (r.stderr || '').split('\n').filter(function (l) { return /Error/.test(l); })[0] || 'Syntaxfehler';
+    fail(file, (where || '') + 'JavaScript-Fehler: ' + msg.trim());
+  }
+}
+
+function checkScript(file, code, where, isModule) {
+  if (isModule || MODULE.test(code)) { checkModule(file, code, where); return; }
   try { new Function(code); } catch (e) { fail(file, (where || '') + 'JavaScript-Fehler: ' + e.message); }
 }
 
@@ -42,8 +59,7 @@ function checkHtml(file) {
     n++;
     var attrs = m[1] || '';
     if (/\bsrc=/.test(attrs) || /type=["']?(application\/(ld\+)?json|text\/template)/.test(attrs)) continue;
-    if (/type=["']?module/.test(attrs)) continue;   // Module lassen sich mit new Function nicht pruefen
-    checkScript(file, m[2], 'Skript ' + n + ': ');
+    checkScript(file, m[2], 'Skript ' + n + ': ', /type=["']?module/.test(attrs));
   }
 }
 

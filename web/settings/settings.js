@@ -11,7 +11,9 @@
     saveTimer: null, savePending: false,
     page: 0,
     extensions: [],
-    native: {}
+    native: {},
+    // Eigene Widgets: Ordner, Typen, nicht geladene (mit Grund), letzte Meldung, laufendes Entfernen
+    widgetFolder: '', userWidgets: [], widgetProblems: [], widgetMsg: null, pendingRemove: null
   };
 
   var SNAP = 12;
@@ -499,11 +501,15 @@
   $('btnAdd').addEventListener('click', function (e) {
     e.stopPropagation();
     var types = Object.keys(S.manifests);
-    $('addList').innerHTML = types.length ? types.map(function (t) {
+    var problems = S.widgetProblems.length;
+    $('addList').innerHTML = (types.length ? types.map(function (t) {
       var m = S.manifests[t];
+      var own = S.userWidgets.indexOf(t) >= 0 ? ' <em class="tag">eigenes</em>' : '';
       return '<button data-type="' + esc(t) + '">' + (m.icon ? '<img alt="" src="' + esc(iconUrl(t)) + '">' : '') +
-        '<span>' + esc(m.name || t) + '<small>' + esc(m.description || '') + '</small></span></button>';
-    }).join('') : '<div class="empty">Keine Widgets im Ordner web/widgets gefunden.</div>';
+        '<span>' + esc(m.name || t) + own + '<small>' + esc(m.description || '') + '</small></span></button>';
+    }).join('') : '<div class="empty">Keine Widgets gefunden.</div>') +
+      (problems ? '<div class="menu-note">' + problems + (problems === 1 ? ' Widget' : ' Widgets') +
+        ' nicht geladen – Details unter „Allgemein → Eigene Widgets“.</div>' : '');
     addMenu.classList.toggle('open');
   });
   $('addList').addEventListener('click', function (e) {
@@ -782,6 +788,7 @@
       '<div class="row"><label>Abdunkeln</label><span class="slider"><input type="range" id="gDim" min="0" max="90" step="5" value="' + (c.backgroundDim || 0) + '"><output>' + (c.backgroundDim || 0) + ' %</output></span></div>' +
       '<div class="row"><label>Unschärfe</label><span class="slider"><input type="range" id="gBlur" min="0" max="40" step="2" value="' + (c.backgroundBlur || 0) + '"><output>' + (c.backgroundBlur || 0) + ' px</output></span></div>' +
 
+      renderOwnWidgets() +
       (S.extensions.length ? '<div class="group-title">Browser-Erweiterungen</div>' +
         S.extensions.map(function (x) {
           return '<div class="row"><label>' + esc(x.name) + '</label>' +
@@ -796,6 +803,48 @@
         '<button class="btn" id="gReload">Edge neu laden</button>' +
         (S.devMode ? '<button class="btn" id="gDevEdge">DevTools Edge</button><button class="btn" id="gDevSettings">DevTools Einstellungen</button>' : '') +
       '</div>';
+  }
+
+  /** Eigene Widgets (%APPDATA%\XeneonDeck\widgets): Liste, nicht geladene mit Grund, Installieren aus ZIP. */
+  function renderOwnWidgets() {
+    var h = '<div class="group-title">Eigene Widgets</div>';
+    S.widgetProblems.forEach(function (p) {
+      h += '<div class="row problem"><label>' + esc(p.name) + ' <em class="tag warn">nicht geladen</em>' +
+        '<span class="sub">' + esc(p.reason) + '</span></label></div>';
+    });
+    S.userWidgets.forEach(function (t) {
+      var m = manifest(t) || {};
+      var used = widgets().filter(function (w) { return w.type === t; }).length;
+      h += '<div class="row"><label>' + esc(m.name || t) +
+        '<span class="sub">' + esc(t) + (used ? ' · ' + used + (used === 1 ? ' Kachel' : ' Kacheln') : '') + '</span></label>' +
+        '<button class="btn small danger" data-remove-widget="' + esc(t) + '">Entfernen</button></div>';
+    });
+    if (!S.userWidgets.length && !S.widgetProblems.length)
+      h += '<div class="row"><label><span class="sub">Noch keine. Ein Widget ist ein Ordner mit widget.json und index.html, ' +
+        'meist als ZIP weitergegeben. Anleitung zum Selberbauen: docs/WIDGETS.md</span></label></div>';
+    if (S.widgetMsg) {
+      h += '<div class="widget-msg ' + (S.widgetMsg.ok ? 'ok' : 'err') + '">' + esc(S.widgetMsg.text) +
+        (S.widgetMsg.addType && manifest(S.widgetMsg.addType) ? ' <button class="btn small primary" data-add-widget="' + esc(S.widgetMsg.addType) + '">Zum Layout hinzufügen</button>' : '') +
+        '</div>';
+    }
+    h += '<div class="actions"><button class="btn" id="gWidgetZip">Widget aus ZIP installieren…</button>' +
+      '<button class="btn" id="gWidgetDir" title="' + esc(S.widgetFolder) + '">Widget-Ordner öffnen</button></div>';
+    return h;
+  }
+
+  /** Antwort des Hosts auf Installieren/Entfernen. */
+  function onWidgetResult(d) {
+    var removed = d.ok && S.pendingRemove && S.pendingRemove === d.widgetType;
+    S.pendingRemove = null;
+    S.widgetMsg = { ok: !!d.ok, text: d.text || '', addType: d.ok && !removed && !d.updated ? d.widgetType : null };
+    if (removed) {
+      // Kacheln des entfernten Widgets mit entfernen (Stapel ruecken nach wie beim normalen Entfernen)
+      widgets().filter(function (w) { return w.type === d.widgetType; }).forEach(function (w) {
+        select({ kind: 'widget', id: w.id });
+        removeSelected(true);
+      });
+    }
+    renderGeneral();
   }
 
   var general = $('general');
@@ -821,6 +870,21 @@
   general.addEventListener('click', function (e) {
     var ext = e.target.closest('[data-ext]');
     if (ext) { send({ type: 'openExtension', id: ext.dataset.ext }); return; }
+    var rm = e.target.closest('[data-remove-widget]');
+    if (rm) {
+      var t = rm.dataset.removeWidget, m = manifest(t) || {};
+      var used = widgets().filter(function (w) { return w.type === t; }).length;
+      if (!confirm('Eigenes Widget „' + (m.name || t) + '“ löschen?' +
+        (used ? '\n\n' + (used === 1 ? 'Seine Kachel wird' : 'Seine ' + used + ' Kacheln werden') + ' dabei aus dem Layout entfernt.' : '') +
+        '\n\nDer Ordner wird dauerhaft gelöscht.')) return;
+      S.pendingRemove = t;
+      send({ type: 'removeWidget', widgetType: t });
+      return;
+    }
+    var add = e.target.closest('[data-add-widget]');
+    if (add) { S.widgetMsg = null; addWidget(add.dataset.addWidget); renderGeneral(); return; }
+    if (e.target.id === 'gWidgetZip') { S.widgetMsg = null; send({ type: 'installWidget' }); return; }
+    if (e.target.id === 'gWidgetDir') { send({ type: 'openWidgetFolder' }); return; }
     if (e.target.id === 'gReload') send({ type: 'reloadEdge' });
     else if (e.target.id === 'gDevEdge') send({ type: 'devtools', target: 'edge' });
     else if (e.target.id === 'gDevSettings') send({ type: 'devtools', target: 'settings' });
@@ -835,6 +899,8 @@
       : '<span class="pill warn"><i></i>Edge nicht gefunden – Bildschirm unter „Allgemein“ wählen</span>';
     html += S.config.blockMouse !== false ? '<span class="pill ok"><i></i>Maus gesperrt</span>' : '<span class="pill"><i></i>Maus frei</span>';
     if (S.devMode) html += '<span class="pill"><i></i>Entwicklermodus (Live-Neuladen)</span>';
+    var np = S.widgetProblems.length;
+    if (np) html += '<span class="pill warn" title="Details unter „Allgemein → Eigene Widgets“"><i></i>' + np + (np === 1 ? ' Widget' : ' Widgets') + ' nicht geladen</span>';
     $('status').innerHTML = html;
   }
 
@@ -857,6 +923,9 @@
         S.extensions = d.extensions || [];
         S.redirectUri = d.redirectUri || S.redirectUri;
         S.native = d.native || {};
+        S.widgetFolder = d.widgetFolder || '';
+        S.userWidgets = d.userWidgets || [];
+        S.widgetProblems = d.widgetProblems || [];
         $('version').textContent = 'Version ' + (d.version || '');
         if (S.sel && !selected()) S.sel = null;
         if (!S.sel) {
@@ -878,6 +947,8 @@
         S.canvas = cv;
         if (canvasChanged && !drag) renderPreview();
         renderStatus();
+      } else if (d.type === 'widgetResult') {
+        onWidgetResult(d);
       } else {
         // Ergebnisse von Anmeldungen (spotifyResult, twitchResult, discordResult ...)
         eachType(function (t) { return t.message && t.message(d, api); });

@@ -10,6 +10,14 @@ Eigene Widget-Oberfläche für den Corsair Xeneon Edge, ohne iCUE. Eine kleine W
 - **Windows-Hintergrund:** Standardmäßig ist der Desktophintergrund des Edge der Hintergrund, mit Abdunkeln und Unschärfe. Jedes Widget hat einen Regler „Transparenz“ und einen Glas-Effekt.
 - **Volle Browser-Engine:** WebView2/Chromium mit H.264, AAC, VP9 und AV1. Keine iCUE-Regeln für `<head>`, ASCII oder Manifest.
 
+## Installieren
+
+1. Unter **Releases** die neueste `XeneonDeck-<version>-win-x64.zip` herunterladen.
+2. Entpacken, z. B. nach `%LOCALAPPDATA%\Programs\XeneonDeck`, und `XeneonDeck.exe` starten. .NET muss nicht installiert sein. Die WebView2-Runtime bringt Windows 11 mit.
+3. Für ein Update Xeneon Deck beenden (Tray-Symbol → Beenden) und den Ordner durch den neuen ersetzen. Einstellungen, Anmeldungen und eigene Widgets liegen woanders (`%APPDATA%\XeneonDeck`) und bleiben erhalten.
+
+Weitere Widgets installieren: Einstellungen → **Allgemein → Eigene Widgets → Widget aus ZIP installieren…**
+
 ## Aufbau
 
 ```
@@ -52,6 +60,8 @@ dotnet run --project tests/XeneonDeck.WebTests         # Ende-zu-Ende in WebView
 
 Läuft die App gerade, ist die Debug-EXE gesperrt: dann mit `-c Release` bauen und testen.
 
+Neue Version veröffentlichen: `git tag v0.2.0 && git push origin v0.2.0`. GitHub baut die ZIP (eigenständige Einzeldatei-EXE plus `web/`) und legt das Release an (`.github/workflows/release.yml`).
+
 Daten: Konfiguration in `%APPDATA%\XeneonDeck\config.json`, WebView-Profil und `log.txt` in `%LOCALAPPDATA%\XeneonDeck\`. Tokens und geheime Einstellungen sind mit Windows-DPAPI verschlüsselt und nur für dasselbe Windows-Konto lesbar.
 
 ## Umstieg von iCUE
@@ -80,7 +90,7 @@ Früher gab es dafür „+ Freier Bereich“. Den Button gibt es nicht mehr, wei
 ./tools/new-widget.ps1 -Type mein-widget -Name "Mein Widget" -User
 ```
 
-Das legt `%APPDATA%\XeneonDeck\widgets\mein-widget\` aus der Vorlage an (`widget.json`, `index.html`, `icon.svg`). Das Widget erscheint sofort unter **+ Widget**, ohne Neustart und ohne den Quellcode anzufassen, Änderungen werden live neu geladen. Weitergeben heißt: diesen Ordner weitergeben. Ohne `-User` landet das Widget in `web/widgets/` und wird mit Xeneon Deck ausgeliefert.
+Das legt `%APPDATA%\XeneonDeck\widgets\mein-widget\` aus der Vorlage an (`widget.json`, `index.html`, `icon.svg`). Das Widget erscheint sofort unter **+ Widget**, ohne Neustart und ohne den Quellcode anzufassen, Änderungen werden live neu geladen. Weitergeben: den Ordner als ZIP packen. Installieren: in den Einstellungen unter „Allgemein → Eigene Widgets“. Ohne `-User` landet das Widget in `web/widgets/` und wird mit Xeneon Deck ausgeliefert.
 
 Ein Widget ist eine normale HTML-Seite in einem iframe, jeder Widget-Typ auf seiner eigenen Adresse und damit von den anderen getrennt. Den Einstellungsdialog baut die App aus `widget.json`, die Werte kommen über `Deck.onSettings` an.
 

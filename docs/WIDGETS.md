@@ -12,7 +12,9 @@ Ein Widget ist ein Ordner mit einer HTML-Seite. Xeneon Deck zeigt jedes Widget i
 ./tools/new-widget.ps1 -Type mein-widget -Name "Mein Widget" -User
 ```
 
-Das legt `%APPDATA%\XeneonDeck\widgets\mein-widget\` aus der Vorlage `templates/widget/` an. Das Widget erscheint sofort unter **+ Widget**, jede gespeicherte Änderung im Ordner lädt Edge und Einstellungen neu. Ohne Skript geht es genauso: den Ordner `templates/widget` dorthin kopieren, umbenennen und `__NAME__` ersetzen. Ein fertiges Widget weitergeben heißt: diesen Ordner weitergeben.
+Das legt `%APPDATA%\XeneonDeck\widgets\mein-widget\` aus der Vorlage `templates/widget/` an. Das Widget erscheint sofort unter **+ Widget**, jede gespeicherte Änderung im Ordner lädt Edge und Einstellungen neu. Ohne Skript geht es genauso: den Ordner `templates/widget` dorthin kopieren, umbenennen und `__NAME__` ersetzen.
+
+**Weitergeben und installieren:** Den Widget-Ordner als ZIP packen (Rechtsklick → *Senden an* → *ZIP-komprimierter Ordner*). Wer es bekommt, installiert es in den Einstellungen unter **Allgemein → Eigene Widgets → Widget aus ZIP installieren…**. Liegt die `widget.json` in der ZIP direkt oben statt in einem Ordner, wird der Dateiname der ZIP zum Typ, z. B. `Mein Widget (1).zip` → `mein-widget`. Eine neuere ZIP desselben Widgets ersetzt die alte Version. Dort lassen sich eigene Widgets auch entfernen, und der Knopf **Widget-Ordner öffnen** zeigt den Ordner im Explorer.
 
 **Mitgeliefertes Widget** (im Repository, wird mit Xeneon Deck ausgeliefert):
 
@@ -163,6 +165,7 @@ Mit `<html data-deck-theme>` setzt `deck.js` vor jedem `onSettings` die CSS-Vari
 - **Transparenter Hintergrund.** `html` und `body` bleiben transparent. Den eigenen Hintergrund als eigene Ebene (`<div class="deck-bg">`) mit `opacity: var(--bg-opacity)` anlegen. So scheint der Windows-Hintergrund durch, und der Glas-Effekt der Shell wirkt. Ein Widget sollte die vier Standard-Eigenschaften `transparency`, `textColor`, `accentColor` und `backgroundColor` haben, dann sieht alles einheitlich aus.
 - **Jede Kachelgröße.** Kacheln können von `minSize` bis 2560×720 alles sein, hoch oder breit. Größen mit `vmin`, `%` und `clamp()` angeben und bei Bedarf per `ResizeObserver` das Layout umschalten. Die Kachelgröße in CSS-Pixeln entspricht den Edge-Pixeln.
 - **Touch zuerst.** Knöpfe mindestens etwa 56 px groß. Kein Hover als einzige Bedienung. `user-select: none`.
+- **JavaScript ohne Build-Schritt.** Modernes JavaScript geht (`const`, Pfeilfunktionen, `async`/`await`, ES-Module mit `<script type="module">`), denn WebView2 ist immer ein aktuelles Chromium. Einen Bundler oder npm-Pakete gibt es nicht: Bibliotheken als Datei in den Widget-Ordner legen.
 - **Keine Tastatur.** Das Edge-Fenster bekommt nie den Fokus, solange die Maus gesperrt ist (Standard). Texteingaben gehören in `widget.json`, nicht ins Widget. Für Anmeldungen gibt es `weblogin`.
 - **Gesten gehören der App.** Waagerecht wischen wechselt die Seite, senkrecht den Widget-Stapel. Scrollbare Bereiche (`overflow: auto`) scrollen zuerst, erst am Ende wechselt der Stapel. Elemente, die selbst ziehen, brauchen `data-noswipe` oder rufen `setPointerCapture` auf. `input`, `select` und `textarea` (also auch `<input type="range">`) sind automatisch ausgenommen.
 - **Fokus nicht festhalten.** Nach dem Antippen den Fokus nicht auf Knöpfen lassen, sonst kann der Browser bei einem späteren Fokuswechsel versteckte Bereiche ins Bild scrollen. Die Uhr zeigt ein Beispiel.
@@ -176,7 +179,7 @@ Mit `<html data-deck-theme>` setzt `deck.js` vor jedem `onSettings` die CSS-Vari
 - **In der App:** `dotnet run --project src/XeneonDeck`, Live-Neuladen ist aktiv. DevTools für das Edge über das Tray-Menü **Entwicklertools (Edge)** oder im Entwicklermodus in den Einstellungen unter „Allgemein“. Jedes Widget ist dort ein eigener Frame.
 - **Im Browser:** `web/` über einen lokalen Server ausliefern, z. B. `python -m http.server -d web 8080`, dann `http://localhost:8080/widgets/<typ>/index.html` öffnen. `deck.js` liest dann die `default`-Werte aus `widget.json`. Host-Funktionen gibt es dort nicht.
 - **Prüfen:** `node tools/check-web.js` prüft Syntax, JSON und jede `widget.json` gegen das Schema. Für eigene Widgets: `node tools/check-web.js "%APPDATA%\XeneonDeck\widgets"`.
-- **Log:** `%LOCALAPPDATA%\XeneonDeck\log.txt`, im Tray-Menü **Log-Datei öffnen**. Dort steht auch, warum ein Widget nicht geladen wurde (kaputte `widget.json`, ungültiger Ordnername, zu neue `api`).
+- **Log:** `%LOCALAPPDATA%\XeneonDeck\log.txt`, im Tray-Menü **Log-Datei öffnen**. Warum ein Widget nicht geladen wurde (kaputte `widget.json`, ungültiger Ordnername, fehlende `index.html`, Ordner eine Ebene zu tief, zu neue `api`), zeigen auch die Einstellungen unter **Allgemein → Eigene Widgets**.
 
 ## Host-Funktionen
 

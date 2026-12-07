@@ -12,6 +12,14 @@ A custom widget dashboard for the Corsair Xeneon Edge that does not need iCUE. A
 - **Windows wallpaper:** By default the Edge's desktop wallpaper is the background, with dimming and blur. Every widget has a "transparency" slider and a glass effect.
 - **Full browser engine:** WebView2/Chromium with H.264, AAC, VP9 and AV1. None of the iCUE restrictions on `<head>`, ASCII or manifests.
 
+## Installing
+
+1. Download the latest `XeneonDeck-<version>-win-x64.zip` from **Releases**.
+2. Unzip it, e.g. to `%LOCALAPPDATA%\Programs\XeneonDeck`, and start `XeneonDeck.exe`. .NET does not need to be installed; Windows 11 ships the WebView2 runtime.
+3. To update, quit Xeneon Deck (tray icon → Beenden) and replace the folder with the new one. Settings, sign-ins and your own widgets live elsewhere (`%APPDATA%\XeneonDeck`) and are kept.
+
+Installing more widgets: settings → **Allgemein → Eigene Widgets → Widget aus ZIP installieren…** (General → Own widgets → Install widget from ZIP).
+
 ## Layout
 
 ```
@@ -54,6 +62,8 @@ dotnet run --project tests/XeneonDeck.WebTests         # end-to-end in WebView2 
 
 While the app is running, the debug EXE is locked: build and test with `-c Release` instead.
 
+Publishing a new version: `git tag v0.2.0 && git push origin v0.2.0`. GitHub builds the ZIP (self-contained single-file EXE plus `web/`) and creates the release (`.github/workflows/release.yml`).
+
 Data: configuration in `%APPDATA%\XeneonDeck\config.json`, WebView profile and `log.txt` in `%LOCALAPPDATA%\XeneonDeck\`. Tokens and secret settings are encrypted with Windows DPAPI and can only be read by the same Windows account.
 
 ## Moving from iCUE
@@ -80,7 +90,7 @@ The window is recognised by its title (default: contains "Virtual"). If it is no
 ./tools/new-widget.ps1 -Type my-widget -Name "My Widget" -User
 ```
 
-This creates `%APPDATA%\XeneonDeck\widgets\my-widget\` from the template (`widget.json`, `index.html`, `icon.svg`). The widget shows up under **+ Widget** right away, without a restart and without touching the source code, and changes are reloaded live. To share it, share this folder. Without `-User` the widget goes to `web/widgets/` and ships with Xeneon Deck.
+This creates `%APPDATA%\XeneonDeck\widgets\my-widget\` from the template (`widget.json`, `index.html`, `icon.svg`). The widget shows up under **+ Widget** right away, without a restart and without touching the source code, and changes are reloaded live. To share it, zip the folder; to install one, use "Allgemein → Eigene Widgets" (General → Own widgets) in the settings. Without `-User` the widget goes to `web/widgets/` and ships with Xeneon Deck.
 
 A widget is an ordinary HTML page in an iframe; each widget type has its own address and is isolated from the others. The app builds the settings dialog from `widget.json`, and the values arrive through `Deck.onSettings`.
 

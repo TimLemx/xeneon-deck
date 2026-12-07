@@ -237,3 +237,12 @@ a { color: var(--accent); }
 .code-box { margin-top: 8px; font-size: 13px; line-height: 1.6; }
 .code-box b.code { display: inline-block; font-size: 22px; letter-spacing: .18em; padding: 4px 12px; margin: 4px 0; border-radius: 8px; background: rgba(145,70,255,.18); color: #fff; font-family: Consolas, monospace; }
 .btn.twitch { background: #9146ff; color: #fff; border-color: transparent; }
+
+/* Eigene Widgets */
+.tag { font-style: normal; font-size: 11px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 6px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; }
+.tag.warn { color: #ffb547; border-color: rgba(255, 181, 71, .4); }
+.row.problem .sub { color: #f3d8a8; }
+.menu-note { color: #f3d8a8; font-size: 12px; padding: 8px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; }
+.widget-msg { border-radius: 10px; padding: 10px 12px; font-size: 12.5px; margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.widget-msg.ok { background: rgba(30, 215, 96, .08); border: 1px solid rgba(30, 215, 96, .3); }
+.widget-msg.err { background: rgba(255, 107, 107, .08); border: 1px solid rgba(255, 107, 107, .35); color: #ffd0d0; }

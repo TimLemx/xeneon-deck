@@ -1,0 +1,70 @@
+# Fertige Version zum Herunterladen.
+#   Release:  git tag v0.2.0 && git push origin v0.2.0
+#             -> baut, prueft und legt ein GitHub-Release mit XeneonDeck-0.2.0-win-x64.zip an.
+#   Probe:    Actions -> Release -> "Run workflow" baut nur und haengt die ZIP als Artefakt an.
+# Die ZIP enthaelt XeneonDeck.exe (eigenstaendig, kein .NET noetig) und den Ordner web.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Version bestimmen
+        id: version
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0-probe' }
+          if ($v -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Tag '$env:GITHUB_REF_NAME' ist keine Version wie v1.2.3" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Pruefen
+        run: |
+          node tools/check-web.js
+          dotnet test tests/XeneonDeck.Tests -c Release
+
+      - name: Veroeffentlichen
+        run: >
+          dotnet publish src/XeneonDeck -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none -p:PublishReferencesDocumentationFiles=false
+          -p:Version=${{ steps.version.outputs.version }}
+          -o out/XeneonDeck
+
+      - name: ZIP packen
+        shell: pwsh
+        run: |
+          Copy-Item README.md, README.en.md out/XeneonDeck/
+          Compress-Archive -Path out/XeneonDeck -DestinationPath "XeneonDeck-${{ steps.version.outputs.version }}-win-x64.zip"
+
+      - name: Als Artefakt anhaengen (Probe)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: XeneonDeck-${{ steps.version.outputs.version }}-win-x64
+          path: XeneonDeck-*.zip
+
+      - name: GitHub-Release anlegen
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${{ github.ref_name }}" "XeneonDeck-${{ steps.version.outputs.version }}-win-x64.zip"
+          --title "Xeneon Deck ${{ steps.version.outputs.version }}" --generate-notes
