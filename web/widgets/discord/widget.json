@@ -1,6 +1,6 @@
 {
   "name": "Discord",
-  "description": "Sprachkanal (wer drin ist, wer spricht, Mikro/Taub/Auflegen) und Sprachkanal wechseln – über das laufende Discord am PC.",
+  "description": "Startseite mit belegten Sprachkanälen aller Server, Sprachkanal (wer drin ist, wer spricht, Mikro/Taub/Auflegen) und Kanal wechseln – über das laufende Discord am PC.",
   "icon": "icon.svg",
   "auth": "discord",
   "defaultSize": {

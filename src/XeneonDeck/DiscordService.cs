@@ -8,15 +8,15 @@ namespace XeneonDeck;
 /// <summary>
 /// Verbindung zum laufenden Discord-Client ueber dessen lokale RPC-Schnittstelle (Named Pipe
 /// "discord-ipc-N"). Liefert den aktuellen Sprachkanal mit Teilnehmern, wer spricht, und schaltet
-/// Mikrofon/Kopfhoerer, Auflegen und Lautstaerke pro Person.
+/// Mikrofon/Kopfhoerer, Auflegen und Lautstaerke pro Person. Startseite: README.md, Abschnitt "Discord".
 /// Benoetigt eine eigene Discord-App (Client ID + Secret); RPC ist fuer den App-Besitzer freigegeben.
 /// </summary>
 internal sealed class DiscordService : IDisposable
 {
     // rpc.notifications.read: Benachrichtigungen (Direktnachrichten, Erwaehnungen) fuer die Anzeige im Widget
     private const string Scopes = "[\"rpc\",\"rpc.voice.read\",\"rpc.voice.write\",\"rpc.notifications.read\",\"identify\"]";
-    // Fuer den Text-Chat und neue Nachrichten in Textkanaelen zusaetzlich (nur lesen; Schreiben kann die RPC-Schnittstelle nicht)
-    private const string ChatScopes = "[\"rpc\",\"rpc.voice.read\",\"rpc.voice.write\",\"rpc.notifications.read\",\"identify\",\"messages.read\"]";
+    // Zusaetzlich auf Wunsch: messages.read (Text-Chat, neue Nachrichten in Textkanaelen; Schreiben kann RPC nicht)
+    private const string ChatScope = "messages.read";
     private const int MaxNotes = 20;
     private static readonly string[] MessageEvents = ["MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE"];
     private const int MaxMessages = 60;
@@ -64,6 +64,12 @@ internal sealed class DiscordService : IDisposable
     private readonly Dictionary<string, TextChannel> _text = new();
     private readonly Dictionary<string, DateTime> _textLoaded = new();   // Server -> wann die Nachrichten zuletzt geholt wurden
     private readonly HashSet<string> _textSubs = new();
+    // Startseite: belegte Sprachkanaele aller Server (Scan auf Anfrage des Widgets)
+    private JsonArray? _homeVoice;
+    private bool _homeLoading;
+    private DateTime _homeAt;
+    private static readonly TimeSpan HomeMinInterval = TimeSpan.FromSeconds(20);
+    private readonly SemaphoreSlim _scanLimit = new(8, 8);   // GET_CHANNEL kostet ca. 0,3 s; nicht alle auf einmal
     // Benachrichtigungen (NOTIFICATION_CREATE), neueste zuerst
     private readonly List<JsonObject> _notes = new();
     // Kanal, den Discord gerade im Vordergrund zeigt (aus dem Fenstertitel; gilt als gelesen)
@@ -131,6 +137,11 @@ internal sealed class DiscordService : IDisposable
                 ["channels"] = _browseChannels?.DeepClone(),
                 ["text"] = TextState(_browseGuildId),
             },
+            ["home"] = new JsonObject
+            {
+                ["loading"] = _homeLoading,
+                ["voice"] = _homeVoice?.DeepClone(),
+            },
             ["focus"] = _focusChannel,
             ["conn"] = _channelId == null || _connState == null ? null : new JsonObject { ["state"] = _connState, ["ping"] = _ping },
             ["notes"] = new JsonObject
@@ -152,8 +163,18 @@ internal sealed class DiscordService : IDisposable
         };
     }
 
-    private bool ChatAllowed => _scope?.Split(' ').Contains("messages.read") == true;
-    private bool NotesAllowed => _scope?.Split(' ').Contains("rpc.notifications.read") == true;
+    private bool ChatAllowed => HasScope(ChatScope);
+    private bool NotesAllowed => HasScope("rpc.notifications.read");
+    private bool HasScope(string s) => _scope?.Split(' ').Contains(s) == true;
+
+    /// <summary>Grundrechte, alle schon erteilten Zusatzrechte und extra (sonst ginge beim Nachfragen eine Freigabe verloren).</summary>
+    private string ScopesWith(string extra)
+    {
+        var list = new List<string> { "rpc", "rpc.voice.read", "rpc.voice.write", "rpc.notifications.read", "identify" };
+        foreach (var s in new[] { ChatScope, extra })
+            if ((s == extra || HasScope(s)) && !list.Contains(s)) list.Add(s);
+        return "[" + string.Join(",", list.Select(s => "\"" + s + "\"")) + "]";
+    }
 
     /// <summary>Textkanaele eines Servers fuers Widget, in Discords Reihenfolge. Aufruf unter _gate.</summary>
     private JsonArray TextState(string guildId) => new(_text.Values
@@ -204,7 +225,7 @@ internal sealed class DiscordService : IDisposable
     {
         _accessToken = _refreshToken = null;
         _authenticated = false;
-        lock (_gate) { _notes.Clear(); _text.Clear(); }
+        lock (_gate) { _notes.Clear(); _text.Clear(); _homeVoice = null; }
         Save();
         ClosePipe();
         ResetVoice();
@@ -252,6 +273,9 @@ internal sealed class DiscordService : IDisposable
                     break;
                 case "chatAuthorize":
                     await AuthorizeChat();
+                    break;
+                case "home":
+                    await LoadHome(req["force"] is JsonValue hf && hf.TryGetValue<bool>(out var hfb) && hfb);
                     break;
                 case "openText" when req["channelId"]?.GetValue<string>() is { } tc && IsId(tc):
                     var tg = req["guildId"]?.GetValue<string>() is { } g && IsId(g) ? g : null;
@@ -345,20 +369,27 @@ internal sealed class DiscordService : IDisposable
 
     // ------------------------------------------------------------------ Kanalwahl
 
-    private async Task LoadGuilds(string? prefer)
+    /// <summary>Serverliste holen und merken; null bei Fehler.</summary>
+    private async Task<JsonArray?> FetchGuilds()
     {
         var res = await Send("GET_GUILDS", "{}");
-        if (res["data"]?["guilds"] is not JsonArray list) { Log.Write("Discord: Serverliste – " + ErrorText(res)); return; }
+        if (res["data"]?["guilds"] is not JsonArray list) { Log.Write("Discord: Serverliste – " + ErrorText(res)); return null; }
         var guilds = new JsonArray(list.OfType<JsonObject>().Select(g => (JsonNode)new JsonObject
         {
             ["id"] = g["id"]?.GetValue<string>(),
             ["name"] = g["name"]?.GetValue<string>(),
             ["icon"] = g["icon_url"]?.GetValue<string>(),
         }).ToArray());
+        lock (_gate) _guilds = guilds;
+        return guilds;
+    }
+
+    private async Task LoadGuilds(string? prefer)
+    {
+        if (await FetchGuilds() is not { } guilds) return;
         string? first;
         lock (_gate)
         {
-            _guilds = guilds;
             // Zuerst: zuletzt angesehener Server, dann der des aktuellen Sprachkanals, dann der oberste
             // der eigenen Sortierung im Widget (prefer), zuletzt Discords Reihenfolge
             var ids = guilds.Select(g => g?["id"]?.GetValue<string>()).ToList();
@@ -384,40 +415,8 @@ internal sealed class DiscordService : IDisposable
             var res = await Send("GET_CHANNELS", $"{{\"guild_id\":\"{guildId}\"}}");
             var all = (res["data"]?["channels"] as JsonArray ?? []).OfType<JsonObject>().ToList();
             var textTask = LoadText(guildId, all);
-            var voice = all
-                .Where(c => c["type"] is JsonValue t && t.TryGetValue<int>(out var ty) && ty is 2 or 13)   // Sprach- und Stage-Kanaele
-                .Select(c => c["id"]?.GetValue<string>())
-                .OfType<string>()
-                .ToList();
-
-            // Details (Position, Leute im Kanal) parallel holen
-            var details = await Task.WhenAll(voice.Select(async id =>
-            {
-                try { return (await Send("GET_CHANNEL", $"{{\"channel_id\":\"{id}\"}}"))["data"] as JsonObject; }
-                catch { return null; }
-            }));
-            string? me, myChannel;
-            lock (_gate) { me = _user?["id"]?.GetValue<string>(); myChannel = _channelId; }
-            var channels = new JsonArray(details.OfType<JsonObject>()
-                .Where(c => c["id"] != null)
-                .OrderBy(c => c["position"] is JsonValue p && p.TryGetValue<int>(out var pv) ? pv : 0)
-                .Select(c => (JsonNode)new JsonObject
-                {
-                    ["id"] = c["id"]!.GetValue<string>(),
-                    ["name"] = c["name"]?.GetValue<string>(),
-                    ["members"] = new JsonArray((c["voice_states"] as JsonArray ?? [])
-                        .OfType<JsonObject>()
-                        .Select(s => (s["user"] as JsonObject, s["nick"]?.GetValue<string>()))
-                        .Where(x => x.Item1 != null)
-                        // Discord meldet einen kurz nach dem Verlassen noch im alten Kanal -> selbst nur dort, wo man wirklich ist
-                        .Where(x => x.Item1!["id"]?.GetValue<string>() != me || c["id"]?.GetValue<string>() == myChannel)
-                        .Select(x => (JsonNode)new JsonObject
-                        {
-                            ["id"] = x.Item1!["id"]?.GetValue<string>(),
-                            ["name"] = x.Item2 ?? x.Item1["global_name"]?.GetValue<string>() ?? x.Item1["username"]?.GetValue<string>(),
-                            ["avatar"] = Avatar(x.Item1),
-                        }).ToArray()),
-                }).ToArray());
+            var voice = VoiceIds(all);
+            var channels = await VoiceChannels(voice);
             bool current;
             lock (_gate)
             {
@@ -430,6 +429,96 @@ internal sealed class DiscordService : IDisposable
         finally
         {
             lock (_gate) if (_browseGuildId == guildId) _browseLoading = false;
+            RaiseChanged();
+        }
+    }
+
+    /// <summary>Ids der Sprach- und Stage-Kanaele aus GET_CHANNELS.</summary>
+    private static List<string> VoiceIds(IEnumerable<JsonObject> all) => all
+        .Where(c => c["type"] is JsonValue t && t.TryGetValue<int>(out var ty) && ty is 2 or 13)
+        .Select(c => c["id"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null)
+        .OfType<string>()
+        .ToList();
+
+    /// <summary>Sprachkanaele mit den Leuten darin (GET_CHANNEL je Kanal, parallel, nach Position sortiert).</summary>
+    private async Task<JsonArray> VoiceChannels(IEnumerable<string> ids)
+    {
+        var details = await Task.WhenAll(ids.Select(async id =>
+        {
+            await _scanLimit.WaitAsync(_life.Token);
+            try { return (await Send("GET_CHANNEL", $"{{\"channel_id\":\"{id}\"}}"))["data"] as JsonObject; }
+            catch { return null; }
+            finally { _scanLimit.Release(); }
+        }));
+        string? me, myChannel;
+        lock (_gate) { me = _user?["id"]?.GetValue<string>(); myChannel = _channelId; }
+        return new JsonArray(details.OfType<JsonObject>()
+            .Where(c => c["id"] is JsonValue)
+            .OrderBy(c => c["position"] is JsonValue p && p.TryGetValue<int>(out var pv) ? pv : 0)
+            .Select(c => (JsonNode)new JsonObject
+            {
+                ["id"] = c["id"]!.GetValue<string>(),
+                ["name"] = c["name"]?.GetValue<string>(),
+                ["members"] = new JsonArray((c["voice_states"] as JsonArray ?? [])
+                    .OfType<JsonObject>()
+                    .Select(s => (s["user"] as JsonObject, s["nick"]?.GetValue<string>()))
+                    .Where(x => x.Item1 != null)
+                    // Discord meldet einen kurz nach dem Verlassen noch im alten Kanal -> selbst nur dort, wo man wirklich ist
+                    .Where(x => x.Item1!["id"]?.GetValue<string>() != me || c["id"]?.GetValue<string>() == myChannel)
+                    .Select(x => (JsonNode)new JsonObject
+                    {
+                        ["id"] = x.Item1!["id"]?.GetValue<string>(),
+                        ["name"] = x.Item2 ?? x.Item1["global_name"]?.GetValue<string>() ?? x.Item1["username"]?.GetValue<string>(),
+                        ["avatar"] = Avatar(x.Item1),
+                    }).ToArray()),
+            }).ToArray());
+    }
+
+    // ------------------------------------------------------------------ Startseite
+
+    /// <summary>
+    /// Alle Server nach belegten Sprachkanaelen durchsuchen. RPC meldet Beitritte nur fuer abonnierte Kanaele,
+    /// darum fragt das Widget regelmaessig, solange die Startseite sichtbar ist (hoechstens alle 20 s).
+    /// </summary>
+    private async Task LoadHome(bool force)
+    {
+        lock (_gate)
+        {
+            if (_homeLoading || (!force && _homeVoice != null && DateTime.Now - _homeAt < HomeMinInterval)) return;
+            _homeLoading = true;
+        }
+        RaiseChanged();
+        try
+        {
+            if (await FetchGuilds() is not { } guilds) return;
+            var found = await Task.WhenAll(guilds.OfType<JsonObject>().Select(async g =>
+            {
+                var gid = g["id"]?.GetValue<string>();
+                if (gid == null || !IsId(gid)) return new List<JsonObject>();
+                try
+                {
+                    var res = await Send("GET_CHANNELS", $"{{\"guild_id\":\"{gid}\"}}");
+                    var chans = await VoiceChannels(VoiceIds((res["data"]?["channels"] as JsonArray ?? []).OfType<JsonObject>()));
+                    return chans.OfType<JsonObject>()
+                        .Where(c => c["members"] is JsonArray m && m.Count > 0)
+                        // Kopie: c haengt noch in chans und darf nur in einem JsonArray stecken
+                        .Select(c => (JsonObject)c.DeepClone())
+                        .Select(c =>
+                        {
+                            c["guildId"] = gid;
+                            c["guild"] = g["name"]?.GetValue<string>();
+                            c["guildIcon"] = g["icon"]?.GetValue<string>();
+                            return c;
+                        }).ToList();
+                }
+                catch (Exception ex) { Log.Write("Discord: Startseite – " + ex.Message); return new List<JsonObject>(); }
+            }));
+            var voice = new JsonArray(found.SelectMany(l => l).Select(c => (JsonNode)c).ToArray());
+            lock (_gate) { _homeVoice = voice; _homeAt = DateTime.Now; }
+        }
+        finally
+        {
+            lock (_gate) _homeLoading = false;
             RaiseChanged();
         }
     }
@@ -807,6 +896,15 @@ internal sealed class DiscordService : IDisposable
     {
         lock (_gate) { _chatAuthorizing = true; _chatError = null; }
         RaiseChanged();
+        var err = await AuthorizeExtra(ChatScope, "Discord hat das Lesen von Nachrichten nicht freigegeben.");
+        lock (_gate) { _chatAuthorizing = false; _chatError = err; }
+        RaiseChanged();
+    }
+
+
+    /// <summary>Recht scope zusaetzlich einholen (Dialog im Discord-Client). Fehlertext oder null.</summary>
+    private async Task<string?> AuthorizeExtra(string scope, string denied)
+    {
         _reauth = true;
         try
         {
@@ -814,23 +912,34 @@ internal sealed class DiscordService : IDisposable
             _authenticated = false;
             ClosePipe();
             await _ipc.ConnectAsync(_clientId, _life.Token);
-            await AuthorizeOnPipe(ChatScopes);
-            if (!ChatAllowed) throw new InvalidOperationException("Discord hat das Lesen von Nachrichten nicht freigegeben.");
+            await AuthorizeOnPipe(ScopesWith(scope));
+            if (!HasScope(scope)) throw new InvalidOperationException(denied);
             await Authenticate();
+            return null;
         }
         catch (Exception ex)
         {
-            lock (_gate) _chatError = ex.Message;
-            Log.Write("Discord: Chat-Freigabe – " + ex.Message);
-            // Die Verbindungsschleife meldet sich mit dem bisherigen Token wieder an
+            Log.Write($"Discord: Freigabe {scope} – " + ex.Message);
+            // Gleich mit dem bisherigen Token wieder anmelden (noch unter _reauth). Sonst haelt die
+            // Verbindungsschleife die geschlossene Leitung fuer "Discord laeuft nicht" und wartet 10 s.
             _authenticated = false;
             ClosePipe();
+            try
+            {
+                await _ipc.ConnectAsync(_clientId, _life.Token);
+                await Authenticate();
+            }
+            catch (Exception rex)
+            {
+                Log.Write("Discord: Wiederanmelden nach Freigabe – " + rex.Message);
+                _authenticated = false;
+                ClosePipe();
+            }
+            return ex.Message;
         }
         finally
         {
             _reauth = false;
-            lock (_gate) _chatAuthorizing = false;
-            RaiseChanged();
         }
     }
 
@@ -1055,6 +1164,10 @@ internal sealed class DiscordService : IDisposable
                             lock (_gate) bg = _browseGuildId;
                             if (bg != null && _authenticated) await Browse(bg);
                         }
+                        // Startseite: man selbst ist jetzt in einem anderen Kanal
+                        bool home;
+                        lock (_gate) home = _homeVoice != null;
+                        if (home && _authenticated) { await Task.Delay(1500, _life.Token); await LoadHome(force: true); }
                     }
                     catch (Exception ex) { Log.Write("Discord: Kanalwechsel – " + ex.Message); }
                 });

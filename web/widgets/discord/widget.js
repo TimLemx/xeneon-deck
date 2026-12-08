@@ -21,15 +21,17 @@ Deck.onSettings(function () {
   document.documentElement.style.setProperty('--speak-color', Deck.get('speakColor', '#23a55a'));
   document.body.classList.toggle('no-names', !Deck.bool('showNames', true));
   document.body.classList.toggle('no-leave', !Deck.bool('showLeave', true));
+  lastHome = '';
   setView(view);
 });
 
-// ---- Ansicht: Sprachkanal oder Kanalwahl ----
-var view = 'voice';
+// ---- Ansicht: Startseite, Sprachkanal oder Kanalwahl ----
+var view = 'voice', homeTimer = null;
 function setView(v) {
   var was = view;
-  view = v === 'channels' ? 'channels' : 'voice';
+  view = v === 'channels' || v === 'home' ? v : 'voice';
   document.body.classList.toggle('channels', view === 'channels');
+  document.body.classList.toggle('view-home', view === 'home');
   if (view !== 'channels' && sortMode) setSortMode(false);
   document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.dataset.view === view); });
   // Beim Oeffnen der Kanalwahl Server und Kanaele frisch laden (Leute in den Kanaelen)
@@ -37,6 +39,10 @@ function setView(v) {
     if (state && state.guilds && state.browse) cmd('browse', { guildId: state.browse.guildId });
     else cmd('guilds', { prefer: guildOrder()[0] });   // oberster Server der eigenen Sortierung
   }
+  // Startseite: Discord meldet Beitritte nicht fuer alle Server -> regelmaessig neu durchsuchen (Host begrenzt auf 20 s)
+  if (view === 'home' && was !== 'home') cmd('home');
+  clearInterval(homeTimer);
+  homeTimer = view === 'home' ? setInterval(function () { if (!document.hidden) cmd('home'); }, 30000) : null;
   layout();
 }
 document.querySelector('.tabs').addEventListener('click', function (e) {
@@ -60,16 +66,17 @@ function render() {
   b.toggle('offline', !s.connected);
   b.toggle('idle', !!s.connected && !s.channel);
   if (!s.connected && view !== 'voice') setView('voice');   // ohne Verbindung: Hinweis in der Sprach-Ansicht
-  // Standard-Tab ist "Kanäle": beim Start bzw. sobald Discord verbunden ist
-  if (s.connected && !wasConnected) setView('channels');
+  // Standard-Tab ist "Start": beim Start bzw. sobald Discord verbunden ist
+  if (s.connected && !wasConnected) setView('home');
   wasConnected = !!s.connected;
-  // Sprachkanal verlassen (Auflegen hier oder am PC) -> gleich zur Kanalwahl
+  // Sprachkanal verlassen (Auflegen hier oder am PC) -> gleich zur Startseite
   var chId = s.connected && s.channel ? s.channel.id : null;
-  if (prevChannel && !chId && s.connected && view === 'voice') setView('channels');
+  if (prevChannel && !chId && s.connected && view === 'voice') setView('home');
   if (prevChannel && !chId && s.chat && s.chat.open) cmd('chatClose');   // naechster Kanal startet wieder mit den Avataren
   prevChannel = chId;
   if (s.focus) markSeen(s.focus);   // Discord zeigt den Kanal gerade im Vordergrund -> gelesen
   renderPicker(s);
+  renderHome(s);
 
   $('btnMute').innerHTML = s.mute ? ICON.micOff : ICON.mic;
   $('btnMute').classList.toggle('on', !!s.mute);
@@ -405,6 +412,45 @@ function renderPicker(s) {
   }
   $('chans').innerHTML = h;
 }
+
+// ---- Startseite: wer ist gerade in welchem Sprachkanal (alle Server) ----
+var lastHome = '';
+function renderHome(s) {
+  var home = s.home || {}, here = s.channel ? s.channel.id : null;
+  // Server in der eigenen Sortierung (wie in der Kanalwahl), darin Discords Reihenfolge; eigener Kanal zuerst
+  var pos = {};
+  sortGuilds(s.guilds || []).forEach(function (g, i) { pos[g.id] = i; });
+  var voice = (home.voice || []).map(function (c, i) { return { c: c, k: (c.guildId in pos ? pos[c.guildId] : 1e4) * 1e3 + i }; })
+    .sort(function (a, b) { return (b.c.id === here) - (a.c.id === here) || a.k - b.k; })
+    .map(function (x) { return x.c; });
+
+  var key = JSON.stringify([voice, here, home.loading, !!home.voice]);
+  if (key === lastHome) return;
+  lastHome = key;
+
+  var h = '<div class="sect">In Sprachkanälen' + (home.loading ? '<span class="spin"></span>' : '') + '</div>';
+  if (!voice.length) h += '<div class="empty">' + (home.voice ? 'Gerade ist niemand in einem Sprachkanal.' : 'Server werden durchsucht …') + '</div>';
+  else h += '<div class="hlist">' + voice.map(function (c) {
+    var ppl = c.members || [], shown = ppl.slice(0, 6);
+    // Zweite Zeile: Server und wer drin ist
+    var who = ppl.map(function (m) { return m.name; }).join(', ');
+    return '<button class="vc hv' + (c.id === here ? ' here' : '') + '" data-c="' + esc(c.id) + '">' +
+      '<span class="gi">' + (c.guildIcon ? '<img alt="" src="' + esc(c.guildIcon) + '">' : esc(initials(c.guild))) + '</span>' +
+      '<span class="nn"><span class="n">' + esc(c.name) + '</span><span class="gn">' + esc((c.guild || '') + ' · ' + who) + '</span></span>' +
+      '<span class="ppl">' + shown.map(function (m) { return '<img alt="" title="' + esc(m.name) + '" src="' + esc(m.avatar || '') + '">'; }).join('') + '</span>' +
+      (ppl.length > shown.length ? '<span class="more">+' + (ppl.length - shown.length) + '</span>' : '') +
+      '</button>';
+  }).join('') + '</div>';
+  var box = $('home'), top = box.scrollTop;
+  box.innerHTML = h;
+  box.scrollTop = top;
+}
+$('home').addEventListener('click', function (e) {
+  var c = e.target.closest('[data-c]');
+  if (!c) return;
+  if (!(state && state.channel && state.channel.id === c.dataset.c)) cmd('join', { channelId: c.dataset.c });
+  setView('voice');
+});
 
 // ---- Textkanaele: "neu" und "@" ----
 // RPC kennt den Lesestand von Discord nicht. Gelesen ist, was beim ersten Laden schon da war, was man

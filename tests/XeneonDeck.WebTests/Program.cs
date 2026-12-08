@@ -357,6 +357,35 @@ internal static class Program
             await dc.ExecuteScriptAsync("document.getElementById('lbClose').click()");
             Check(lbState == "false/1 / 2" && lbNext == "2 / 2/2" && await Eval(dc, "String(document.getElementById('lb').hidden)") == "true",
                 "Discord: Bild antippen zeigt es gross, weiterblaettern, schliessen", lbState + " | " + lbNext);
+
+            // Startseite: belegte Sprachkanaele aller Server, Antippen tritt bei
+            await dc.ExecuteScriptAsync("document.querySelector('.tab[data-view=voice]').click()");
+            widgetRequests.Clear();
+            await dc.ExecuteScriptAsync("document.querySelector('.tab[data-view=home]').click()");
+            await Task.Delay(300);
+            Check(widgetRequests.Any(r => r["request"]?["cmd"]?.ToString() == "home"), "Discord-Startseite: fragt beim Oeffnen nach belegten Sprachkanaelen");
+            core.PostWebMessageAsJson(JsonNode.Parse("""
+                { "type": "native", "native": { "dc-1": { "discord": {
+                  "configured": true, "connected": true, "channel": null, "members": [],
+                  "guilds": [{ "id": "900", "name": "Test" }, { "id": "901", "name": "Zweiter" }],
+                  "home": { "loading": false, "voice": [
+                    { "id": "v2", "name": "Zocken", "guildId": "901", "guild": "Zweiter", "members": [{ "id": "u2", "name": "Bob" }] },
+                    { "id": "v1", "name": "Lounge", "guildId": "900", "guild": "Test", "members": [{ "id": "u1", "name": "Anna" }, { "id": "u3", "name": "Cem" }] } ] } } } } }
+                """)!.ToJsonString());
+            await Task.Delay(500);
+            const string homeRows = "[...document.querySelectorAll('#home .hv')].map(b => b.dataset.c + ':' + b.querySelectorAll('.ppl img').length + ':' + b.querySelector('.gn').textContent).join(',')";
+            Check(await Eval(dc, homeRows) == "v1:2:Test · Anna, Cem,v2:1:Zweiter · Bob",
+                "Discord-Startseite: belegte Kanaele in Server-Reihenfolge mit Server und Namen", await Eval(dc, homeRows));
+            widgetRequests.Clear();
+            await dc.ExecuteScriptAsync("document.querySelector('#home .hv[data-c=v2]').click()");
+            await Task.Delay(300);
+            Check(widgetRequests.LastOrDefault()?["request"]?["channelId"]?.ToString() == "v2" && await Eval(dc, "document.querySelector('.tab.on').dataset.view") == "voice",
+                "Discord-Startseite: Kanal antippen tritt bei");
+            core.PostWebMessageAsJson("""{ "type": "native", "native": { "dc-1": { "discord": { "configured": true, "connected": true, "home": { "voice": [] } } } } }""");
+            await dc.ExecuteScriptAsync("document.querySelector('.tab[data-view=home]').click()");
+            await Task.Delay(400);
+            var homeText = await Eval(dc, "document.getElementById('home').textContent");
+            Check(homeText.Contains("niemand in einem Sprachkanal"), "Discord-Startseite: Hinweis, wenn niemand im Sprachkanal ist", homeText);
         }
         else Check(false, "Discord: laeuft auf eigener Origin");
 
