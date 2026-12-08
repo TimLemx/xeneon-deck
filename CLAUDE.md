@@ -13,19 +13,19 @@ Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair 
 
 - Vor Arbeiten an einem Bereich die passende Datei lesen. Neue Fakten dort eintragen, anderswo (auch in Code-Kommentaren und in dieser Datei) nur verlinken, nicht wiederholen.
 - Diese Datei enthält nur Arbeitsanweisungen für Claude.
-- Deutsche Doku hat eine englische Fassung (`README.en.md`, `docs/WIDGETS.en.md`, `docs/DESIGN.en.md`): beide aktualisieren. `ARCHITECTURE.md` gibt es nur auf Deutsch.
+- Die gesamte Doku (`README.md`, `docs/*.md`) ist auf Englisch, ohne deutsche Fassung.
 - Neue Nachrichtentypen und neue Dateien in `docs/ARCHITECTURE.md` nachtragen.
 
 ## Bauen, Starten, Prüfen
 
 - Läuft die App gerade (meist der Fall), ist die Debug-EXE in `bin\` gesperrt. Dann alles mit `-c Release` bauen und testen, nicht die App beenden.
-- Nach jeder Änderung die vier Prüfschritte aus `README.md` (Abschnitt „Starten“) in dieser Reihenfolge, jeweils mit `-c Release`. Schritt 4 (WebView2-Test) bei Änderungen an Shell, `deck.js`, Widgets mit Layout-Logik, Origins, Umzug, Auslieferung oder Einstellungen; mit `timeout 300` starten.
+- Nach jeder Änderung die vier Prüfschritte aus `README.md` (Abschnitt „Running“) in dieser Reihenfolge, jeweils mit `-c Release`. Schritt 4 (WebView2-Test) bei Änderungen an Shell, `deck.js`, Widgets mit Layout-Logik, Origins, Umzug, Auslieferung oder Einstellungen; mit `timeout 300` starten.
 - WebView2-Test (`tests/XeneonDeck.WebTests`):
   - Neue Abläufe dort als `Check(...)` ergänzen, auch für die Einstellungsseite (Abschnitt 7 spielt den Host-Zustand nach).
   - `confirm()`/`alert()` brauchen `AreDefaultScriptDialogsEnabled = false` plus `ScriptDialogOpening`, sonst hängt der Test; nach 3 Minuten bricht er ab.
   - Kacheln auf einer unsichtbaren Seite bekommen keine `ResizeObserver`-Aufrufe (Chromium drosselt). Nach Größenänderungen dort selbst ein Ereignis auslösen, z. B. neue Host-Daten.
   - Ein Headless-Browser ist auf dem Rechner nicht vorhanden.
-- Aussehen prüfen: `dotnet run --project tests/XeneonDeck.WebTests -c Release -- --screenshots <ordner im Scratchpad>`. Legt PNGs der Einstellungen und des System-Monitors in mehreren Größen an (`Screenshots.cs`). Nach Änderungen an `web/settings/` oder an Widget-Layouts die Bilder ansehen, statt blind zu gestalten.
+- Keine Screenshots zum Prüfen des Aussehens anlegen oder ansehen, der Nutzer prüft das Aussehen selbst.
 - Sicherheitsprüfungen (Origin-Checks, Pfade) einmal absichtlich kaputt machen und schauen, ob der Test anschlägt. Danach den Originalzustand wiederherstellen.
 - Release-Tags (`vX.Y.Z`) nur setzen, wenn der Nutzer eine Version veröffentlichen will. Die Version kommt aus dem Tag, nicht aus der csproj.
 - Verhalten auf dem Gerät (Touch, Fokus, Maus-Sperre, angedockte Fenster, Twitch-Einbettung, Discord, Blättern) lässt sich hier nicht prüfen. Nach Änderungen daran sagen, was der Nutzer auf dem Edge testen soll.
@@ -34,7 +34,7 @@ Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair 
 
 - Für den Nutzer selbst: `./tools/new-widget.ps1 -Type <typ> -Name "<Name>" -User` (Ziel `%APPDATA%\XeneonDeck\widgets\<typ>\`, Quellcode bleibt unberührt). Ohne `-User` wird es ein mitgeliefertes Widget in `web/widgets/<typ>/`.
 - Regeln: `docs/WIDGETS.md` (inkl. Checkliste am Ende) und `docs/DESIGN.md`. Neue Manifest-Felder oder Eigenschafts-Typen auch in `web/shared/widget.schema.json`.
-- Windows-Funktionen, OAuth mit Secret, laufende Host-Daten: neue `IHostIntegration` nach `docs/WIDGETS.md#host-funktionen`. Für Datenquellen das Manifest-Feld `host` nehmen, nicht `native` (das macht die Kachel zum angedockten Fenster). `TrayApp` dafür nicht anfassen.
+- Windows-Funktionen, OAuth mit Secret, laufende Host-Daten: neue `IHostIntegration` nach `docs/WIDGETS.md#host-integrations`. Für Datenquellen das Manifest-Feld `host` nehmen, nicht `native` (das macht die Kachel zum angedockten Fenster). `TrayApp` dafür nicht anfassen.
 
 ## Sicherheit (nicht aufweichen)
 
@@ -42,7 +42,7 @@ Origins, Auslieferung der Widget-Dateien und wer mit wem spricht: `docs/ARCHITEC
 
 ## Konventionen
 
-- Sprache: Oberfläche, Doku und Kommentare auf Deutsch. In Code-Kommentaren werden Umlaute als ae/oe/ue/ss geschrieben, in UI-Texten und Markdown echte Umlaute.
+- Sprache: Oberfläche und Code-Kommentare auf Deutsch, Doku auf Englisch. In Code-Kommentaren werden Umlaute als ae/oe/ue/ss geschrieben, in UI-Texten und Markdown echte Umlaute.
 - JavaScript ohne Build-Schritt, ohne Abhängigkeiten, ohne Framework.
   - Modernes JavaScript ist erlaubt (`const`/`let`, Pfeilfunktionen, `async`/`await`, Optional Chaining, ES-Module). Neuer Code nutzt es.
   - Bestehenden ES5-Code nicht nur deshalb umschreiben; in einer Datei den vorhandenen Stil beibehalten.

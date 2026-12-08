@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace XeneonDeck.Tests;
 
-/// <summary>Einheitliches Aussehen (docs/DESIGN.md, Farben und Hintergrund): alle Widgets starten mit der Hintergrundfarbe der Uhr.</summary>
+/// <summary>Einheitliches Aussehen (docs/DESIGN.md, "Colours and background"): alle Widgets starten mit der Hintergrundfarbe der Uhr.</summary>
 public class WidgetDefaultsTests
 {
     public static TheoryData<string> Manifests()

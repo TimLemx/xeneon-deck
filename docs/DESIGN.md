@@ -1,71 +1,69 @@
-# Gestaltung
+# Design
 
-*Deutsch · [English](DESIGN.en.md)*
+Design decisions for widgets and the settings page. This file holds the **why** and the rule. How to implement it (manifest, `Deck.*`) is in [WIDGETS.md](WIDGETS.md); how the app is built is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-Gestaltungsentscheidungen für Widgets und die Einstellungen. Hier steht das **Warum** und die Regel. Wie man es technisch umsetzt (Manifest, `Deck.*`), steht in [WIDGETS.md](WIDGETS.md), der Aufbau der App in [ARCHITECTURE.md](ARCHITECTURE.md).
+## The device
 
-## Das Gerät
+The Xeneon Edge is 14.5″ at 2560×720 pixels, about 183 ppi. One CSS pixel in a tile is one pixel on the Edge (no scaling). The Edge usually sits below or next to the main monitor, about 60 cm away, and is used with a finger. So what is still readable on a laptop is too small on the Edge.
 
-Das Xeneon Edge hat 14,5″ bei 2560×720 Pixeln, also etwa 183 ppi. Ein CSS-Pixel in einer Kachel ist ein Pixel auf dem Edge (kein Skalieren). Das Edge steht meist unter oder neben dem Hauptmonitor, etwa 60 cm entfernt, und wird mit dem Finger bedient. Daraus folgt: Was auf einem Laptop noch lesbar ist, ist auf dem Edge zu klein.
+The minimum sizes are CSS variables in `/shared/widget.css` and apply to every widget:
 
-Die Mindestgrößen stehen als CSS-Variablen in `/shared/widget.css` und gelten für jedes Widget:
-
-| Variable | Wert | Wofür |
+| Variable | Value | Used for |
 |---|---|---|
-| `--deck-fs-min` | 16 px | kleinste Schrift: Beschriftungen, Einheiten, Nebeninfos |
-| `--deck-fs-value` | 22 px | Messwerte, Listeneinträge, alles, was man ablesen will |
-| `--deck-touch` | 56 px | kleinste Touch-Fläche (Knöpfe, Listenzeilen zum Antippen) |
+| `--deck-fs-min` | 16 px | smallest text: labels, units, secondary info |
+| `--deck-fs-value` | 22 px | readings, list entries, anything you want to read at a glance |
+| `--deck-touch` | 56 px | smallest touch target (buttons, tappable rows) |
 
-Schriften skalieren mit der Kachel (`cqmin`, `vmin`), aber nie unter diese Werte: `font-size: max(var(--deck-fs-min), 5cqmin)`.
+Text scales with the tile (`cqmin`, `vmin`) but never below these values: `font-size: max(var(--deck-fs-min), 5cqmin)`.
 
-## Jede Kachelgröße: anordnen, weglassen, blättern
+## Any tile size: arrange, drop, page
 
-Eine Kachel kann alles zwischen `minSize` und 2560×720 sein, hoch, quadratisch oder sehr breit. Ein Widget reagiert darauf in dieser Reihenfolge:
+A tile can be anything from `minSize` to 2560×720: tall, square or very wide. A widget responds in this order:
 
-1. **Anordnen.** Die Bereiche so verteilen, dass sie möglichst groß werden: breite Kacheln nebeneinander, hohe untereinander, sonst gemischt.
-2. **Weglassen.** Reicht der Platz nicht, verschwinden zuerst unwichtige Details. Dafür stehen Kennzahlen nach Wichtigkeit sortiert, und es wird von hinten ausgeblendet. Nie Text abschneiden (`…` nur bei Namen) und nie unter die Mindestschrift verkleinern.
-3. **Blättern.** Würde ein ganzer Bereich unter seine Mindestgröße fallen, kommt er auf eine eigene Seite. Lieber zwei gut lesbare Seiten als eine gequetschte.
+1. **Arrange.** Lay out the sections so they get as large as possible: side by side in wide tiles, stacked in tall ones, mixed otherwise.
+2. **Drop.** If space runs out, less important details disappear first. Readings are sorted by importance and hidden from the end. Never cut text off (`…` only for names) and never shrink below the minimum text size.
+3. **Page.** If a whole section would fall below its minimum size, it moves to a page of its own. Two readable pages beat one squeezed one.
 
-### Keine leeren Felder
+### No empty cells
 
-Ein starres Raster (z. B. 2×2) lässt bei drei Bereichen ein Feld leer. Das sieht kaputt aus. Stattdessen bekommt jede Zeile so viele Bereiche, wie sie braucht, und füllt die ganze Breite: drei Bereiche werden zu 1 + 2, fünf zu 2 + 3. Vordere Zeilen bekommen weniger Bereiche, damit der wichtigste (erste) Bereich am größten ist.
+A fixed grid (e.g. 2×2) leaves a cell empty with three sections, which looks broken. Instead each row gets as many sections as it needs and fills the full width: three sections become 1 + 2, five become 2 + 3. Earlier rows get fewer sections, so the most important (first) section is the largest.
 
-### Reihenfolge wählt der Nutzer
+### The user picks the order
 
-Hat ein Widget mehrere gleichrangige Bereiche, legt der Nutzer fest, welche er sieht und in welcher Reihenfolge. Die Reihenfolge bestimmt die Anordnung (wer oben links steht) und, bei kleinen Kacheln, die Seiten. Umgesetzt mit der Eigenschaft `type: "list"` ([WIDGETS.md](WIDGETS.md#eigenschaften-properties)).
+If a widget has several equal sections, the user decides which ones are shown and in which order. The order determines the arrangement (who sits top left) and, in small tiles, the pages. Implemented with the property `type: "list"` ([WIDGETS.md](WIDGETS.md#properties)).
 
-### Blättern
+### Paging
 
-Seiten innerhalb eines Widgets liegen **untereinander**. Waagerechtes Wischen gehört der App (Seitenwechsel auf dem Edge). Umgesetzt mit `Deck.pager` ([WIDGETS.md](WIDGETS.md#seiten-im-widget)):
+Pages inside a widget are stacked **vertically**. Horizontal swipes belong to the app (page change on the Edge). Implemented with `Deck.pager` ([WIDGETS.md](WIDGETS.md#pages-inside-a-widget)):
 
-- Senkrecht wischen, mit Einrasten. Ist die letzte Seite erreicht, wechselt das nächste Wischen den Widget-Stapel.
-- Punkte am rechten Rand zeigen die aktuelle Seite und lassen sich antippen. Bei nur einer Seite gibt es keine Punkte.
-- Nach 45 s ohne Bedienung springt das Widget zur ersten Seite zurück. Ein Blick aufs Edge zeigt also immer das Wichtigste.
-- Die erste Seite enthält das Wichtigste. Was auf die Folgeseiten kommt, ist Zusatz.
+- Swipe vertically, with snapping. Once the last page is reached, the next swipe changes the widget stack.
+- Dots on the right edge show the current page and can be tapped. With a single page there are no dots.
+- After 45 s without input the widget returns to the first page, so a glance at the Edge always shows the most important part.
+- The first page holds what matters most. The following pages are extras.
 
-Beispiele: Das Wetter verschiebt Details, Stunden und 7 Tage auf eigene Seiten. Der System-Monitor verteilt seine Bereiche auf so wenige Seiten wie möglich, jeder Bereich mindestens 260×170 px.
+Examples: the weather widget moves details, hours and 7 days to pages of their own. The system monitor spreads its sections over as few pages as possible, each section at least 260×170 px.
 
-## Farben und Hintergrund
+## Colours and background
 
-- Jedes Widget hat die vier Standard-Eigenschaften `transparency`, `textColor`, `accentColor` und `backgroundColor`. So lassen sich alle Widgets gleich einfärben.
-- Standard-Hintergrundfarbe ist bei allen Widgets die der Uhr: `backgroundColor` `#0b1526` (RGB 11, 21, 38). So sieht ein frisch hinzugefügtes Widget neben den anderen einheitlich aus. Die Transparenz darf je Widget verschieden sein. Ein Unit-Test prüft die Farbe für die mitgelieferten Widgets und die Vorlage.
-- `html` und `body` bleiben transparent, der eigene Hintergrund ist die Ebene `<div class="deck-bg">`. So scheint der Windows-Hintergrund durch, und der Glas-Effekt der Shell wirkt.
-- Eine Akzentfarbe für das Wichtige (Werte, aktive Elemente). Nebeninfos in gedämpfter Textfarbe (`color-mix` mit Transparenz), keine zusätzlichen Farben.
-- Warnungen in einer eigenen, einstellbaren Warnfarbe (Standard Rot), nur wenn wirklich ein Grenzwert überschritten ist.
+- Every widget has the four standard properties `transparency`, `textColor`, `accentColor` and `backgroundColor`, so all widgets can be coloured the same way.
+- The default background colour is the same for every widget, the one of the clock: `backgroundColor` `#0b1526` (RGB 11, 21, 38). A newly added widget then looks consistent next to the others. Transparency may differ per widget. A unit test checks the colour for the bundled widgets and the template.
+- `html` and `body` stay transparent; the widget's own background is the `<div class="deck-bg">` layer. That lets the Windows wallpaper show through and the shell's glass effect work.
+- One accent colour for what matters (readings, active elements). It is always called `accentColor`, so the shared accent colour from "Allgemein" applies ([WIDGETS.md](WIDGETS.md#theme)). Secondary info in a muted text colour (`color-mix` with transparency), no extra colours.
+- Warnings use their own adjustable warning colour (default red), only when a limit is actually exceeded.
 
-## Bedienung
+## Interaction
 
-- **Nur Touch.** Knöpfe mindestens `--deck-touch` groß. Hover darf nie die einzige Bedienung sein. `user-select: none`.
-- **Keine Tastatur.** Das Edge-Fenster bekommt nie den Fokus. Texteingaben gehören in die Einstellungen (`widget.json`), Anmeldungen in ein eigenes Fenster (`weblogin`).
-- **Gesten gehören der App.** Waagerecht = Seite, senkrecht = Stapel bzw. eigene Seiten. Wie ein Widget eigene Ziehbereiche davon ausnimmt: [WIDGETS.md](WIDGETS.md#regeln-für-das-edge).
-- **Fokus nicht festhalten.** Nach dem Antippen den Fokus nicht auf Knöpfen lassen, sonst scrollt der Browser später versteckte Bereiche ins Bild.
+- **Touch only.** Buttons at least `--deck-touch`. Hover must never be the only way to use something. `user-select: none`.
+- **No keyboard.** The Edge window never gets focus. Text input belongs in the settings (`widget.json`), sign-ins in a separate window (`weblogin`).
+- **Gestures belong to the app.** Horizontal = page, vertical = stack or the widget's own pages. How a widget excludes its own drag areas: [WIDGETS.md](WIDGETS.md#rules-for-the-edge).
+- **Don't keep focus.** Don't leave focus on buttons after a tap, otherwise the browser may later scroll hidden areas into view.
 
-## Einstellungsseite
+## Settings page
 
-Die Einstellungen laufen auf dem Hauptmonitor, mit Maus und Tastatur. Sie sollen ruhig wirken, auch wenn sie viel können.
+The settings run on the main monitor with mouse and keyboard. They should feel calm even though they can do a lot.
 
-- Zwei Ansichten über die Reiter oben: **Layout** (Vorschau, Elementliste, Inspektor) und **Allgemein** (Karten für Bildschirm, Hintergrund, eigene Widgets usw.).
-- Eine Akzentfarbe. Hilfetexte kurz: eine Zeile als `sub`, Längeres als `title`-Tooltip.
-- Im Inspektor bilden Eigenschaften Gruppen (`group` im Manifest, `grp()` in `settings.js`). Bei genug Breite stehen die Gruppen in zwei Spalten.
-- Warnungen (z. B. „1 Widget nicht geladen“) stehen als anklickbare Pille in der Statuszeile und führen zur passenden Karte (`data-goto`).
-- Vor und nach Änderungen die Oberfläche ansehen: `dotnet run --project tests/XeneonDeck.WebTests -c Release -- --screenshots <ordner>` legt Bilder in mehreren Fenstergrößen an, auch vom System-Monitor in verschiedenen Kachelgrößen.
+- Two views via the tabs at the top: **Layout** (preview, item list, inspector) and **Allgemein**/General (cards for screen, background, own widgets etc.).
+- One accent colour. Short help texts: one line as `sub`, anything longer as a `title` tooltip.
+- In the inspector, properties form groups (`group` in the manifest, `grp()` in `settings.js`). With enough width the groups sit in two columns.
+- Warnings (e.g. "1 widget not loaded") appear as a clickable pill in the status bar and lead to the matching card (`data-goto`).
+- Look at the UI before and after changes: `dotnet run --project tests/XeneonDeck.WebTests -c Release -- --screenshots <folder>` creates images at several window sizes, including the system monitor at several tile sizes.

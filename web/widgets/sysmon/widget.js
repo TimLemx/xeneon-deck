@@ -11,7 +11,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   // ---------------------------------------------------------------- Aufteilung
-  // Regeln (keine leeren Felder, Mindestgroesse, dann Seiten): docs/DESIGN.md#responsive-widgets
+  // Regeln (keine leeren Felder, Mindestgroesse, dann Seiten): docs/DESIGN.md#any-tile-size-arrange-drop-page
 
   const MIN_W = 260, MIN_H = 170;   // kleinster Bereich, in dem Werte noch in Mindestschrift passen
   const pager = document.getElementById('pager');

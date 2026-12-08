@@ -51,7 +51,7 @@ jobs:
       - name: ZIP packen
         shell: pwsh
         run: |
-          Copy-Item README.md, README.en.md out/XeneonDeck/
+          Copy-Item README.md out/XeneonDeck/
           Compress-Archive -Path out/XeneonDeck -DestinationPath "XeneonDeck-${{ steps.version.outputs.version }}-win-x64.zip"
 
       - name: Als Artefakt anhaengen (Probe)

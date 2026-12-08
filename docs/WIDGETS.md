@@ -1,265 +1,265 @@
-# Widgets entwickeln
+# Developing widgets
 
-*Deutsch · [English](WIDGETS.en.md)*
+A widget is a folder with an HTML page. Xeneon Deck shows each widget in its own tile (iframe) on the Edge. `widget.json` describes the settings, and the app builds the settings dialog from it. You only need C# if the widget needs something from the Windows host (see [Host integrations](#host-integrations)).
 
-Ein Widget ist ein Ordner mit einer HTML-Seite. Xeneon Deck zeigt jedes Widget in einer eigenen Kachel (iframe) auf dem Edge. Die Einstellungen beschreibt `widget.json`, den Dialog dafür baut die App selbst. C# braucht man nur, wenn das Widget etwas vom Windows-Host braucht (siehe [Host-Funktionen](#host-funktionen)).
+This file covers the technical side. How a widget should look and behave at different tile sizes (minimum text size, arranging, paging) is in [DESIGN.md](DESIGN.md).
 
-Diese Datei beschreibt die Technik. Wie ein Widget aussehen und sich bei verschiedenen Kachelgrößen verhalten soll (Mindestschrift, Anordnen, Blättern), steht in [DESIGN.md](DESIGN.md).
+## Quick start
 
-## Schnellstart
-
-**Eigenes Widget** (ohne den Quellcode anzufassen, Xeneon Deck läuft einfach weiter):
+**Your own widget** (no need to touch the source code; Xeneon Deck keeps running):
 
 ```powershell
-./tools/new-widget.ps1 -Type mein-widget -Name "Mein Widget" -User
+./tools/new-widget.ps1 -Type my-widget -Name "My Widget" -User
 ```
 
-Das legt `%APPDATA%\XeneonDeck\widgets\mein-widget\` aus der Vorlage `templates/widget/` an. Das Widget erscheint sofort unter **+ Widget**, jede gespeicherte Änderung im Ordner lädt Edge und Einstellungen neu. Ohne Skript geht es genauso: den Ordner `templates/widget` dorthin kopieren, umbenennen und `__NAME__` ersetzen.
+This creates `%APPDATA%\XeneonDeck\widgets\my-widget\` from the template `templates/widget/`. The widget shows up under **+ Widget** right away, and every saved change in the folder reloads the Edge and the settings. It works the same without the script: copy `templates/widget` there, rename it and replace `__NAME__`.
 
-**Weitergeben und installieren:** Den Widget-Ordner als ZIP packen (Rechtsklick → *Senden an* → *ZIP-komprimierter Ordner*). Wer es bekommt, installiert es in den Einstellungen unter **Allgemein → Eigene Widgets → Widget aus ZIP installieren…**. Liegt die `widget.json` in der ZIP direkt oben statt in einem Ordner, wird der Dateiname der ZIP zum Typ, z. B. `Mein Widget (1).zip` → `mein-widget`. Eine neuere ZIP desselben Widgets ersetzt die alte Version. Dort lassen sich eigene Widgets auch entfernen, und der Knopf **Widget-Ordner öffnen** zeigt den Ordner im Explorer.
+**Sharing and installing:** Zip the widget folder (right-click → *Send to* → *Compressed (zipped) folder*). The recipient installs it in the settings under **Allgemein → Eigene Widgets → Widget aus ZIP installieren…** (General → Own widgets → Install widget from ZIP). If `widget.json` sits at the top of the ZIP instead of in a folder, the ZIP's file name becomes the type, e.g. `My Widget (1).zip` → `my-widget`. A newer ZIP of the same widget replaces the old version. Own widgets can also be removed there, and **Widget-Ordner öffnen** (open widget folder) shows the folder in Explorer.
 
-**Mitgeliefertes Widget** (im Repository, wird mit Xeneon Deck ausgeliefert):
+**Bundled widget** (in the repository, shipped with Xeneon Deck):
 
 ```powershell
-./tools/new-widget.ps1 -Type mein-widget -Name "Mein Widget"
+./tools/new-widget.ps1 -Type my-widget -Name "My Widget"
 dotnet run --project src/XeneonDeck
 ```
 
-Das legt `web/widgets/mein-widget/` an. Mit `dotnet run` läuft die App direkt auf dem Quellordner `web/` und lädt bei Änderungen neu.
+This creates `web/widgets/my-widget/`. `dotnet run` runs the app directly on the source folder `web/` and reloads on changes.
 
-Gibt es einen Typ in beiden Ordnern, gilt das mitgelieferte Widget (sonst könnte ein eigenes Widget zum Beispiel die Twitch-Anmeldung abgreifen). Ordner, deren Name mit `_` oder `.` beginnt, werden ignoriert. So lässt sich ein Widget zum Ausprobieren abschalten, ohne es zu löschen.
+If a type exists in both folders, the bundled widget wins (otherwise your own widget could, for example, grab the Twitch sign-in). Folders whose name starts with `_` or `.` are ignored, so you can disable a widget without deleting it.
 
-## Dateien
+## Files
 
 ```
-<typ>/
-  widget.json   Manifest: Name, Größe, Einstellungen (Pflicht)
-  index.html    Aufbau der Oberfläche (Pflicht)
-  widget.js     Logik (empfohlen, ab ein paar Zeilen Code)
-  style.css     Aussehen (empfohlen)
-  icon.svg      Symbol für Menü und Layout-Editor (empfohlen)
-  …             Beliebige weitere Dateien, relativ einbinden
+<type>/
+  widget.json   Manifest: name, size, settings (required)
+  index.html    Structure of the UI (required)
+  widget.js     Logic (recommended once there is more than a few lines of code)
+  style.css     Styles (recommended)
+  icon.svg      Icon for menu and layout editor (recommended)
+  …             Any other files, referenced relatively
 ```
 
-So sind auch die mitgelieferten Widgets aufgebaut (z. B. `web/widgets/twitch/`). Die Vorlage hält alles in `index.html`, weil sie kaum Code enthält.
+The bundled widgets use this layout too (e.g. `web/widgets/twitch/`). The template keeps everything in `index.html` because it has almost no code.
 
-Der Ordnername ist der **Widget-Typ**. Er steht in der Konfiguration jeder Instanz (`"type": "mein-widget"`) und in der Adresse des Widgets, darf sich nach der Veröffentlichung also nicht mehr ändern. Erlaubt sind Kleinbuchstaben, Ziffern und `-` (nicht am Anfang oder Ende), höchstens 63 Zeichen.
+The folder name is the **widget type**. It is stored in the configuration of every instance (`"type": "my-widget"`) and is part of the widget's address, so it must not change once published. Use lowercase letters, digits and `-` (not at the start or end), at most 63 characters.
 
-Gemeinsame Dateien unter `/shared/` (absolute Pfade):
+Shared files under `/shared/` (absolute paths):
 
-| Datei | Zweck |
+| File | Purpose |
 |---|---|
-| `/shared/deck.js` | Brücke zur App: Einstellungen, Host-Zustand, Gesten. **Pflicht.** |
-| `/shared/widget.css` | Optionales Grundgerüst: transparente Seite, `.deck-bg`, `.deck-btn`, Theme-Variablen, Mindestgrößen (`--deck-fs-min`, `--deck-fs-value`, `--deck-touch`, siehe [DESIGN.md](DESIGN.md#das-gerät)) |
-| `/shared/widget.schema.json` | JSON-Schema für `widget.json`. Mit `"$schema": "../../shared/widget.schema.json"` gibt es Autovervollständigung im Editor (`new-widget.ps1 -User` trägt den Pfad zum Repository ein). |
+| `/shared/deck.js` | Bridge to the app: settings, host state, gestures. **Required.** |
+| `/shared/widget.css` | Optional base styles: transparent page, `.deck-bg`, `.deck-btn`, theme variables, minimum sizes (`--deck-fs-min`, `--deck-fs-value`, `--deck-touch`, see [DESIGN.md](DESIGN.md#the-device)) |
+| `/shared/widget.schema.json` | JSON schema for `widget.json`. With `"$schema": "../../shared/widget.schema.json"` your editor offers completion and validation (`new-widget.ps1 -User` points it to the repository). |
 
 ## widget.json
 
 ```json
 {
   "$schema": "../../shared/widget.schema.json",
-  "name": "Mein Widget",
-  "description": "Ein Satz für das „+ Widget“-Menü.",
+  "name": "My Widget",
+  "description": "One sentence for the “+ Widget” menu.",
   "icon": "icon.svg",
   "defaultSize": { "w": 760, "h": 720 },
   "minSize": { "w": 240, "h": 160 },
   "properties": [
-    { "group": "Allgemein", "key": "title", "label": "Titel", "type": "text", "default": "Mein Widget" },
-    { "group": "Aussehen", "key": "transparency", "label": "Transparenz", "type": "slider", "invert": true, "default": 50, "min": 0, "max": 100, "unit": "%" },
-    { "group": "Aussehen", "key": "textColor", "label": "Textfarbe", "type": "color", "default": "#ffffff" },
-    { "group": "Aussehen", "key": "accentColor", "label": "Akzentfarbe", "type": "color", "default": "#7c9cff" },
-    { "group": "Aussehen", "key": "backgroundColor", "label": "Hintergrundfarbe", "type": "color", "default": "#000000" }
+    { "group": "General", "key": "title", "label": "Title", "type": "text", "default": "My Widget" },
+    { "group": "Look", "key": "transparency", "label": "Transparency", "type": "slider", "invert": true, "default": 50, "min": 0, "max": 100, "unit": "%" },
+    { "group": "Look", "key": "textColor", "label": "Text colour", "type": "color", "default": "#ffffff" },
+    { "group": "Look", "key": "accentColor", "label": "Accent colour", "type": "color", "default": "#7c9cff" },
+    { "group": "Look", "key": "backgroundColor", "label": "Background colour", "type": "color", "default": "#000000" }
   ]
 }
 ```
 
-| Feld | Bedeutung |
+| Field | Meaning |
 |---|---|
-| `name`, `description` | Anzeige im Menü und im Layout-Editor |
-| `icon` | Pfad relativ zum Widget-Ordner |
-| `defaultSize`, `minSize` | In Edge-Pixeln. Das Edge hat 2560×720, das Raster im Editor ist 80 px. |
-| `properties` | Einstellungen, siehe unten |
-| `api` | Mindestens nötige Version der Widget-API (`Deck.version`), Standard `1`. Kennt Xeneon Deck die Version noch nicht, wird das Widget nicht geladen und das Log nennt den Grund. Nur setzen, wenn das Widget eine neuere Funktion zwingend braucht. |
-| `auth` | `"twitch"` oder `"discord"`: Der Host schickt die Anmeldung über `Deck.onHost` |
-| `native` | `"streamdeck"` oder `"window"`: Der Host dockt ein natives Fenster in die Kachel. Solche Widgets lassen sich nicht stapeln. |
-| `host` | `"sysmon"` oder `"calendar"`: Der Host schickt laufend Daten über `Deck.onHost` (siehe [System-Monitor](#system-monitor-datenformat), [Kalender](#kalender-datenformat)). Braucht `"api": 2`. |
+| `name`, `description` | Shown in the menu and the layout editor |
+| `icon` | Path relative to the widget folder |
+| `defaultSize`, `minSize` | In Edge pixels. The Edge is 2560×720; the editor grid is 80 px. |
+| `properties` | Settings, see below |
+| `api` | Minimum widget API version (`Deck.version`), default `1`. If Xeneon Deck does not know that version yet, the widget is not loaded and the log says why. Only set it if the widget really needs a newer feature. |
+| `auth` | `"twitch"` or `"discord"`: the host sends the sign-in via `Deck.onHost` |
+| `native` | `"streamdeck"` or `"window"`: the host docks a native window into the tile. Such widgets cannot be stacked. |
+| `host` | `"sysmon"` or `"calendar"`: the host keeps sending data via `Deck.onHost` (see [System monitor](#system-monitor-data-format), [Calendar](#calendar-data-format)). Needs `"api": 2`. |
 
-### Eigenschaften (`properties`)
+### Properties
 
-Jede Eigenschaft hat `key`, `type` und meist `label`, `group`, `default` und optional `help` (kleiner Text unter dem Label). Eigenschaften mit derselben `group` stehen direkt hintereinander unter einer Überschrift.
+Each property has `key`, `type` and usually `label`, `group`, `default`, plus an optional `help` (small text below the label). Consecutive properties with the same `group` appear under one heading.
 
-| `type` | Wert im Widget | Zusatzfelder |
+| `type` | Value in the widget | Extra fields |
 |---|---|---|
-| `text` | String | `secret`: Passwortfeld, verschlüsselt gespeichert |
-| `number` | Zahl | – |
+| `text` | string | `secret`: password field, stored encrypted |
+| `number` | number | – |
 | `switch` | `true` / `false` | – |
-| `select` | `value` der gewählten Option | `options: [{ value, label }]` |
-| `list` | Array der eingeschalteten `value`s in der gewählten Reihenfolge, z. B. `["gpu", "cpu"]` | `options: [{ value, label }]`. Jede Zeile hat einen Schalter und Pfeile zum Sortieren. Für Bereiche, deren Auswahl und Reihenfolge der Nutzer bestimmt. Braucht `"api": 2`. |
+| `select` | `value` of the chosen option | `options: [{ value, label }]` |
+| `list` | Array of the enabled `value`s in the chosen order, e.g. `["gpu", "cpu"]` | `options: [{ value, label }]`. Each row has a switch and arrows for sorting. For sections whose selection and order the user decides. Needs `"api": 2`. |
 | `color` | `"#rrggbb"` | – |
-| `slider` | Zahl | `min` (0), `max` (100), `step` (1), `unit`, `invert` |
-| `weblogin` | – (nur Knopf) | `url` (https), `title`, `button`: öffnet ein normales Fenster mit Tastatur im gemeinsamen Browser-Profil, z. B. für Google-Login |
-| `spotify`, `twitch`, `discord` | fest eingebaut | Anmelde-Boxen der mitgelieferten Widgets |
-| `calendar` | Ids der Kalender, die dieses Widget ausblendet | Kalenderkonten verbinden und je Widget Kalender wählen (mit `"host": "calendar"`) |
+| `slider` | number | `min` (0), `max` (100), `step` (1), `unit`, `invert` |
+| `weblogin` | – (button only) | `url` (https), `title`, `button`: opens a normal window with keyboard in the shared browser profile, e.g. for a Google sign-in |
+| `spotify`, `twitch`, `discord` | built in | Sign-in boxes of the bundled widgets |
+| `calendar` | Ids of the calendars this widget hides | Connect calendar accounts and pick calendars per widget (with `"host": "calendar"`) |
 
-`invert` beim Slider: gespeichert wird `min + max - angezeigt`. So speichert `transparency` die **Deckkraft** (0–100), der Nutzer stellt aber „Transparenz“ ein.
+`invert` on a slider: the stored value is `min + max - shown`. That way `transparency` stores the **opacity** (0–100) while the user adjusts "transparency".
 
-Das Widget bekommt immer alle Schlüssel: eigene Werte, sonst `default`. Fehlt ein Schlüssel (z. B. nach einem Update neu dazugekommen), greift der Fallback in `Deck.get(key, fallback)`.
+The widget always receives every key: its own value, otherwise `default`. If a key is missing (e.g. added in an update), the fallback in `Deck.get(key, fallback)` applies.
 
-Werte stehen in `%APPDATA%\XeneonDeck\config.json`. Für API-Schlüssel und Tokens `"secret": true` setzen (nur bei `text`): Das Feld wird als Passwortfeld angezeigt, und der Wert steht verschlüsselt (Windows-DPAPI, nur für dieses Windows-Konto lesbar) in der Datei. Das Widget bekommt ihn im Klartext.
+Values are stored in `%APPDATA%\XeneonDeck\config.json`. Set `"secret": true` for API keys and tokens (only for `text`): the field is shown as a password field and the value is stored encrypted (Windows DPAPI, readable only by this Windows account). The widget receives it in plain text.
 
-## Die Widget-API (`/shared/deck.js`)
+## The widget API (`/shared/deck.js`)
 
 ```html
 <script src="/shared/deck.js"></script>
 <script>
   Deck.onSettings(function (s) {
-    // Beim Start und nach jeder Änderung in den Einstellungen
-    title.textContent = Deck.get('title', 'Hallo');
+    // At start and after every change in the settings
+    title.textContent = Deck.get('title', 'Hello');
   });
 </script>
 ```
 
-### Einstellungen und Zustand
+### Settings and state
 
-| Funktion | Beschreibung |
+| Function | Description |
 |---|---|
-| `Deck.onSettings(fn)` | `fn(settings)` beim Start und bei jeder Änderung. Kann mehrfach registriert werden. |
-| `Deck.get(key, fallback)` | Wert oder `fallback`, wenn leer (`undefined`, `null`, `''`) |
-| `Deck.bool(key, fallback)` | als Boolean |
-| `Deck.num(key, fallback, min?, max?)` | als Zahl, begrenzt |
-| `Deck.settings` | alle Werte als Objekt |
-| `Deck.id` | Id dieser Instanz (z. B. `"mein-widget-x7k2ab"`), gültig ab dem ersten `onSettings` |
-| `Deck.load(key, fallback, legacyKey?)` / `Deck.save(key, value)` | Dauerhafter Speicher je Instanz (JSON in `localStorage`). Erst ab `onSettings` verwenden. `legacyKey`: alter Schlüssel, der gelesen wird, solange es noch keinen eigenen Wert gibt. |
-| `Deck.onHost(fn)` | `fn(data)`: Zustand vom Host, nur bei Widgets mit `auth`, `native` oder `host` |
-| `Deck.standalone` | `true`, wenn die Seite nicht in Xeneon Deck läuft (direkt im Browser geöffnet). Dann gelten die `default`-Werte, Anfragen an den Host passieren nicht. |
-| `Deck.version` | Version der Widget-API (zurzeit `2`). Für Widgets, die neuere Funktionen nur nutzen, wenn es sie gibt. Version 2 brachte das Manifest-Feld `host`, den Eigenschaftstyp `list` und `Deck.pager`. |
+| `Deck.onSettings(fn)` | `fn(settings)` at start and on every change. Can be registered more than once. |
+| `Deck.get(key, fallback)` | Value, or `fallback` if empty (`undefined`, `null`, `''`) |
+| `Deck.bool(key, fallback)` | As boolean |
+| `Deck.num(key, fallback, min?, max?)` | As number, clamped |
+| `Deck.settings` | All values as an object |
+| `Deck.id` | Id of this instance (e.g. `"my-widget-x7k2ab"`), valid from the first `onSettings` |
+| `Deck.load(key, fallback, legacyKey?)` / `Deck.save(key, value)` | Persistent storage per instance (JSON in `localStorage`). Use only after `onSettings`. `legacyKey`: old key that is read as long as there is no value of its own yet. |
+| `Deck.onHost(fn)` | `fn(data)`: state from the host, only for widgets with `auth`, `native` or `host` |
+| `Deck.standalone` | `true` if the page is not running in Xeneon Deck (opened directly in a browser). The `default` values apply and no host requests are made. |
+| `Deck.version` | Widget API version (currently `2`). For widgets that use newer features only when available. Version 2 added the manifest field `host`, the property type `list` and `Deck.pager`. |
 
-> **`localStorage`:** Jeder Widget-Typ hat seinen eigenen `localStorage` (eigene Origin), den sich aber alle Instanzen dieses Typs teilen. Für Daten je Instanz `Deck.load`/`Deck.save` nehmen. Daten für alle Instanzen (z. B. ein Cache) dürfen direkt in `localStorage`.
+> **`localStorage`:** Each widget type has its own `localStorage` (its own origin), shared by all instances of that type. Use `Deck.load`/`Deck.save` for per-instance data. Data for all instances (e.g. a cache) may go straight into `localStorage`.
 
-### Seiten im Widget
+### Pages inside a widget
 
-`Deck.pager(el, opts?)` macht aus `el` einen senkrechten Seitenstapel nach den Regeln in [DESIGN.md](DESIGN.md#blättern): Einrasten, Punkte am rechten Rand zum Antippen, nach 45 s zurück zur ersten Seite, am Ende wechselt Wischen den Widget-Stapel. `el` braucht `class="deck-pager"`, eine feste Höhe (z. B. `position: absolute; inset: 0`), und jedes Kind ist eine Seite mit `height: 100%`.
+`Deck.pager(el, opts?)` turns `el` into a vertical stack of pages following the rules in [DESIGN.md](DESIGN.md#paging): snapping, dots on the right edge that can be tapped, back to the first page after 45 s, and at the end a swipe changes the widget stack. `el` needs `class="deck-pager"` and a fixed height (e.g. `position: absolute; inset: 0`); each child is one page with `height: 100%`.
 
-| Option | Bedeutung |
+| Option | Meaning |
 |---|---|
-| `pages()` | Welche Kinder gerade Seiten sind. Standard: alle sichtbaren. |
-| `dots` | Eigenes Element für die Punkte. Standard: wird neben `el` angelegt. |
-| `idleMs` | Ruhezeit bis zum Rücksprung, Standard `45000`, `0` = nie |
+| `pages()` | Which children are currently pages. Default: all visible ones. |
+| `dots` | Your own element for the dots. Default: created next to `el`. |
+| `idleMs` | Idle time before jumping back, default `45000`, `0` = never |
 
-Rückgabe: `{ update(), show(i) }`. `update()` nach jeder Änderung an den Seiten aufrufen. Beispiele: `web/widgets/sysmon/widget.js`, `web/widgets/weather/widget.js`. Braucht `"api": 2`.
+Returns `{ update(), show(i) }`. Call `update()` after every change to the pages. Examples: `web/widgets/sysmon/widget.js`, `web/widgets/weather/widget.js`. Needs `"api": 2`.
 
-### Bitten an Shell und Host
+### Requests to shell and host
 
-| Funktion | Beschreibung |
+| Function | Description |
 |---|---|
-| `Deck.log(text)` | Zeile in `%LOCALAPPDATA%\XeneonDeck\log.txt` |
-| `Deck.clear(on)` | Glas-Effekt (Unschärfe) der Kachel aus. Nötig für manche eingebettete Videoplayer. |
-| `Deck.browser({ rect, url, mobile, zoom })` | Der Host legt ein echtes WebView2-Fenster über `rect`. Für Seiten, die sich nicht im iframe einbetten lassen (YouTube). |
-| `Deck.browserCmd(action)` | `back`, `forward`, `reload`, `home`, `volume:0.5` oder eine https-URL |
-| `Deck.swipeZone(rect \| null)` | Über dieser Fläche erkennt der Host Wischgesten selbst (für Flächen, die Touch schlucken, z. B. Videoplayer oder das Browserfenster) |
-| `Deck.tapZones([{ id, x, y, w, h }])` + `Deck.onTap(fn)` | Der Host erkennt Antippen auf diesen Knöpfen selbst und ruft `fn(id)`. Für Knöpfe direkt neben angedockten fremden Fenstern. |
-| `Deck.rect(element)` | `{ x, y, w, h }` eines Elements, passend für die Funktionen oben |
-| `Deck.embedHosts()` | Hostnamen des Widgets und aller einbettenden Seiten, z. B. für den `parent`-Parameter des Twitch-Players |
-| `Deck.request({ type, ... })` | Allgemeine Form, alle obigen bauen darauf auf. Andere Typen gehen an den Host (`TrayApp.HandleWidgetRequest` → Integrationen). |
+| `Deck.log(text)` | Line in `%LOCALAPPDATA%\XeneonDeck\log.txt` |
+| `Deck.clear(on)` | Turn off the tile's glass effect (blur). Needed for some embedded video players. |
+| `Deck.browser({ rect, url, mobile, zoom })` | The host places a real WebView2 window over `rect`. For sites that cannot be embedded in an iframe (YouTube). |
+| `Deck.browserCmd(action)` | `back`, `forward`, `reload`, `home`, `volume:0.5` or an https URL |
+| `Deck.swipeZone(rect \| null)` | Over this area the host detects swipes itself (for areas that swallow touch, e.g. video players or the browser overlay) |
+| `Deck.tapZones([{ id, x, y, w, h }])` + `Deck.onTap(fn)` | The host detects taps on these buttons itself and calls `fn(id)`. For buttons right next to docked foreign windows. |
+| `Deck.rect(element)` | `{ x, y, w, h }` of an element, ready for the functions above |
+| `Deck.embedHosts()` | Host names of the widget and all embedding pages, e.g. for the `parent` parameter of the Twitch player |
+| `Deck.request({ type, ... })` | Generic form that all of the above build on. Other types go to the host (`TrayApp.HandleWidgetRequest` → integrations). |
 
-Alle Rechtecke sind in Pixeln relativ zur linken oberen Ecke des Widgets. Nach einer Größenänderung (`resize`) neu melden.
+All rectangles are in pixels relative to the widget's top-left corner. Report them again after a `resize`.
 
 ### Theme
 
-Mit `<html data-deck-theme>` setzt `deck.js` vor jedem `onSettings` die CSS-Variablen:
+With `<html data-deck-theme>`, `deck.js` sets these CSS variables before every `onSettings`:
 
-| Eigenschaft | CSS-Variable |
+| Property | CSS variable |
 |---|---|
 | `textColor` | `--text-color` |
 | `accentColor` | `--accent-color` |
 | `backgroundColor` | `--bg-color` |
 | `transparency` (0–100) | `--bg-opacity` (0–1) |
 
-`/shared/widget.css` benutzt diese Variablen für `body` und die Hintergrundebene `.deck-bg`.
+`/shared/widget.css` uses these variables for `body` and the background layer `.deck-bg`.
 
-## Regeln für das Edge
+If a shared accent colour is set in the settings under "Allgemein" (General), every widget with an `accentColor` property gets it instead of its `default`. A colour set on the tile itself wins. The widget needs to do nothing for this.
 
-Gestaltung und Bedienung (Mindestschrift, jede Kachelgröße, Transparenz, Touch, keine Tastatur, Blättern) regelt [DESIGN.md](DESIGN.md). Technisch gilt außerdem:
+## Rules for the Edge
 
-- **JavaScript ohne Build-Schritt.** Modernes JavaScript geht (`const`, Pfeilfunktionen, `async`/`await`, ES-Module mit `<script type="module">`), denn WebView2 ist immer ein aktuelles Chromium. Einen Bundler oder npm-Pakete gibt es nicht: Bibliotheken als Datei in den Widget-Ordner legen.
-- **Gesten gehören der App.** Waagerecht wischen wechselt die Seite, senkrecht den Widget-Stapel. Scrollbare Bereiche (`overflow: auto`) scrollen zuerst, erst am Ende wechselt der Stapel. Elemente, die selbst ziehen, brauchen `data-noswipe` oder rufen `setPointerCapture` auf. `input`, `select` und `textarea` (also auch `<input type="range">`) sind automatisch ausgenommen.
-- **Netzwerk.** `fetch` funktioniert wie in Chrome. Es gelten die normalen CORS-Regeln. APIs ohne CORS-Freigabe brauchen eine Host-Funktion.
-- **Links nach außen.** `<a href="https://…" target="_blank" rel="noopener noreferrer">` öffnet der Host im Standardbrowser des PCs (nur `http` und `https`). Ohne `target="_blank"` lädt der Link die Seite in die Kachel selbst.
-- **Unsichtbar heißt nicht pausiert.** Widgets auf anderen Seiten oder hinten im Stapel laufen weiter. Teure Animationen bei `document.visibilityState` bzw. per `IntersectionObserver` drosseln.
-- **Eigene Origin.** Jeder Widget-Typ läuft unter `https://<typ>.widgets.xeneon.example`, die Shell unter `https://deck.xeneon.example`. Ein Widget kommt weder an die Shell noch an die Host-Schnittstelle (`chrome.webview`) noch an Daten oder Dateien anderer Widgets. Es spricht nur über `deck.js`. Erreichbar sind nur die eigenen Dateien und `/shared/*`, Pfade wie `/shared/deck.js` funktionieren wie gewohnt.
-- **Vertrauen.** Ein Widget ist trotzdem eine Webseite mit Netzwerkzugriff und läuft mit deinen Browser-Cookies (gemeinsames Profil). Ein Widget mit `auth` bekommt echte Tokens, deshalb kann ein eigenes Widget keinen mitgelieferten Typ ersetzen. Nur Widgets aus vertrauenswürdigen Quellen installieren.
+Design and interaction (minimum text size, any tile size, transparency, touch, no keyboard, paging) are covered by [DESIGN.md](DESIGN.md). On the technical side:
 
-## Testen
+- **JavaScript without a build step.** Modern JavaScript works (`const`, arrow functions, `async`/`await`, ES modules via `<script type="module">`), since WebView2 is always a current Chromium. There is no bundler and no npm: put libraries as files into the widget folder.
+- **Gestures belong to the app.** Horizontal swipes change the page, vertical swipes change the widget stack. Scrollable areas (`overflow: auto`) scroll first; the stack only changes at their end. Elements that handle dragging themselves need `data-noswipe` or call `setPointerCapture`. `input`, `select` and `textarea` (including `<input type="range">`) are excluded automatically.
+- **Network.** `fetch` works as in Chrome; normal CORS rules apply. APIs without CORS need a host integration.
+- **External links.** The host opens `<a href="https://…" target="_blank" rel="noopener noreferrer">` in the PC's default browser (`http` and `https` only). Without `target="_blank"` the link loads the page into the tile itself.
+- **Hidden does not mean paused.** Widgets on other pages or at the back of a stack keep running. Throttle expensive animations with `document.visibilityState` or an `IntersectionObserver`.
+- **Separate origin.** Each widget type runs on `https://<type>.widgets.xeneon.example`, the shell on `https://deck.xeneon.example`. A widget can reach neither the shell, nor the host interface (`chrome.webview`), nor other widgets' data or files; it only talks through `deck.js`. Only its own files and `/shared/*` are reachable; paths like `/shared/deck.js` work as usual.
+- **Trust.** A widget is still a web page with network access and runs with your browser cookies (shared profile). A widget with `auth` receives real tokens, which is why your own widget cannot replace a bundled type. Only install widgets from sources you trust.
 
-- **In der App:** `dotnet run --project src/XeneonDeck`, Live-Neuladen ist aktiv. DevTools für das Edge über das Tray-Menü **Entwicklertools (Edge)** oder im Entwicklermodus in den Einstellungen unter „Allgemein“. Jedes Widget ist dort ein eigener Frame.
-- **Im Browser:** `web/` über einen lokalen Server ausliefern, z. B. `python -m http.server -d web 8080`, dann `http://localhost:8080/widgets/<typ>/index.html` öffnen. `deck.js` liest dann die `default`-Werte aus `widget.json`. Host-Funktionen gibt es dort nicht.
-- **Prüfen:** `node tools/check-web.js` prüft Syntax, JSON und jede `widget.json` gegen das Schema. Für eigene Widgets: `node tools/check-web.js "%APPDATA%\XeneonDeck\widgets"`.
-- **Log:** `%LOCALAPPDATA%\XeneonDeck\log.txt`, im Tray-Menü **Log-Datei öffnen**. Warum ein Widget nicht geladen wurde (kaputte `widget.json`, ungültiger Ordnername, fehlende `index.html`, Ordner eine Ebene zu tief, zu neue `api`), zeigen auch die Einstellungen unter **Allgemein → Eigene Widgets**.
+## Testing
 
-## Host-Funktionen
+- **In the app:** `dotnet run --project src/XeneonDeck`, live reload is on. DevTools for the Edge via the tray menu **Entwicklertools (Edge)** (developer tools), or in developer mode under "Allgemein" (general) in the settings. Each widget is its own frame there.
+- **In a browser:** serve `web/` with a local server, e.g. `python -m http.server -d web 8080`, then open `http://localhost:8080/widgets/<type>/index.html`. `deck.js` then reads the `default` values from `widget.json`. Host integrations are not available there.
+- **Check:** `node tools/check-web.js` checks syntax, JSON and every `widget.json` against the schema. For your own widgets: `node tools/check-web.js "%APPDATA%\XeneonDeck\widgets"`.
+- **Log:** `%LOCALAPPDATA%\XeneonDeck\log.txt`, tray menu **Log-Datei öffnen** (open log). The settings also show under **Allgemein → Eigene Widgets** why a widget was not loaded (broken `widget.json`, invalid folder name, missing `index.html`, folder one level too deep, `api` too new).
 
-Braucht ein Widget etwas, das eine Webseite nicht kann (Windows-APIs, Named Pipes, OAuth mit Secret, fremde Fenster), kommt das als **Integration** in den C#-Host. `TrayApp` muss dafür nicht geändert werden. Vorbilder in `src/XeneonDeck/Integrations/HostIntegrations.cs`: `TwitchIntegration` (Anmeldung und Token), `DiscordIntegration` (Befehle), `SpotifyIntegration` (nur Einstellungen), `WindowIntegration` (fremde Fenster), `SysmonIntegration` (laufende Messwerte, die nur fließen, solange ein Widget sie abfragt), `CalendarIntegration` (Konten mit Passwort, Abgleich auf Anfrage des Widgets).
+## Host integrations
 
-1. **Integration schreiben:** eine Klasse, die `IHostIntegration` umsetzt (`Integrations/IHostIntegration.cs`):
-   - `Name`: Wert, den Widgets als `"auth"`, `"native"` oder `"host"` im Manifest angeben. `auth` für Konten, `native` für angedockte Fenster, `host` für alles andere (Daten vom Host).
-   - `StateFor(widgetId, forSettings)`: Zustand für das Widget, kommt dort als `Deck.onHost(d => d[Name])` an. Bei `forSettings` keine Tokens liefern. Laufende Messwerte bei `forSettings` gar nicht liefern (`null`), sonst baut sich der Inspektor bei jeder Messung neu auf. Teure Messungen nur, solange `StateFor` abgefragt wird (Vorbild `SystemMonitor`).
-   - `Changed`: auslösen, wenn sich der Zustand ändert. Der Host bündelt und verteilt ihn.
-   - `HandleWidgetRequest`: `Deck.request({ type: '...' })` des Widgets, `true` = erledigt.
-   - `HandleSettingsMessage`: Nachrichten der Einstellungsseite (z. B. `"meinConnect"`).
-   - Über `IHostContext`: Nachrichten an die Einstellungen schicken, Anmeldefenster öffnen, Einstellungen nach vorne holen.
-2. **Registrieren:** eine Zeile in `HostIntegrations.Create`.
-3. **Manifest-Wert** in `web/shared/widget.schema.json` bei `auth`, `native` bzw. `host` ergänzen.
-4. **Einrichtung in den Einstellungen** (Anmelden, Client-ID): eigenen Eigenschafts-Typ in `web/settings/integrations.js` registrieren (`DeckSettingsTypes.<typ> = { html, click, input, message }`) und im Schema bei `type` ergänzen.
-5. **Geheimnisse** in eigenen Dateien mit `SecureStore.WriteFile`/`ReadFile` speichern (DPAPI), nie im Klartext.
+If a widget needs something a web page cannot do (Windows APIs, named pipes, OAuth with a secret, foreign windows), add an **integration** to the C# host. `TrayApp` does not need to change. Examples in `src/XeneonDeck/Integrations/HostIntegrations.cs`: `TwitchIntegration` (sign-in and token), `DiscordIntegration` (commands), `SpotifyIntegration` (settings only), `WindowIntegration` (foreign windows), `SysmonIntegration` (live readings that only flow while a widget asks for them), `CalendarIntegration` (accounts with passwords, sync on request from the widget).
 
-Den Nachrichtenfluss beschreibt [ARCHITECTURE.md](ARCHITECTURE.md).
+1. **Write the integration:** a class implementing `IHostIntegration` (`Integrations/IHostIntegration.cs`):
+   - `Name`: the value widgets put in `"auth"`, `"native"` or `"host"` in their manifest. `auth` for accounts, `native` for docked windows, `host` for everything else (data from the host).
+   - `StateFor(widgetId, forSettings)`: state for the widget, arrives as `Deck.onHost(d => d[Name])`. Never return tokens when `forSettings` is set. Do not return live readings at all for `forSettings` (`null`), otherwise the inspector rebuilds on every reading. Take expensive readings only while `StateFor` is being called (see `SystemMonitor`).
+   - `Changed`: raise it when the state changes. The host batches and distributes it.
+   - `HandleWidgetRequest`: the widget's `Deck.request({ type: '...' })`; return `true` if handled.
+   - `HandleSettingsMessage`: messages from the settings page (e.g. `"myConnect"`).
+   - Through `IHostContext`: send messages to the settings, open a sign-in window, bring the settings to the front.
+2. **Register it:** one line in `HostIntegrations.Create`.
+3. **Manifest value:** add it under `auth`, `native` or `host` in `web/shared/widget.schema.json`.
+4. **Setup in the settings** (sign-in, client ID): register a property type in `web/settings/integrations.js` (`DeckSettingsTypes.<type> = { html, click, input, message }`) and add it under `type` in the schema.
+5. **Secrets:** store them in their own files with `SecureStore.WriteFile`/`ReadFile` (DPAPI), never in plain text.
 
-### System-Monitor: Datenformat
+[ARCHITECTURE.md](ARCHITECTURE.md) describes the message flow.
 
-Ein Widget mit `"host": "sysmon"` und `"api": 2` bekommt jede Sekunde `Deck.onHost(d => d.sysmon)`. Gemessen wird nur, solange so ein Widget im Layout ist. Felder fehlen, wenn es den Wert auf dem Rechner nicht gibt. Bytes sind ganze Zahlen, Prozent gehen von 0 bis 100.
+### System monitor: data format
+
+A widget with `"host": "sysmon"` and `"api": 2` receives `Deck.onHost(d => d.sysmon)` every second. Readings are only taken while such a widget is in the layout. Fields are missing when the machine does not provide the value. Bytes are integers, percentages go from 0 to 100.
 
 ```js
 {
   cpu:   { name, threads, load, cores: [load, ...], mhz },
-  gpu:   { name, load, memUsed, memTotal, temp, power, mhz, fan },   // fehlt ohne Grafikkarte; temp/power/mhz/fan nur bei NVIDIA
+  gpu:   { name, load, memUsed, memTotal, temp, power, mhz, fan },   // missing without a GPU; temp/power/mhz/fan only on NVIDIA
   ram:   { used, total },
-  net:   { down, up },                                                // Bytes pro Sekunde, beim ersten Mal leer
+  net:   { down, up },                                                // bytes per second, empty the first time
   disks: [{ name: "C:", label, used, total }],
-  uptime                                                              // Sekunden seit dem Windows-Start
+  uptime                                                              // seconds since Windows started
 }
 ```
 
-Direkt nach dem Start kommt `{ starting: true }`. CPU-Temperaturen gibt es nicht: Windows liefert sie nur über Treiber mit Adminrechten.
+Right after starting, `{ starting: true }` arrives. There are no CPU temperatures: Windows only provides them through drivers that need admin rights.
 
-Gemessen wird ohne Adminrechte und ohne zusätzliche Treiber (`SystemMonitor.cs`): CPU- und GPU-Last über die Windows-Leistungsindikatoren wie im Task-Manager, NVIDIA-Werte über NVML aus dem Grafiktreiber. Eine Messung kostet etwa 8 ms. Fragt 5 s lang kein Widget nach Werten, hält die Messung an.
+Readings need no admin rights and no extra drivers (`SystemMonitor.cs`): CPU and GPU load come from the Windows performance counters like in Task Manager, NVIDIA values from NVML in the graphics driver. One reading costs about 8 ms. If no widget asks for values for 5 s, readings stop.
 
-### Kalender: Datenformat
+### Calendar: data format
 
-Ein Widget mit `"host": "calendar"` und `"api": 2` bekommt über `Deck.onHost(d => d.calendar)` alle Termine aller verbundenen Konten. Konten verwaltet die Eigenschaft vom Typ `calendar`; ihr Wert sind die Kalender-Ids, die das Widget ausblenden soll (das Filtern macht das Widget selbst). Zugangsdaten und Adressen bekommt ein Widget nie.
+A widget with `"host": "calendar"` and `"api": 2` receives all events of all connected accounts via `Deck.onHost(d => d.calendar)`. Accounts are managed by the property of type `calendar`; its value is the list of calendar ids the widget should hide (the widget filters itself). A widget never receives credentials or addresses.
 
 ```js
 {
-  accounts: 2,                                             // 0 = noch nichts verbunden
+  accounts: 2,                                             // 0 = nothing connected yet
   calendars: [{ id, name, account, color }],
   events: [{ cal, title, start, end, allDay, location, description }],
-  errors: ["iCloud: Benutzername oder Passwort falsch …"], // je Konto mit Fehler, alte Termine bleiben
-  syncing, updated                                         // Abgleich läuft; letzter Abgleich (Ortszeit)
+  errors: ["iCloud: …"],                                   // per account with an error; old events stay
+  syncing, updated                                         // sync running; last sync (local time)
 }
 ```
 
-`start`/`end` sind Ortszeit ohne Zone (`"2026-12-07T15:00:00"`), bei ganztägigen Terminen Datumswerte (`"2026-12-24"`, `end` exklusiv). Wiederholungen sind schon ausgerechnet. Der Zeitraum reicht vom Wochenbeginn vor dem aktuellen Monatsersten bis vier Monate danach. Abgeglichen wird, wenn ein Widget `Deck.request({ type: 'calendarRefresh' })` schickt, höchstens einmal pro Minute; das mitgelieferte Widget fragt beim Start und alle 5 Minuten.
+`start`/`end` are local time without a zone (`"2026-12-07T15:00:00"`), all-day events use dates (`"2026-12-24"`, `end` exclusive). Recurrences are already expanded. The range runs from the start of the week before the current month's first day to four months later. Syncing happens when a widget sends `Deck.request({ type: 'calendarRefresh' })`, at most once a minute. With `force: true` (refresh button) the host only waits 10 seconds since the last sync. The bundled widget asks at start and every 5 minutes.
 
-So funktioniert die Verbindung (`CalendarService.cs`, `CalDav.cs`): CalDAV (iCloud, Nextcloud …) mit Benutzer und Passwort, oder ein ICS-Link (Google, Outlook, Abos). Nur `https`, Zertifikate werden normal geprüft, Zugangsdaten gehen bei Weiterleitungen nur an Rechner derselben Domain, bei iCloud nur an `caldav.icloud.com` bzw. `pNN-caldav.icloud.com`. Der Client schickt ausschließlich `GET`, `PROPFIND` und `REPORT`. Konten liegen DPAPI-verschlüsselt in `%APPDATA%\XeneonDeck\calendar.json`. ICS-Links gelten selbst als Geheimnis: Sie stehen weder in den Einstellungen noch im Log. Nur lesend.
+How the connection works (`CalendarService.cs`, `CalDav.cs`): CalDAV (iCloud, Nextcloud …) with user and password, or an ICS link (Google, Outlook, subscriptions). `https` only, certificates are checked normally, and on redirects credentials only go to hosts of the same domain, for iCloud only to `caldav.icloud.com` or `pNN-caldav.icloud.com`. The client only ever sends `GET`, `PROPFIND` and `REPORT`. Accounts are stored DPAPI-encrypted in `%APPDATA%\XeneonDeck\calendar.json`. ICS links count as secrets themselves: they appear neither in the settings nor in the log. Read-only.
 
-## Checkliste vor dem Veröffentlichen
+## Checklist before publishing
 
-- [ ] Ordnername = Typ, endgültig gewählt (Kleinbuchstaben, Ziffern, `-`)
-- [ ] `widget.json` mit `$schema`, `name`, `description`, `icon`, sinnvollem `defaultSize`/`minSize`
-- [ ] Standard-Eigenschaften `transparency`, `textColor`, `accentColor`, `backgroundColor`
-- [ ] Sieht bei `minSize`, bei 760×720 und bei 2560×720 gut aus, nach [DESIGN.md](DESIGN.md): keine Schrift unter `--deck-fs-min`, keine leeren Felder, lieber blättern als quetschen
-- [ ] Bedienbar nur mit Touch, ohne Tastatur
-- [ ] Wischen über das Widget wechselt Seite und Stapel; eigene Ziehbereiche mit `data-noswipe`
-- [ ] Gespeicherte Daten über `Deck.load`/`Deck.save`
-- [ ] API-Schlüssel als `text` mit `"secret": true`
-- [ ] `node tools/check-web.js` meldet keine Fehler
-- [ ] Keine Fehler in der DevTools-Konsole und keine Meldungen im Log
+- [ ] Folder name = type, final (lowercase letters, digits, `-`)
+- [ ] `widget.json` with `$schema`, `name`, `description`, `icon`, sensible `defaultSize`/`minSize`
+- [ ] Standard properties `transparency`, `textColor`, `accentColor`, `backgroundColor`
+- [ ] Looks good at `minSize`, at 760×720 and at 2560×720, following [DESIGN.md](DESIGN.md): no text below `--deck-fs-min`, no empty cells, page rather than squeeze
+- [ ] Usable with touch only, without keyboard
+- [ ] Swiping over the widget changes page and stack; own drag areas use `data-noswipe`
+- [ ] Stored data via `Deck.load`/`Deck.save`
+- [ ] API keys as `text` with `"secret": true`
+- [ ] `node tools/check-web.js` reports no errors
+- [ ] No errors in the DevTools console and no messages in the log

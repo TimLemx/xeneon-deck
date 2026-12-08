@@ -6,7 +6,7 @@ namespace XeneonDeck.Integrations;
 /// Eine Host-Funktion fuer Widgets (Anmeldung, Windows-API, fremde Fenster ...).
 /// TrayApp kennt die einzelnen Integrationen nicht: Sie werden in <see cref="HostIntegrations.Create"/>
 /// registriert und bekommen Zustand, Widget-Bitten und Nachrichten der Einstellungen ueber diese Schnittstelle.
-/// Anleitung: docs/WIDGETS.md, Abschnitt "Host-Funktionen".
+/// Anleitung: docs/WIDGETS.md, Abschnitt "Host integrations".
 /// </summary>
 internal interface IHostIntegration : IDisposable
 {
