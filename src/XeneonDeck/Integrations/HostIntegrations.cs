@@ -155,6 +155,37 @@ internal sealed class SpotifyIntegration(IHostContext ctx) : IHostIntegration
 
     public JsonNode? StateFor(string widgetId, bool forSettings) => null;
 
+    /// <summary>Deck.request({ type: 'spotifyOpen', kind: 'artist', id }) – Seite in der Spotify-App oeffnen.</summary>
+    public bool HandleWidgetRequest(string widgetId, string type, JsonObject request)
+    {
+        if (type != "spotifyOpen") return false;
+        if (OpenUri(HostIntegrations.Text(request["kind"]), HostIntegrations.Text(request["id"])) is not { } uri)
+        {
+            Log.Write($"Widget {widgetId}: ungueltige Spotify-Seite");
+            return true;
+        }
+        try
+        {
+            // Die Bitte kommt direkt nach dem Antippen: Spotify darf nach vorn kommen.
+            AllowSetForegroundWindow(-1);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            // Keine Spotify-App installiert: Webplayer im Standardbrowser
+            Log.Write("Spotify-App nicht geoeffnet, nehme den Browser: " + ex.Message);
+            WebHost.OpenExternal($"https://open.spotify.com/{uri.Split(':')[1]}/{uri.Split(':')[2]}");
+        }
+        return true;
+    }
+
+    /// <summary>spotify:-Link nur fuer bekannte Arten und echte Spotify-IDs (22 Zeichen Base62), sonst null.</summary>
+    internal static string? OpenUri(string? kind, string? id) =>
+        kind is "artist" or "show" && id is { Length: 22 } && id.All(char.IsAsciiLetterOrDigit) ? $"spotify:{kind}:{id}" : null;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int processId);
+
     public bool HandleSettingsMessage(string type, JsonObject message)
     {
         switch (type)

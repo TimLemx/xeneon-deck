@@ -198,7 +198,7 @@ Design and interaction (minimum text size, any tile size, transparency, touch, n
 
 ## Host integrations
 
-If a widget needs something a web page cannot do (Windows APIs, named pipes, OAuth with a secret, foreign windows), add an **integration** to the C# host. `TrayApp` does not need to change. Examples in `src/XeneonDeck/Integrations/HostIntegrations.cs`: `TwitchIntegration` (sign-in and token), `DiscordIntegration` (commands), `SpotifyIntegration` (settings only), `WindowIntegration` (foreign windows), `SysmonIntegration` (live readings that only flow while a widget asks for them), `CalendarIntegration` (accounts with passwords, sync on request from the widget).
+If a widget needs something a web page cannot do (Windows APIs, named pipes, OAuth with a secret, foreign windows), add an **integration** to the C# host. `TrayApp` does not need to change. Examples in `src/XeneonDeck/Integrations/HostIntegrations.cs`: `TwitchIntegration` (sign-in and token), `DiscordIntegration` (commands), `SpotifyIntegration` (sign-in in the settings, plus `spotifyOpen` to open a page in the Spotify app), `WindowIntegration` (foreign windows), `SysmonIntegration` (live readings that only flow while a widget asks for them), `CalendarIntegration` (accounts with passwords, sync on request from the widget).
 
 1. **Write the integration:** a class implementing `IHostIntegration` (`Integrations/IHostIntegration.cs`):
    - `Name`: the value widgets put in `"auth"`, `"native"` or `"host"` in their manifest. `auth` for accounts, `native` for docked windows, `host` for everything else (data from the host).

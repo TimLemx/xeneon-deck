@@ -244,12 +244,13 @@ function setPlayback(pb) {
 
   var isEp = item.type === 'episode';
   var images = isEp ? (item.images || (item.show && item.show.images)) : (item.album && item.album.images);
-  var artist = isEp ? (item.show && item.show.name) : (item.artists || []).map(function (a) { return a.name; }).join(', ');
+  var artists = isEp ? (item.show ? [{ kind: 'show', id: item.show.id, name: item.show.name }] : [])
+    : (item.artists || []).map(function (a) { return { kind: 'artist', id: a.id, name: a.name }; });
 
   if (item.uri !== S.itemUri) {
     S.itemUri = item.uri;
     el.title.textContent = item.name || '';
-    el.artist.textContent = artist || '';
+    renderArtists(artists);
     var url = pickImage(images, 640);
     if (url !== S.coverUrl) setCover(url);
     checkLiked(item);
@@ -468,6 +469,31 @@ async function retryOnDevice(method, path, data) {
 function tap(node, fn) {
   node.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); fn(ev); });
 }
+
+// ---- Interpreten: antippen oeffnet die Kuenstler- bzw. Podcast-Seite in der Spotify-App ----
+function renderArtists(list) {
+  el.artist.textContent = '';
+  list.forEach(function (a, i) {
+    if (i) el.artist.appendChild(document.createTextNode(', '));
+    var node = document.createElement('span');
+    node.textContent = a.name || '';
+    if (a.id) {
+      node.className = 'artist-link';
+      node.dataset.kind = a.kind;
+      node.dataset.id = a.id;
+    }
+    el.artist.appendChild(node);
+  });
+}
+
+tap(el.artist, function (ev) {
+  var links = el.artist.querySelectorAll('.artist-link');
+  // Neben den Namen getippt: bei nur einem Interpreten trotzdem oeffnen
+  var link = (ev.target.closest && ev.target.closest('.artist-link')) || (links.length === 1 ? links[0] : null);
+  if (!link) return;
+  Deck.request({ type: 'spotifyOpen', kind: link.dataset.kind, id: link.dataset.id });
+  toast('Öffne „' + link.textContent + '“ in Spotify');
+});
 
 tap(el.play, function () {
   if (!S.conn) return;

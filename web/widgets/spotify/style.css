@@ -193,13 +193,19 @@ body.vinyl .sheen {
   overflow: hidden;
 }
 .artist {
-  margin-top: 1.2vmin;
+  /* Zeile auf Touch-Hoehe strecken (Interpreten sind antippbar), sichtbarer Abstand bleibt gleich */
+  --pad: max(0px, (var(--deck-touch, 56px) - 1.2em) / 2);
+  margin: calc(1.2vmin - var(--pad)) 0 calc(0px - var(--pad));
+  padding: var(--pad) 0;
+  line-height: 1.2;
   font-size: min(4.1vmin, 5.6cqw);
   opacity: .74;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.artist-link { cursor: pointer; border-radius: .4em; transition: color .15s; }
+.artist-link:active { color: var(--acc); text-decoration: underline; }
 
 /* Equalizer-Animation */
 .eq { display: inline-flex; align-items: flex-end; gap: .45vmin; height: 2.4vmin; flex: none; }

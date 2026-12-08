@@ -163,6 +163,21 @@ internal static class Program
         Check(await Eval(clock, "getComputedStyle(document.documentElement).getPropertyValue('--text-color').trim()") == "#ff0000", "Theme: --text-color aus den Einstellungen");
         Check(await Eval(clock, "String(Deck.standalone)") == "false", "Widget erkennt die Shell");
 
+        // Spotify: Interpret antippen bittet den Host, die Kuenstlerseite in der App zu oeffnen
+        {
+            widgetRequests.Clear();
+            await sp.ExecuteScriptAsync("""
+                renderArtists([{ kind: 'artist', id: '0OdUWJ0sBjDrqHygGUXeCF', name: 'A' }, { kind: 'artist', id: '1vCWHaC5f2uS3yhpwWbIA6', name: 'B' }]);
+                document.querySelectorAll('.artist-link')[1].click();
+                """);
+            await Task.Delay(400);
+            var open = widgetRequests.LastOrDefault()?["request"];
+            var artistText = await Eval(sp, "document.getElementById('artist').textContent");
+            Check(open?["type"]?.ToString() == "spotifyOpen" && open["kind"]?.ToString() == "artist" && open["id"]?.ToString() == "1vCWHaC5f2uS3yhpwWbIA6" && artistText == "A, B",
+                "Spotify: Interpret antippen oeffnet seine Seite in Spotify", open?.ToJsonString() ?? "keine Anfrage");
+            await sp.ExecuteScriptAsync("renderArtists([])");
+        }
+
         // Einheitliche Akzentfarbe (Allgemein): ersetzt den Standard, eine eigene Farbe des Widgets gewinnt
         {
             var accentCfg = config.DeepClone();

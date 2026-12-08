@@ -76,7 +76,7 @@ User widgets live outside the source code in `%APPDATA%\XeneonDeck\widgets\`.
 | `FolderWatcher.cs` | Watch folders, report changes in batches (live reload, user widgets) |
 | `AppIcon.cs` | Tray and window icon |
 | `Integrations/IHostIntegration.cs` | Interfaces `IHostIntegration` (one host function for widgets) and `IHostContext` |
-| `Integrations/HostIntegrations.cs` | Registration and the integrations Twitch, Discord, Spotify, window docking |
+| `Integrations/HostIntegrations.cs` | Registration and the integrations Twitch, Discord, Spotify (sign-in; widget request `spotifyOpen` with `kind` `artist` or `show` and a 22-character ID opens `spotify:<kind>:<id>`, without the app open.spotify.com in the browser), window docking |
 | `SecureStore.cs` | DPAPI encryption for tokens and secret settings |
 | `EdgeWindow.cs` | Borderless window on the Edge: never activates, cuts out holes, watchdog against Win+D |
 | `SettingsWindow.cs` | Settings window |
@@ -117,7 +117,7 @@ User widgets live outside the source code in `%APPDATA%\XeneonDeck\widgets\`.
 
 | Path | Purpose |
 |---|---|
-| `tests/XeneonDeck.Tests` | Unit tests (xUnit): `WidgetCatalog` (loading, serving, path escapes), `SecureStore`, `ConfigStore`, Discord (notifications, IDs, mentions), matching versions and domains between C# and JS |
+| `tests/XeneonDeck.Tests` | Unit tests (xUnit): `WidgetCatalog` (loading, serving, path escapes), `SecureStore`, `ConfigStore`, Discord (notifications, IDs, mentions), Spotify links (only real IDs), matching versions and domains between C# and JS |
 | `tests/XeneonDeck.WebTests` | End-to-end in a real WebView2 (window off screen): shell, widgets, user widget, migration, attacks from a widget, settings page. With `-- --screenshots <folder>` it instead saves images of the settings and of the system monitor at several tile sizes (`Screenshots.cs`). Needs a desktop, runs locally only. |
 | `tools/check-web.js` | Syntax of all scripts, JSON, `widget.json` against the schema (no dependencies) |
 | `tools/new-widget.ps1` | Create a new widget from `templates/widget` (`-User`: in the user widget folder) |
