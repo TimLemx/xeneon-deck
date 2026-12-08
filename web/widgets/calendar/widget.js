@@ -101,6 +101,7 @@
     sync.textContent = errs.length ? '⚠ Abgleich fehlgeschlagen' : data?.syncing ? 'Gleiche ab …' : '';
     sync.title = errs.join('\n');
     sync.classList.toggle('err', errs.length > 0);
+    $('btnReload').classList.toggle('busy', !!data?.syncing);
   }
 
   // ---------------------------------------------------------------- Monat
@@ -167,8 +168,9 @@
     } else if (t.closest('#sheetClose')) {
       $('sheet').hidden = true;
     } else if (t.closest('#mPrev')) { monthOffset = Math.max(0, monthOffset - 1); renderMonth(); }
+    else if (t.closest('#btnReload')) refresh(true);
     else if (t.closest('#mNext')) { monthOffset = Math.min(2, monthOffset + 1); renderMonth(); }
-    // Fokus nicht auf Knoepfen lassen (docs/DESIGN.md, Bedienung)
+    // Fokus nicht auf Knoepfen lassen (docs/DESIGN.md, "Interaction")
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   });
 
@@ -208,7 +210,8 @@
     renderMonth();
   }
 
-  function refresh() { Deck.request({ type: 'calendarRefresh' }); }
+  /** force: Knopf in der Kachel, gleicht ohne die Minutensperre des Hosts ab. */
+  function refresh(force) { Deck.request({ type: 'calendarRefresh', force: force === true }); }
 
   Deck.onSettings(() => {
     if (!refreshTimer) {

@@ -299,7 +299,7 @@ internal sealed class CalendarIntegration : IHostIntegration
     public bool HandleWidgetRequest(string widgetId, string type, JsonObject request)
     {
         if (type != "calendarRefresh") return false;
-        _service.Refresh();
+        _service.Refresh(force: request["force"] is JsonValue f && f.TryGetValue<bool>(out var b) && b);
         return true;
     }
 

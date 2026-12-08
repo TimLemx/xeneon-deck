@@ -9,13 +9,15 @@ namespace XeneonDeck;
 /// Kalenderkonten fuer Widgets mit "host": "calendar". Konten (CalDAV mit Benutzer/Passwort oder ICS-Links)
 /// liegen verschluesselt in calendar.json (DPAPI, ganze Datei). Passwoerter und ICS-Adressen verlassen den Host nie:
 /// Widgets bekommen nur Termine, die Einstellungen nur Name, Rechner und Benutzer.
-/// Abgeglichen wird, wenn ein Widget danach fragt (Deck.request calendarRefresh), hoechstens einmal pro Minute.
+/// Abgeglichen wird, wenn ein Widget danach fragt (Deck.request calendarRefresh), hoechstens einmal pro Minute;
+/// mit force (Knopf im Widget, Einstellungen) hoechstens alle 10 Sekunden.
 /// Alle oeffentlichen Methoden laufen auf dem UI-Thread.
 /// </summary>
 internal sealed class CalendarService : IDisposable
 {
     private static readonly string[] Palette = ["#7c9cff", "#ff7c9c", "#5fd3a0", "#ffb35c", "#b88cff", "#4fc3f7", "#f06292", "#aed581"];
     private static readonly TimeSpan MinInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MinForced = TimeSpan.FromSeconds(10);
 
     private readonly string _file;
     private readonly Func<HttpMessageHandler?> _handler;
@@ -126,11 +128,11 @@ internal sealed class CalendarService : IDisposable
 
     // ------------------------------------------------------------------ Abgleich
 
-    /// <summary>Alle Konten neu laden, wenn der letzte Abgleich mindestens eine Minute her ist (force: sofort).</summary>
+    /// <summary>Alle Konten neu laden, wenn der letzte Abgleich mindestens eine Minute her ist (force: zehn Sekunden).</summary>
     public void Refresh(bool force = false)
     {
         if (_sync != null || _accounts.Count == 0) return;
-        if (!force && DateTime.Now - _lastSync < MinInterval) return;
+        if (DateTime.Now - _lastSync < (force ? MinForced : MinInterval)) return;
         _lastSync = DateTime.Now;
         _sync = SyncAsync();
     }

@@ -23,6 +23,14 @@ body.paged .main, body.paged #pgMonth { padding-right: calc(var(--pad) + 14px); 
 .today span { font-size: max(var(--deck-fs-min), 3.6cqmin); color: var(--muted); }
 .today .sync { margin-left: auto; font-style: normal; font-size: var(--deck-fs-min); color: var(--muted); }
 .today .sync.err { color: #ff8a8a; }
+.reload {
+  align-self: center; width: var(--deck-touch); height: var(--deck-touch); margin: -10px -10px -10px 0; flex: none;
+  border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center;
+}
+.reload:active { background: var(--soft); }
+.reload svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.reload.busy svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* Eigener scrollbarer Bereich: scrollt zuerst, am Ende wechselt Wischen die Seite bzw. den Stapel (deck.js) */
 .list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; padding-bottom: 8px; }
