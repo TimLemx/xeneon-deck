@@ -163,6 +163,29 @@ internal static class Program
         Check(await Eval(clock, "getComputedStyle(document.documentElement).getPropertyValue('--text-color').trim()") == "#ff0000", "Theme: --text-color aus den Einstellungen");
         Check(await Eval(clock, "String(Deck.standalone)") == "false", "Widget erkennt die Shell");
 
+        // Einheitliche Akzentfarbe (Allgemein): ersetzt den Standard, eine eigene Farbe des Widgets gewinnt
+        {
+            var accentCfg = config.DeepClone();
+            accentCfg["accentColor"] = "#00ff00";
+            accentCfg["widgets"]!.AsArray().First(x => x!["id"]!.ToString() == "yt-1")!["settings"] = new JsonObject { ["accentColor"] = "#123456" };
+            core.PostWebMessageAsJson(new JsonObject
+            {
+                ["type"] = "config", ["config"] = accentCfg, ["manifests"] = manifests.DeepClone(),
+                ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 }, ["native"] = new JsonObject(),
+            }.ToJsonString());
+            await Task.Delay(600);
+            const string accent = "getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim()";
+            Check(await Eval(clock, accent) == "#00ff00", "Akzentfarbe: einheitliche Farbe aus „Allgemein“", await Eval(clock, accent));
+            Check(await Eval(yt, accent) == "#123456", "Akzentfarbe: eigene Farbe des Widgets bleibt", await Eval(yt, accent));
+            core.PostWebMessageAsJson(new JsonObject
+            {
+                ["type"] = "config", ["config"] = config.DeepClone(), ["manifests"] = manifests.DeepClone(),
+                ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 }, ["native"] = new JsonObject(),
+            }.ToJsonString());
+            await Task.Delay(600);
+            Check(await Eval(clock, accent) == "#7c9cff", "Akzentfarbe: ohne einheitliche Farbe wieder der Standard", await Eval(clock, accent));
+        }
+
         // System-Monitor: Host-Daten (data.sysmon) kommen ueber die Shell nur bei diesem Widget an
         if (Frame("sysmon") is { } sm)
         {
@@ -228,6 +251,12 @@ internal static class Program
             await cal.ExecuteScriptAsync("[...document.querySelectorAll('#list .ev')].find(e => e.textContent.includes('Zahnarzt')).click()");
             Check((await Eval(cal, "document.getElementById('sheet').hidden ? '' : document.getElementById('sheetBody').textContent")).Contains("Versichertenkarte"),
                 "Kalender: Antippen zeigt die Details");
+            widgetRequests.Clear();
+            await cal.ExecuteScriptAsync("document.getElementById('btnReload').click()");
+            await Task.Delay(300);
+            var reload = widgetRequests.LastOrDefault()?["request"];
+            Check(reload?["type"]?.ToString() == "calendarRefresh" && reload?["force"]?.GetValue<bool>() == true,
+                "Kalender: Knopf Aktualisieren fragt sofortigen Abgleich an", reload?.ToJsonString() ?? "keine Anfrage");
             Check(await Eval(clock, "String(document.body.textContent.includes('Zahnarzt'))") == "false", "Andere Widgets bekommen die Termine nicht");
         }
         else Check(false, "Kalender: laeuft auf eigener Origin");
@@ -390,6 +419,39 @@ internal static class Program
             "document.querySelector('#tabs .on').dataset.view)") == "general", "Warnung in der Statuszeile führt zu „Allgemein“");
         await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"layout\"]').click()");
         Check(await Eval(core, "String(!document.getElementById('viewLayout').hidden)") == "true", "Reiter zurück zu „Layout“");
+
+        // Einheitliche Akzentfarbe: Schalter unter „Allgemein“, im Widget „Einheitlich“ oder eigene Farbe
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"general\"]').click(); document.getElementById('gAccentOn').click()");
+        await Task.Delay(300);
+        var accentOn = settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["accentColor"]?.ToString();
+        Check(accentOn == "#7c9cff" && await Eval(core, "String(!!document.getElementById('gAccent'))") == "true",
+            "Allgemein: einheitliche Akzentfarbe einschalten", accentOn ?? "");
+        await core.ExecuteScriptAsync("""
+            const a = document.getElementById('gAccent'); a.value = '#00ff00'; a.dispatchEvent(new Event('input', { bubbles: true }));
+            document.querySelector('#tabs [data-view=layout]').click(); document.querySelector('#items [data-id=clock-1]')?.click();
+            """);
+        await Task.Delay(300);
+        const string clockAccent = "(() => { const i = document.querySelector('#inspector [data-prop=accentColor]'); return i.value + '|' + i.closest('.row').textContent; })()";
+        Check(await Eval(core, clockAccent) == "#00ff00|AkzentfarbeEinheitlich (Allgemein)", "Widget: Akzentfarbe „Einheitlich“", await Eval(core, clockAccent));
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("""
+            const i = document.querySelector('#inspector [data-prop=accentColor]'); i.value = '#ff00ff';
+            i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true }));
+            """);
+        await Task.Delay(300);
+        Check((await Eval(core, clockAccent)).StartsWith("#ff00ff|AkzentfarbeEigene Farbe"), "Widget: eigene Akzentfarbe bleibt möglich", await Eval(core, clockAccent));
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"general\"]').click()");
+        Check((await Eval(core, "document.getElementById('general').textContent")).Contains("1 Widget hat eine eigene Farbe"), "Allgemein: Hinweis auf Widgets mit eigener Farbe");
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=layout]').click(); document.querySelector('#inspector [data-accent-reset]').click()");
+        await Task.Delay(300);
+        var clockSettings = settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["widgets"]?.AsArray()
+            .First(w => w?["id"]?.ToString() == "clock-1")?["settings"]?.AsObject();
+        Check(clockSettings != null && !clockSettings.ContainsKey("accentColor") && (await Eval(core, clockAccent)).StartsWith("#00ff00|"),
+            "Widget: „Einheitlich“ entfernt die eigene Farbe", clockSettings?.ToJsonString() ?? "");
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"general\"]').click(); document.getElementById('gAccentOn').click(); document.querySelector('#tabs [data-view=layout]').click()");
+        await Task.Delay(300);
+        Check(settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["accentColor"] == null, "Allgemein: einheitliche Akzentfarbe ausschalten");
         await core.ExecuteScriptAsync("document.getElementById('btnAdd').click()");
         var menu = await Eval(core, "document.getElementById('addList').innerHTML");
         Check(menu.Contains("class=\"tag\">eigenes") && menu.Contains("menu-note"), "„+ Widget“: eigenes markiert, Hinweis auf nicht geladene");

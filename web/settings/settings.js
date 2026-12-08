@@ -544,6 +544,8 @@
   function showView(name) {
     $('viewLayout').hidden = name !== 'layout';
     $('viewGeneral').hidden = name !== 'general';
+    // Anzahl der Widgets mit eigener Akzentfarbe kann sich im Layout geaendert haben
+    if (name === 'general' && S.config) renderGeneral();
     var tabs = document.querySelectorAll('#tabs .tab');
     for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.view === name);
     window.scrollTo(0, 0);
@@ -673,6 +675,15 @@
     }
   }
 
+  /** Akzentfarbe eines Widgets, wenn unter "Allgemein" eine einheitliche Farbe gilt (own: eigener Wert oder undefined). */
+  function accentPropHtml(p, own) {
+    var mine = own !== undefined;
+    return '<div class="row"><label>' + esc(p.label || p.key) + '<span class="sub">' +
+      (mine ? 'Eigene Farbe' : 'Einheitlich (Allgemein)') + '</span></label>' +
+      (mine ? '<button class="btn small ghost" data-accent-reset title="Einheitliche Akzentfarbe aus „Allgemein“ verwenden">Einheitlich</button>' : '') +
+      '<input type="color" data-prop="' + esc(p.key) + '" value="' + esc(mine ? own : S.config.accentColor) + '"></div>';
+  }
+
   // Zustand des Virtual Stream Deck (vom Host)
   function nativeHtml(it) {
     var st = S.native[it.id] || {};
@@ -744,6 +755,7 @@
           // Boxen mit eigener Oberflaeche (Anmeldungen) wachsen beim Bedienen: volle Breite, sonst springen die Spalten um
           if (window.DeckSettingsTypes && DeckSettingsTypes[p.type]) cur.wide = true;
           var v = settings[p.key];
+          if (p.key === 'accentColor' && p.type === 'color' && S.config.accentColor) { cur.body += accentPropHtml(p, v); return; }
           if (v === undefined) v = p['default'];
           cur.body += propHtml(p, v);
         });
@@ -799,6 +811,8 @@
       it.settings = it.settings || {};
       it.settings[t.dataset.prop] = val;
       save(t.type === 'text' ? 300 : 80);
+      // Aus "Einheitlich" wird "Eigene Farbe" (erst nach dem Auswaehlen, sonst schliesst der Farbwaehler)
+      if (t.dataset.prop === 'accentColor' && S.config.accentColor && e.type === 'change') renderInspector();
     }
   }
   inspector.addEventListener('input', onInspectorInput);
@@ -815,6 +829,11 @@
         renderPreview(); updateItemList(); renderInspector();
         save(0);
       }
+      return;
+    }
+    if (t.hasAttribute('data-accent-reset')) {
+      var ait = selected();
+      if (ait && ait.settings) { delete ait.settings.accentColor; save(0); renderInspector(); }
       return;
     }
     if (t.dataset.pickWindow) {
@@ -877,7 +896,8 @@
 
       card('', 'Kacheln',
         '<div class="row"><label>Abstand</label>' + slider('gGap', 0, 48, 2, c.gap || 0, 'px') + '</div>' +
-        '<div class="row"><label>Eckenradius</label>' + slider('gRadius', 0, 60, 2, c.radius || 0, 'px') + '</div>') +
+        '<div class="row"><label>Eckenradius</label>' + slider('gRadius', 0, 60, 2, c.radius || 0, 'px') + '</div>' +
+        accentRows(c)) +
 
       card('cardOwn', 'Eigene Widgets', renderOwnWidgets()) +
 
@@ -895,6 +915,30 @@
       (S.devMode ? card('', 'Entwicklung',
         '<p class="lead">Änderungen in web/ werden sofort geladen.</p>' +
         '<div class="actions"><button class="btn" id="gDevEdge">DevTools Edge</button><button class="btn" id="gDevSettings">DevTools Einstellungen</button></div>') : '');
+  }
+
+  /** Widgets mit eigener Akzentfarbe (weichen von der einheitlichen ab). */
+  function ownAccentWidgets() {
+    return widgets().filter(function (w) { return w.settings && w.settings.accentColor !== undefined && hasAccent(w.type); });
+  }
+
+  function hasAccent(type) {
+    var m = manifest(type);
+    return !!(m && (m.properties || []).some(function (p) { return p.key === 'accentColor'; }));
+  }
+
+  /** Einheitliche Akzentfarbe: gilt fuer jedes Widget mit accentColor, das keine eigene Farbe hat. */
+  function accentRows(c) {
+    var on = !!c.accentColor, own = ownAccentWidgets().length;
+    var h = '<div class="row"><label>Einheitliche Akzentfarbe<span class="sub">' +
+      (on ? 'Für alle Widgets ohne eigene Farbe' : 'Aus: jedes Widget nutzt seine Standardfarbe') + '</span></label>' +
+      switchHtml('id="gAccentOn"', on) + '</div>';
+    if (!on) return h;
+    h += '<div class="row"><label>Akzentfarbe</label><input type="color" id="gAccent" value="' + esc(c.accentColor) + '"></div>';
+    if (own) h += '<div class="row"><label>' + (own === 1 ? '1 Widget hat' : own + ' Widgets haben') + ' eine eigene Farbe' +
+      '<span class="sub">Ändern lässt sie sich in den Eigenschaften des Widgets</span></label>' +
+      '<button class="btn small" id="gAccentAll">Alle angleichen</button></div>';
+    return h;
   }
 
   /** Eigene Widgets (%APPDATA%\XeneonDeck\widgets): Liste, nicht geladene mit Grund, Installieren aus ZIP. */
@@ -944,6 +988,7 @@
     if (t.id === 'gGap') { c.gap = Number(t.value); t.nextElementSibling.textContent = t.value + ' px'; save(60); }
     else if (t.id === 'gRadius') { c.radius = Number(t.value); t.nextElementSibling.textContent = t.value + ' px'; save(60); }
     else if (t.id === 'gBg') { c.background = t.value; save(80); }
+    else if (t.id === 'gAccent') { c.accentColor = t.value; save(80); }
     else if (t.id === 'gDim') { c.backgroundDim = Number(t.value); t.nextElementSibling.textContent = t.value + ' %'; save(60); }
     else if (t.id === 'gBlur') { c.backgroundBlur = Number(t.value); t.nextElementSibling.textContent = t.value + ' px'; save(60); }
   });
@@ -954,6 +999,10 @@
     else if (t.id === 'gMouse') { c.blockMouse = t.checked; save(0); }
     else if (t.id === 'gMouseBtn') { c.mouseButton = t.checked; save(0); renderGeneral(); }
     else if (t.id === 'gMouseCorner') { c.mouseButtonCorner = t.value; save(0); }
+    else if (t.id === 'gAccentOn') {
+      if (t.checked) c.accentColor = '#7c9cff'; else delete c.accentColor;
+      save(0); renderGeneral(); renderInspector();
+    }
     else if (t.id === 'gTop') { c.alwaysOnTop = t.checked; save(0); }
     else if (t.id === 'gAuto') send({ type: 'setAutostart', on: t.checked });
     else if (t.id === 'gTaskbar') send({ type: 'setTaskbarAllDisplays', on: t.checked });
@@ -974,6 +1023,11 @@
     }
     var add = e.target.closest('[data-add-widget]');
     if (add) { S.widgetMsg = null; addWidget(add.dataset.addWidget); renderGeneral(); return; }
+    if (e.target.id === 'gAccentAll') {
+      ownAccentWidgets().forEach(function (w) { delete w.settings.accentColor; });
+      save(0); renderGeneral(); renderInspector();
+      return;
+    }
     if (e.target.id === 'gWidgetZip') { S.widgetMsg = null; send({ type: 'installWidget' }); return; }
     if (e.target.id === 'gWidgetDir') { send({ type: 'openWidgetFolder' }); return; }
     if (e.target.id === 'gReload') send({ type: 'reloadEdge' });

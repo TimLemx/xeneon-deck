@@ -257,6 +257,8 @@
         var s = {};
         var m = state.manifests[w.type];
         if (m && m.properties) m.properties.forEach(function (p) { if (p.key) s[p.key] = p['default']; });
+        // Einheitliche Akzentfarbe (Allgemein) ersetzt den Standard, eine eigene Farbe des Widgets gewinnt
+        if (state.config.accentColor && 'accentColor' in s) s.accentColor = state.config.accentColor;
         var own = w.settings || {};
         for (var k in own) s[k] = own[k];
         return s;
