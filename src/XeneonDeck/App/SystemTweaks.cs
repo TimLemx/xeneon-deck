@@ -25,6 +25,24 @@ internal static class SystemTweaks
     }
 
     /// <summary>
+    /// Ein vorhandener Autostart-Eintrag zeigt auf diese EXE (z. B. nach dem Wechsel vom Debug-Build oder nach
+    /// dem Verschieben des Ordners). Nur fuer veroeffentlichte Versionen, nicht beim Entwickeln.
+    /// </summary>
+    public static void ClaimAutostart()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            if (key?.GetValue(RunName) is not string old || Environment.ProcessPath is not { } exe) return;
+            var command = $"\"{exe}\"";
+            if (string.Equals(old, command, StringComparison.OrdinalIgnoreCase)) return;
+            key.SetValue(RunName, command);
+            Log.Write($"Autostart von {old} auf {command} umgestellt");
+        }
+        catch (Exception ex) { Log.Write("Autostart nicht umgestellt: " + ex.Message); }
+    }
+
+    /// <summary>
     /// Windows-Einstellung "Taskleiste auf allen Anzeigen anzeigen". Aus = Taskleiste nur auf dem
     /// Hauptbildschirm, also nicht auf dem Edge. null = nie gesetzt (Windows-Standard).
     /// </summary>

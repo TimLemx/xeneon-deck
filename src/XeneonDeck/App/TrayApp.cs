@@ -3,6 +3,7 @@ using Microsoft.Win32;
 using XeneonDeck.Config;
 using XeneonDeck.Edge;
 using XeneonDeck.Integrations;
+using XeneonDeck.Update;
 using XeneonDeck.Web;
 using XeneonDeck.Widgets;
 
@@ -22,6 +23,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
     private readonly EdgeDisplay _display;
     private readonly IReadOnlyList<IHostIntegration> _integrations;
     private readonly HostState _state;
+    private readonly UpdateService _update;
     private readonly System.Windows.Forms.Timer _nativeTimer;
     private readonly FolderWatcher? _webWatcher;
     private readonly FolderWatcher? _userWidgetWatcher;
@@ -29,7 +31,8 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
     private WebLoginWindow? _webLogin;
     private bool _warnedMissing;
 
-    public TrayApp(EventWaitHandle showSettingsSignal)
+    /// <param name="updatedTo">Version, auf die gerade aktualisiert wurde (Meldung im Tray), sonst null.</param>
+    public TrayApp(EventWaitHandle showSettingsSignal, string? updatedTo = null)
     {
         _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
@@ -37,6 +40,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
         WebHost.WebRoot = webRoot;
         AppStatus.DevMode = isSource;
         Log.Write($"Start. Web-Ordner: {webRoot}{(isSource ? " (Quellordner, Live-Neuladen aktiv)" : "")}");
+        if (!isSource) SystemTweaks.ClaimAutostart();
 
         _config.SecretKeysOf = type => WidgetCatalog.SecretKeysOf(WidgetCatalog.Manifests[type]);
         _config.Load();
@@ -50,7 +54,10 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
 
         _integrations = HostIntegrations.Create(this);
         _display.Attach(_integrations);
-        _state = new HostState(_config, _display, _integrations);
+        _update = new UpdateService(_config, _ui);
+        _update.Changed += () => _settings?.Post(new JsonObject { ["type"] = "update", ["update"] = _update.Status() });
+        _update.Restarting += ExitApp;
+        _state = new HostState(_config, _display, _integrations, _update);
         // Discord meldet beim Sprechen sehr haeufig Aenderungen -> gebuendelt weitergeben
         _nativeTimer = new System.Windows.Forms.Timer { Interval = 60 };
         _nativeTimer.Tick += (_, _) => { _nativeTimer.Stop(); PushNative(); };
@@ -59,6 +66,8 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
 
         ApplyPlacement();
         if (_display.Screen == null) ShowSettings();
+        if (updatedTo != null)
+            _tray.ShowBalloonTip(5000, "Xeneon Deck", $"Auf Version {updatedTo} aktualisiert.", ToolTipIcon.Info);
 
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
@@ -237,6 +246,12 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
             case "removeWidget" when msg["widgetType"].Str() is { } removeType:
                 WidgetChanged(WidgetInstaller.Remove(removeType, WidgetCatalog.UserDir));
                 return true;
+            case "updateCheck":
+                _ = _update.CheckAsync();
+                return true;
+            case "updateInstall":
+                _ = _update.InstallAsync();
+                return true;
             case not null:
                 // Anmeldungen usw. der Integrationen (twitchConnect, discordConnect, spotifyConnect ...)
                 return _integrations.Any(i => i.HandleSettingsMessage(type, msg));
@@ -409,6 +424,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _nativeTimer.Dispose();
+        _update.Dispose();
         foreach (var i in _integrations) i.Dispose();
         _webWatcher?.Dispose();
         _userWidgetWatcher?.Dispose();

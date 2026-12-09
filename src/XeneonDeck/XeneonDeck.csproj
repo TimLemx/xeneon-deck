@@ -11,7 +11,8 @@
     <AssemblyName>XeneonDeck</AssemblyName>
     <RootNamespace>XeneonDeck</RootNamespace>
     <Product>Xeneon Deck</Product>
-    <Version>0.1.0</Version>
+    <!-- Lokale Builds sind 0.0.0 und aktualisieren sich nie selbst; Releases setzen die Version aus dem Tag (release.yml) -->
+    <Version>0.0.0</Version>
     <SatelliteResourceLanguages>de;en</SatelliteResourceLanguages>
     <!-- WebView2 bringt eine WPF-DLL mit, die wir nicht nutzen (harmloser WindowsBase-Versionskonflikt). -->
     <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>

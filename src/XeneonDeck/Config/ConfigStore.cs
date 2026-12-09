@@ -26,6 +26,9 @@ internal sealed class ConfigStore
     public bool MouseButton => Root["mouseButton"].Bool(true);
     public string? MouseButtonCorner => Root["mouseButtonCorner"].Str();
 
+    /// <summary>Neue Versionen von GitHub selbst installieren (Standard an).</summary>
+    public bool AutoUpdate => Root["autoUpdate"].Bool(true);
+
     /// <summary>Abstand zwischen den Kacheln in Edge-Pixeln (die Shell zieht ihn von jeder Kachel ab).</summary>
     public int Gap => Math.Max(0, Root["gap"].Int());
 

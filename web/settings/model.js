@@ -20,7 +20,9 @@
       extensions: [],
       native: {},
       // Eigene Widgets: Ordner, Typen, nicht geladene (mit Grund), letzte Meldung, laufendes Entfernen
-      widgetFolder: '', userWidgets: [], widgetProblems: [], widgetMsg: null, pendingRemove: null
+      widgetFolder: '', userWidgets: [], widgetProblems: [], widgetMsg: null, pendingRemove: null,
+      // Version und Updates (UpdateService.Status): active, busy, text, latest
+      version: '', update: null
     };
 
     // Raster = sichtbare Felder in der Vorschau (Standard 80 px -> 32 x 9 Felder auf 2560 x 720)

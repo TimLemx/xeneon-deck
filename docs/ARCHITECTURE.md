@@ -80,10 +80,10 @@ One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.E
 | File | Purpose |
 |---|---|
 | **`App/`** | Start and coordination |
-| `Program.cs` | Single instance. A second start opens the settings of the running instance. |
+| `Program.cs` | Single instance. A second start opens the settings of the running instance. With `--apply-update` it only runs the update helper ([Updates](#updates)). |
 | `TrayApp.cs` | Central hub: tray menu, settings window, routes messages of the shell and the settings, user widgets. Implements `IHostContext`. Knows no individual integration. |
 | `HostState.cs` | Builds the state messages: `config` for the shell, `state`/`status` for the settings, `native` (per widget, from `IHostIntegration.StateFor`) for both |
-| `SystemTweaks.cs` | Autostart, "taskbar on all displays" |
+| `SystemTweaks.cs` | Autostart (one entry per user; a released build moves an existing entry to its own EXE at start, a build from source does not), "taskbar on all displays" |
 | `AppIcon.cs` | Tray and window icon |
 | **`Core/`** | Building blocks without app logic |
 | `AppPaths.cs` | Paths (configuration, log, web folder) |
@@ -110,6 +110,11 @@ One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.E
 | **`Widgets/`** | |
 | `WidgetCatalog.cs` | Find widgets (bundled and user), manifests, secret properties, serve files per widget origin, `ApiVersion` |
 | `WidgetInstaller.cs` | Install a user widget from a ZIP (checks, protection against path escapes, replacing) and remove it |
+| **`Update/`** | Updating from GitHub releases ([Updates](#updates)) |
+| `UpdateService.cs` | Checks for a newer release (2 min after start, then every 6 h), downloads and installs it if `autoUpdate` is on or the user asks, status for the settings |
+| `GitHubRelease.cs` | Reads `/releases/latest`: version from the tag, the ZIP asset of this repository and its SHA-256 |
+| `UpdatePackage.cs` | Download, check size and SHA-256, unpack into the staging folder, check the content |
+| `UpdateApplier.cs` | The update helper: waits for the old process, swaps the files with a rollback, starts the new version |
 | **`Integrations/`** | Host functions for widgets, one folder each |
 | `IHostIntegration.cs` | One host function for widgets: state, requests, settings messages, settings info (`AddSettingsInfo`), placement (`Place`, `SwipeZones`) |
 | `IHostContext.cs` | What integrations may use from the host (UI thread, settings, `MoveTile`) |
@@ -158,12 +163,12 @@ One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.E
 
 | Path | Purpose |
 |---|---|
-| `tests/XeneonDeck.Tests` | Unit tests (xUnit): `WidgetCatalog` (loading, serving, path escapes), `SecureStore`, `ConfigStore`, Discord (notifications, IDs, mentions), Spotify links (only real IDs), matching versions and domains between C# and JS, code structure (`CodeStructureTests`: namespace = folder, one class per file, at most 500 lines, nothing outside `App/` uses `App/`) |
-| `tests/XeneonDeck.WebTests` | End-to-end in a real WebView2 (window off screen) against a simulated host (`TestHost.cs`): `ShellTests` (shell, widget origins, theme), `HostDataTests` (system monitor, calendar), `DiscordTests`, `IsolationTests` (storage per origin, attacks from a widget), `SettingsTests`. With `-- --screenshots <folder>` it instead saves images of the settings and of the system monitor at several tile sizes (`Screenshots.cs`). Needs a desktop, runs locally only. |
+| `tests/XeneonDeck.Tests` | Unit tests (xUnit): `WidgetCatalog` (loading, serving, path escapes), `SecureStore`, `ConfigStore`, Discord (notifications, IDs, mentions), Spotify links (only real IDs), updates (release check, SHA-256, ZIP path escapes, file swap with rollback), matching versions and domains between C# and JS, code structure (`CodeStructureTests`: namespace = folder, one class per file, at most 500 lines, nothing outside `App/` uses `App/`) |
+| `tests/XeneonDeck.WebTests` | End-to-end in a real WebView2 (window off screen) against a simulated host (`TestHost.cs`): `ShellTests` (shell, widget origins, theme), `HostDataTests` (system monitor, calendar), `DiscordTests`, `IsolationTests` (storage per origin, attacks from a widget), `SettingsTests` (including the „Updates“ card). With `-- --screenshots <folder>` it instead saves images of the settings and of the system monitor at several tile sizes (`Screenshots.cs`). Needs a desktop, runs locally only. |
 | `tools/check-web.js` | Syntax of all scripts, IIFE with `'use strict'`, at most 500 lines per script, JSON, `widget.json` against the schema, design rules of every widget (see [DESIGN.md](DESIGN.md#checked-automatically)); no dependencies |
 | `tools/new-widget.ps1` | Create a new widget from `templates/widget` (`-User`: in the user widget folder) |
 | `.github/workflows/ci.yml` | On every push: `check-web.js`, build with warnings as errors, unit tests |
-| `.github/workflows/release.yml` | On tag `vX.Y.Z`: self-contained single-file EXE plus `web/` as a ZIP, GitHub release |
+| `.github/workflows/release.yml` | On tag `vX.Y.Z`: self-contained single-file EXE plus `web/` as a ZIP, GitHub release (the ZIP is what [Updates](#updates) installs) |
 
 In a debug build `AppPaths.ResolveWebRoot` finds the `.sln` and uses the source folder `web/` directly (developer mode with live reload). In a published build `web/` sits next to the EXE.
 
@@ -180,6 +185,7 @@ In a debug build `AppPaths.ResolveWebRoot` finds the `.sln` and uses the source 
   "mouseButton": true, "mouseButtonCorner": "top-left",
   "backgroundMode": "wallpaper", "background": "#000000", "backgroundDim": 15, "backgroundBlur": 0,
   "gap": 12, "radius": 20, "grid": 80, "pages": 1,
+  "autoUpdate": true,           // install new releases from GitHub on its own and restart (default on)
   "accentColor": "#7c9cff",     // optional: shared accent colour, the shell uses it instead of the manifest default (settingsFor)
   "widgets": [
     {
@@ -197,7 +203,7 @@ In a debug build `AppPaths.ResolveWebRoot` finds the `.sln` and uses the source 
 
 Secret widget settings (properties with `"secret": true` and of type `spotify`) are stored encrypted in the file as `"dpapi:…"`. `ConfigStore` decrypts them on load. In memory and in the messages to the shell and the settings they are plain text.
 
-Other files: `twitch.json`, `discord.json` and `calendar.json` (all fully DPAPI-encrypted) as well as `widgets\` (user widgets) and `extensions\` in `%APPDATA%\XeneonDeck\`; also `log.txt`, `docks.json`, `extensions.json` and the WebView2 profile in `%LOCALAPPDATA%\XeneonDeck\`.
+Other files: `twitch.json`, `discord.json` and `calendar.json` (all fully DPAPI-encrypted) as well as `widgets\` (user widgets) and `extensions\` in `%APPDATA%\XeneonDeck\`; also `log.txt`, `docks.json`, `extensions.json`, the WebView2 profile and `update\` (staging folder of an update, removed at the next check) in `%LOCALAPPDATA%\XeneonDeck\`.
 
 ## Messages
 
@@ -230,11 +236,11 @@ Other files: `twitch.json`, `discord.json` and `calendar.json` (all fully DPAPI-
 
 ### Settings ↔ host
 
-Settings → host: `ready`, `saveConfig`, `setAutostart`, `setTaskbarAllDisplays`, `reloadEdge`, `devtools`, `showPage`, `webLogin`, `openExtension`, `openWidgetFolder`, `installWidget` (file picker in the host), `removeWidget` (`widgetType`), `spotifyConnect`/`spotifyCancel`, `twitchConnect`/`twitchWebLogin`/`twitchCancel`/`twitchDisconnect`, `discordConnect`/`discordDisconnect`, `calendarAdd` (`kind`, `name`, `url`, `user`, `password`)/`calendarRemove` (`account`)/`calendarRefresh`.
+Settings → host: `ready`, `saveConfig`, `setAutostart`, `setTaskbarAllDisplays`, `updateCheck`, `updateInstall`, `reloadEdge`, `devtools`, `showPage`, `webLogin`, `openExtension`, `openWidgetFolder`, `installWidget` (file picker in the host), `removeWidget` (`widgetType`), `spotifyConnect`/`spotifyCancel`, `twitchConnect`/`twitchWebLogin`/`twitchCancel`/`twitchDisconnect`, `discordConnect`/`discordDisconnect`, `calendarAdd` (`kind`, `name`, `url`, `user`, `password`)/`calendarRemove` (`account`)/`calendarRefresh`.
 
 `saveConfig` carries `config` with the `rev` the page last received; if the host changed the configuration in between, the host discards it and sends `state` again.
 
-Host → settings: `state` (everything, plus `widgetFolder`, `userWidgets`, `widgetProblems` with a reason per widget that did not load, and `integrations` with fixed info per integration from `IHostIntegration.AddSettingsInfo`, e.g. `spotify.redirectUri`), `widgetResult` (`ok`, `text`, `widgetType`, `updated`), `status` (only screen and state, without configuration), `native`, `spotifyResult`, `twitchProgress`, `twitchResult`, `discordResult`, `calendarResult` (`ok`, `text` or `error`).
+Host → settings: `state` (everything, plus `version`, `update`, `widgetFolder`, `userWidgets`, `widgetProblems` with a reason per widget that did not load, and `integrations` with fixed info per integration from `IHostIntegration.AddSettingsInfo`, e.g. `spotify.redirectUri`), `update` (`update`: `active`, `busy`, `text`, `latest`; the same object as in `state`), `widgetResult` (`ok`, `text`, `widgetType`, `updated`), `status` (only screen and state, without configuration), `native`, `spotifyResult`, `twitchProgress`, `twitchResult`, `discordResult`, `calendarResult` (`ok`, `text` or `error`).
 
 Settings messages that `TrayApp` does not know itself go to `IHostIntegration.HandleSettingsMessage` in turn. Replies such as `twitchResult` end up in `integrations.js` (`message`).
 
@@ -244,3 +250,14 @@ Settings messages that `TrayApp` does not know itself go to `IHostIntegration.Ha
 - **Gestures:** `deck.js` detects swipes inside the widget and reports them to the shell. Over areas that handle touch themselves (foreign windows, video players, browser overlays), `RawTouch` detects the gesture. For that, the shell reports those areas (`swipeZones`, `tapZones`).
 - **Native tiles:** for widgets with `"native"` the host computes the tiles itself (`ConfigStore.TileOf`, gap as in the shell) and passes them to every integration as `EdgeLayout` (`IHostIntegration.Place`, also on page changes; `null` when the Edge is missing). The integration for that `native` name puts its foreign window on top of the tile and parks it on other pages. The areas of these windows (`SwipeZones`) go to `RawTouch`, so swipes over them still change the page.
 - **Manifests** are read once by `WidgetCatalog` and cached. They are read again on every `ready` (reload of the shell or the settings), on changes in the user widget folder and, in developer mode, on changes in `web/`.
+
+## Updates
+
+`UpdateService` keeps a released build up to date with the GitHub releases of `TimLemx/xeneon-deck`. It is off while developing (`AppStatus.DevMode`) and in local builds, whose version is `0.0.0` (the csproj default; `release.yml` sets the version from the tag).
+
+1. **Check:** 2 minutes after the start, then every 6 hours, and on `updateCheck` from the settings: `GET https://api.github.com/repos/TimLemx/xeneon-deck/releases/latest` (no account, User-Agent `XeneonDeck/<version>`). `GitHubRelease.Parse` only accepts a non-prerelease tag `vX.Y.Z`, the asset `XeneonDeck-X.Y.Z-win-x64.zip` under `https://github.com/TimLemx/xeneon-deck/releases/download/vX.Y.Z/` and the SHA-256 GitHub reports for it (`digest`). A newer version is installed right away if `autoUpdate` is on (default), otherwise the settings offer it (`updateInstall`).
+2. **Download:** The program folder must be writable (not under "Program Files" without admin rights). `UpdatePackage` downloads the ZIP to `%LOCALAPPDATA%\XeneonDeck\update\`, checks size and SHA-256, unpacks it (entries outside the target folder abort) and checks that `XeneonDeck.exe` and `web/shell/index.html` are there.
+3. **Swap:** The running EXE is locked, so the new EXE does it: the old process starts it from the staging folder with `--apply-update <program folder> <pid> <version>` and quits normally (docked windows go back, mouse hook ends). The helper waits for the old process, renames every entry the new version brings (`XeneonDeck.exe`, `web`, `README.md`) to `*.old`, copies the new ones in and starts `XeneonDeck.exe --updated <version>`, which shows a tray message. Anything else in the program folder stays. If a step fails, the helper restores the old files and starts the old version.
+4. **Clean-up:** At the next check the new version deletes the staging folder and the `*.old` entries.
+
+Settings and data in `%APPDATA%\XeneonDeck` and `%LOCALAPPDATA%\XeneonDeck` are not touched. Errors only end up in the log and in the status text of the „Updates“ card; the next check tries again.

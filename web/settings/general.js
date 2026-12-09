@@ -1,6 +1,6 @@
 /*
  * Xeneon Deck – Einstellungen, Reiter „Allgemein“: Karten fuer Bildschirm, Maus, Hintergrund, Kacheln,
- * eigene Widgets, Windows, Erweiterungen. Wird von settings.js mit dem gemeinsamen api erzeugt (model.js).
+ * eigene Widgets, Windows, Updates, Erweiterungen. Wird von settings.js mit dem gemeinsamen api erzeugt (model.js).
  */
 (function () {
   'use strict';
@@ -57,6 +57,8 @@
           '<div class="row"><label>Mit Windows starten</label>' + switchHtml('id="gAuto"', S.autostart) + '</div>' +
           '<div class="row"><label>Taskleiste auf allen Bildschirmen<span class="sub">Aus: nur auf dem Hauptbildschirm' +
             (tb === null ? ' (jetzt: Windows-Standard)' : '') + '</span></label>' + switchHtml('id="gTaskbar"', tb !== false) + '</div>') +
+
+        card('cardUpdate', 'Updates', renderUpdate(c)) +
 
         (S.extensions.length ? card('', 'Browser-Erweiterungen',
           S.extensions.map(function (x) {
@@ -119,6 +121,18 @@
       return h;
     }
 
+    /** Version, Stand der Suche (UpdateService.Status), automatisch aktualisieren, Suchen/Installieren. */
+    function renderUpdate(c) {
+      var u = S.update || {}, off = u.busy ? ' disabled' : '';
+      var h = '<div class="row"><label>Version ' + esc(S.version) + '<span class="sub" id="gUpdText">' + esc(u.text || '') + '</span></label>' +
+        (u.active ? '<button class="btn small" id="gUpdCheck"' + off + '>Jetzt suchen</button>' : '') + '</div>';
+      if (!u.active) return h;
+      h += '<div class="row"><label>Automatisch aktualisieren<span class="sub">Neue Versionen von GitHub installieren und Xeneon Deck neu starten</span></label>' +
+        switchHtml('id="gAutoUpd"', c.autoUpdate !== false) + '</div>';
+      if (u.latest) h += '<div class="actions"><button class="btn primary" id="gUpdInstall"' + off + '>Version ' + esc(u.latest) + ' installieren und neu starten</button></div>';
+      return h;
+    }
+
     /** Antwort des Hosts auf Installieren/Entfernen. */
     function onWidgetResult(d) {
       var removed = d.ok && S.pendingRemove && S.pendingRemove === d.widgetType;
@@ -157,6 +171,7 @@
       else if (t.id === 'gTop') { c.alwaysOnTop = t.checked; save(0); }
       else if (t.id === 'gAuto') send({ type: 'setAutostart', on: t.checked });
       else if (t.id === 'gTaskbar') send({ type: 'setTaskbarAllDisplays', on: t.checked });
+      else if (t.id === 'gAutoUpd') { c.autoUpdate = t.checked; save(0); }
     });
     general.addEventListener('click', function (e) {
       var ext = e.target.closest('[data-ext]');
@@ -181,6 +196,8 @@
       }
       if (e.target.id === 'gWidgetZip') { S.widgetMsg = null; send({ type: 'installWidget' }); return; }
       if (e.target.id === 'gWidgetDir') { send({ type: 'openWidgetFolder' }); return; }
+      if (e.target.id === 'gUpdCheck') { send({ type: 'updateCheck' }); return; }
+      if (e.target.id === 'gUpdInstall') { send({ type: 'updateInstall' }); return; }
       if (e.target.id === 'gDevEdge') send({ type: 'devtools', target: 'edge' });
       else if (e.target.id === 'gDevSettings') send({ type: 'devtools', target: 'settings' });
     });

@@ -152,5 +152,47 @@ internal static class SettingsTests
         var shown = settingsMessages.FirstOrDefault(m => m["type"]?.ToString() == "showPage")?["index"]?.ToString();
         Check(order.StartsWith("saveConfig,showPage") && savedPages == (before + 1).ToString() && shown == before.ToString(),
             "Neue Seite: Konfiguration vor dem Sprung, Sprung auf die neue Seite", $"{order} pages={savedPages} index={shown}");
+
+        await UpdatesAsync(t);
+    }
+
+    /// <summary>Karte „Updates“: Stand vom Host (UpdateService.Status), Suchen, Installieren, automatisch aus.</summary>
+    private static async Task UpdatesAsync(TestHost t)
+    {
+        var core = t.Core;
+        var settingsMessages = t.SettingsMessages;
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"general\"]').click()");
+        const string card = "document.getElementById('cardUpdate').textContent";
+        var text = await Eval(core, card);
+        Check(text.Contains("Version 1.0.0") && text.Contains("Aktuell") && await Eval(core, "String(!document.getElementById('gUpdInstall'))") == "true",
+            "Updates: Version und Stand, ohne neue Version kein Installieren-Knopf", text);
+
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.getElementById('gUpdCheck').click()");
+        await Task.Delay(200);
+        Check(settingsMessages.Any(m => m["type"]?.ToString() == "updateCheck"), "Updates: „Jetzt suchen“ schickt updateCheck");
+
+        core.PostWebMessageAsJson("""{ "type": "update", "update": { "active": true, "busy": true, "text": "Suche nach einer neuen Version…" } }""");
+        await Task.Delay(200);
+        Check(await Eval(core, "String(document.getElementById('gUpdCheck').disabled)") == "true", "Updates: während der Suche ist der Knopf aus");
+
+        core.PostWebMessageAsJson("""{ "type": "update", "update": { "active": true, "busy": false, "text": "Version 2.0.0 ist verfügbar.", "latest": "2.0.0" } }""");
+        await Task.Delay(200);
+        Check((await Eval(core, "document.getElementById('status').textContent")).Contains("Version 2.0.0 verfügbar"), "Updates: Hinweis in der Statuszeile");
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.getElementById('gUpdInstall').click()");
+        await Task.Delay(200);
+        Check(settingsMessages.Any(m => m["type"]?.ToString() == "updateInstall"), "Updates: Installieren schickt updateInstall");
+
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.getElementById('gAutoUpd').click()");
+        await Task.Delay(300);
+        var auto = settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["autoUpdate"]?.ToString();
+        Check(auto == "false", "Updates: „Automatisch aktualisieren“ aus wird gespeichert", auto ?? "");
+
+        core.PostWebMessageAsJson("""{ "type": "update", "update": { "active": false, "busy": false, "text": "Nur in veröffentlichten Versionen." } }""");
+        await Task.Delay(200);
+        Check(await Eval(core, "String(!document.getElementById('gUpdCheck') && !document.getElementById('gAutoUpd'))") == "true",
+            "Updates: beim Entwickeln nur der Hinweis, keine Knöpfe");
     }
 }

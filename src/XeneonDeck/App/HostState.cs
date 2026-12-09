@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using XeneonDeck.Config;
 using XeneonDeck.Edge;
 using XeneonDeck.Integrations;
+using XeneonDeck.Update;
 using XeneonDeck.Web;
 using XeneonDeck.Widgets;
 
@@ -11,7 +12,7 @@ namespace XeneonDeck.App;
 /// Baut die Nachrichten mit dem Host-Zustand: "config" fuer die Shell, "state" und "status" fuer die Einstellungen,
 /// "native" (Zustand der Integrationen je Widget) fuer beide. Aufbau: docs/ARCHITECTURE.md, Abschnitt "Messages".
 /// </summary>
-internal sealed class HostState(ConfigStore config, EdgeDisplay edge, IReadOnlyList<IHostIntegration> integrations)
+internal sealed class HostState(ConfigStore config, EdgeDisplay edge, IReadOnlyList<IHostIntegration> integrations, UpdateService update)
 {
     /// <summary>Alles, was die Shell zum Aufbauen braucht.</summary>
     public JsonObject ForEdge() => new()
@@ -44,7 +45,8 @@ internal sealed class HostState(ConfigStore config, EdgeDisplay edge, IReadOnlyL
             {
                 ["id"] = e.Id, ["name"] = e.Name, ["hasOptions"] = e.Options != null,
             }).ToArray()),
-            ["version"] = Application.ProductVersion.Split('+')[0],
+            ["version"] = UpdateService.CurrentText,
+            ["update"] = update.Status(),
             ["integrations"] = info,
             ["native"] = Native(),
             ["widgetFolder"] = WidgetCatalog.UserDir,

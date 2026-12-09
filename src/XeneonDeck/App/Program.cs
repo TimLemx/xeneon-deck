@@ -1,3 +1,5 @@
+using XeneonDeck.Update;
+
 namespace XeneonDeck.App;
 
 internal static class Program
@@ -9,8 +11,15 @@ internal static class Program
     private const string ShowSettingsEvent = @"Local\XeneonDeck.ShowSettings";
 
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        // Neue Version aus dem Zwischenordner: Programm austauschen und neu starten, sonst nichts
+        if (args.Length > 0 && args[0] == UpdateApplier.Arg)
+        {
+            UpdateApplier.Run(args);
+            return;
+        }
+
         using var mutex = new Mutex(true, MutexName, out bool firstInstance);
         if (!firstInstance)
         {
@@ -38,6 +47,8 @@ internal static class Program
         };
 
         ApplicationConfiguration.Initialize();
-        Application.Run(new TrayApp(showSettings));
+        // Nach einem Update startet der Helfer das Programm mit "--updated <Version>"
+        var updatedTo = args.Length > 1 && args[0] == UpdateApplier.UpdatedArg ? args[1] : null;
+        Application.Run(new TrayApp(showSettings, updatedTo));
     }
 }

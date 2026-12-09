@@ -305,6 +305,7 @@
     // Ruhig, solange alles passt; Warnungen sind Knoepfe und fuehren zur passenden Karte unter "Allgemein"
     var np = S.widgetProblems.length, html = '';
     if (np) html += '<button class="pill warn" data-goto="cardOwn" title="Details unter „Allgemein → Eigene Widgets“"><i></i>' + np + (np === 1 ? ' Widget' : ' Widgets') + ' nicht geladen</button>';
+    if (S.update && S.update.latest && !S.update.busy) html += '<button class="pill" data-goto="cardUpdate"><i></i>Version ' + esc(S.update.latest) + ' verfügbar</button>';
     if (S.devMode) html += '<span class="pill" title="Änderungen in web/ werden sofort geladen"><i></i>Entwicklermodus</span>';
     html += edge
       ? '<span class="pill ok" title="' + esc(edge.id.replace(/^\\\\\.\\/, '')) + ' · ' + edge.w + '×' + edge.h + '"><i></i>Edge verbunden · ' +
@@ -335,7 +336,9 @@
         S.widgetFolder = d.widgetFolder || '';
         S.userWidgets = d.userWidgets || [];
         S.widgetProblems = d.widgetProblems || [];
-        $('version').textContent = 'Version ' + (d.version || '');
+        S.version = d.version || '';
+        S.update = d.update || null;
+        $('version').textContent = 'Version ' + S.version;
         if (S.sel && !selected()) S.sel = null;
         if (!S.sel) {
           var first = widgets()[0];
@@ -355,6 +358,10 @@
         S.canvas = cv;
         if (canvasChanged && !preview.dragging()) renderPreview();
         renderStatus();
+      } else if (d.type === 'update') {
+        S.update = d.update || null;
+        renderStatus();
+        if (S.config) general.render();
       } else if (d.type === 'widgetResult') {
         general.onWidgetResult(d);
       } else {
