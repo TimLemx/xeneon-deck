@@ -70,14 +70,12 @@
     /**
      * Daten dauerhaft speichern, getrennt je Widget-Instanz. Jeder Widget-Typ hat eigenen localStorage,
      * den sich aber alle Instanzen dieses Typs teilen – deshalb mit der Instanz-Id im Schluessel.
-     * Erst ab onSettings benutzen. legacyKey (optional): alter Schluessel, falls es noch keinen eigenen Wert gibt.
+     * Erst ab onSettings benutzen.
      */
-    load: function (key, fallback, legacyKey) {
+    load: function (key, fallback) {
       try {
         var v = localStorage.getItem(storeKey(key));
         if (v !== null) return JSON.parse(v);
-        var old = legacyKey ? localStorage.getItem(legacyKey) : null;
-        if (old !== null) { try { return JSON.parse(old); } catch (x) { return old; } }
       } catch (e) { }
       return fallback;
     },

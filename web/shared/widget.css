@@ -1,5 +1,6 @@
 /*
- * Xeneon Deck – Grundgeruest fuer Widgets (optional). Doku: docs/WIDGETS.md
+ * Xeneon Deck – Grundlage fuer jedes Widget (Pflicht fuer mitgelieferte Widgets, tools/check-web.js prueft das).
+ * Regeln: docs/DESIGN.md, Einbinden: docs/WIDGETS.md
  *
  *   <html lang="de" data-deck-theme>
  *   <link rel="stylesheet" href="/shared/widget.css">
@@ -8,20 +9,38 @@
  * - html/body sind transparent: Der Windows-Hintergrund und der Glas-Effekt der Shell scheinen durch.
  * - .deck-bg ist die eigene Hintergrundebene; ihre Deckkraft kommt aus der Eigenschaft "transparency".
  * - Die Farben kommen per data-deck-theme automatisch aus textColor / accentColor / backgroundColor.
+ * - Widgets nehmen die Variablen unten statt eigener Farben, Schriftgroessen und Abstaende.
  */
 :root {
+  /* Theme (data-deck-theme setzt sie aus den Eigenschaften) */
   --text-color: #ffffff;
   --accent-color: #7c9cff;
-  --bg-color: #000000;
+  --bg-color: #0b1526;
   --bg-opacity: .6;
   --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+
   /* Mindestgroessen auf dem Edge (183 ppi, ca. 60 cm Abstand). Begruendung: docs/DESIGN.md */
   --deck-fs-min: 16px;    /* kleinste Schrift: Beschriftungen, Einheiten */
   --deck-fs-value: 22px;  /* Werte, Listeneintraege */
   --deck-touch: 56px;     /* kleinste Touch-Flaeche */
+
+  /* Abgeleitete Farben: nur aus dem Theme, keine eigenen Farbwerte */
+  --deck-muted: color-mix(in srgb, var(--text-color) 58%, transparent);     /* Nebeninfos */
+  --deck-line: color-mix(in srgb, var(--text-color) 10%, transparent);      /* Trennlinien, Spuren */
+  --deck-surface: color-mix(in srgb, var(--text-color) 8%, transparent);    /* Flaechen, Zeilen */
+  --deck-surface-strong: color-mix(in srgb, var(--text-color) 14%, transparent);   /* Knoepfe, gewaehlt */
+  --deck-pressed: color-mix(in srgb, var(--text-color) 24%, transparent);   /* :active */
+  --deck-danger: #ff5d5d;   /* Warnungen und Fehler, nur wenn wirklich etwas nicht stimmt */
+  --deck-shadow: 0 2px 10px rgba(0, 0, 0, .45);
+
+  /* Abstaende und Ecken, wachsen mit der Kachel */
+  --deck-gap: clamp(6px, 1.4vmin, 14px);
+  --deck-pad: clamp(12px, 3vmin, 28px);
+  --deck-radius: clamp(8px, 2.5vmin, 20px);
 }
 
-*, *::before, *::after { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
 
 html, body {
   margin: 0;
@@ -65,10 +84,12 @@ body {
   font: inherit;
   font-weight: 600;
   color: var(--text-color);
-  background: color-mix(in srgb, var(--text-color) 12%, transparent);
+  font-size: max(var(--deck-fs-min), 1em);
+  background: var(--deck-surface-strong);
   cursor: pointer;
   transition: transform .12s ease, background .12s ease;
 }
-.deck-btn:active { transform: scale(.94); background: color-mix(in srgb, var(--text-color) 24%, transparent); }
-.deck-btn.accent { background: var(--accent-color); }
+.deck-btn:active { transform: scale(.94); background: var(--deck-pressed); }
+.deck-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.deck-btn.accent, .deck-btn.on { background: var(--accent-color); }
 

@@ -1,30 +1,27 @@
 using System.Text.Json.Nodes;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using XeneonDeck.Integrations.Sysmon;
+using XeneonDeck.Widgets;
+
+using static XeneonDeck.WebTests.TestHost;
 
 namespace XeneonDeck.WebTests;
 
 /// <summary>
 /// Bilder der Einstellungsseite fuer die Gestaltung, ohne die App und ohne echte Konfiguration:
 ///   dotnet run --project tests/XeneonDeck.WebTests -c Release -- --screenshots &lt;ordner&gt;
-/// Spielt einen typischen Host-Zustand nach (zwei Seiten, Stapel, freier Bereich, eigenes und kaputtes Widget)
+/// Spielt einen typischen Host-Zustand nach (zwei Seiten, Stapel, eigenes und kaputtes Widget)
 /// und speichert PNGs in mehreren Fenstergroessen und Auswahlzustaenden.
 /// </summary>
 internal static class Screenshots
 {
-    private const string Deck = "https://deck.xeneon.example";
-
     public static async Task RunAsync(Form form, WebView2 web, string temp, string outDir)
     {
         Directory.CreateDirectory(outDir);
-        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(temp, "profile"));
-        await web.EnsureCoreWebView2Async(env);
-        var core = web.CoreWebView2;
+        var core = await ConnectAsync(web, temp);
         var frames = new List<CoreWebView2Frame>();
         core.FrameCreated += (_, e) => frames.Add(e.Frame);
-        core.SetVirtualHostNameToFolderMapping(WebHost.Host, WebHost.WebRoot, CoreWebView2HostResourceAccessKind.Allow);
-        core.AddWebResourceRequestedFilter("https://*." + WidgetCatalog.Domain + "/*", CoreWebView2WebResourceContext.All);
-        core.WebResourceRequested += (_, e) => e.Response = WebHost.WidgetResponse(env, new Uri(e.Request.Uri));
         core.Settings.AreDefaultScriptDialogsEnabled = false;
 
         // Antwort auf "ready": Zustand fuer die Einstellungen bzw. Konfiguration fuer die Shell
@@ -43,7 +40,7 @@ internal static class Screenshots
             await Task.Delay(400);
             if (full)
             {
-                var sh = int.Parse(Unwrap(await core.ExecuteScriptAsync("String(document.documentElement.scrollHeight)")));
+                var sh = int.Parse(await Eval(core, "String(document.documentElement.scrollHeight)"));
                 form.ClientSize = new Size(w, Math.Min(sh, 4000));
                 await Task.Delay(400);
             }
@@ -275,7 +272,7 @@ internal static class Screenshots
         ["native"] = new JsonObject(),
     };
 
-    /// <summary>Typischer Zustand wie TrayApp.PushStateToSettings.</summary>
+    /// <summary>Typischer Zustand wie HostState.ForSettings.</summary>
     private static JsonObject State() => new()
     {
         ["type"] = "state",
@@ -290,8 +287,7 @@ internal static class Screenshots
                 { "id": "tw-1", "type": "twitch", "x": 1360, "y": 0, "w": 720, "h": 720, "stack": "yt-1", "settings": {} },
                 { "id": "dc-1", "type": "discord", "x": 0, "y": 0, "w": 800, "h": 720, "page": 1, "settings": {} },
                 { "id": "eigen-1", "type": "zz-eigen", "x": 800, "y": 0, "w": 640, "h": 720, "page": 1, "settings": {} },
-                { "id": "cal-1", "type": "calendar", "x": 1440, "y": 0, "w": 1120, "h": 720, "page": 1, "settings": { "calendars": ["b2-feiertage"] } } ],
-              "reserved": [ { "id": "area-1", "name": "Stream Deck", "x": 2080, "y": 0, "w": 480, "h": 720 } ] }
+                { "id": "cal-1", "type": "calendar", "x": 1440, "y": 0, "w": 1120, "h": 720, "page": 1, "settings": { "calendars": ["b2-feiertage"] } } ] }
             """),
         ["manifests"] = WidgetCatalog.Manifests.DeepClone(),
         ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 },
@@ -301,7 +297,7 @@ internal static class Screenshots
         ["edgeScreen"] = @"\\.\DISPLAY2",
         ["autostart"] = true, ["taskbarAllDisplays"] = false, ["devMode"] = false,
         ["extensions"] = new JsonArray(new JsonObject { ["id"] = "abc", ["name"] = "uBlock Origin", ["hasOptions"] = true }),
-        ["native"] = new JsonObject { ["cal-1"] = new JsonObject { ["calendar"] = CalendarSettingsFake() } }, ["version"] = "0.2.0", ["redirectUri"] = "http://127.0.0.1:8888/callback",
+        ["native"] = new JsonObject { ["cal-1"] = new JsonObject { ["calendar"] = CalendarSettingsFake() } }, ["version"] = "0.2.0", ["integrations"] = new JsonObject { ["spotify"] = new JsonObject { ["redirectUri"] = "http://127.0.0.1:8888/callback" } },
         ["widgetFolder"] = WidgetCatalog.UserDir,
         ["userWidgets"] = new JsonArray("zz-eigen"),
         ["widgetProblems"] = new JsonArray(new JsonObject
@@ -310,15 +306,4 @@ internal static class Screenshots
             ["reason"] = "Keine index.html im Ordner. Jedes Widget braucht eine index.html neben der widget.json.",
         }),
     };
-
-    private static string Unwrap(string json) => JsonNode.Parse(json) is JsonValue v && v.TryGetValue<string>(out var s) ? s : json;
-
-    private static Task Navigate(CoreWebView2 core, string url)
-    {
-        var done = new TaskCompletionSource();
-        void Handler(object? s, CoreWebView2NavigationCompletedEventArgs e) { core.NavigationCompleted -= Handler; done.TrySetResult(); }
-        core.NavigationCompleted += Handler;
-        core.Navigate(url);
-        return done.Task;
-    }
 }

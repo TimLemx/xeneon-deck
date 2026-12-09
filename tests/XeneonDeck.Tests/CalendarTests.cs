@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using XeneonDeck.Integrations.Calendar;
 
 namespace XeneonDeck.Tests;
 

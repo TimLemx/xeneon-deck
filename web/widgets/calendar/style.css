@@ -3,10 +3,10 @@
  * Breit (body.wide): Monat links neben der Liste. Sonst Liste auf Seite 1, Monat auf Seite 2 (body.paged).
  */
 :root {
-  --muted: color-mix(in srgb, var(--text-color) 58%, transparent);
-  --line: color-mix(in srgb, var(--text-color) 10%, transparent);
-  --soft: color-mix(in srgb, var(--text-color) 6%, transparent);
-  --pad: clamp(12px, 3vmin, 28px);
+  --muted: var(--deck-muted);
+  --line: var(--deck-line);
+  --soft: var(--deck-surface);
+  --pad: var(--deck-pad);
 }
 
 .pages { position: absolute; inset: 0; }
@@ -22,7 +22,7 @@ body.paged .main, body.paged #pgMonth { padding-right: calc(var(--pad) + 14px); 
 .today b { font-size: max(var(--deck-fs-value), 7cqmin); font-weight: 700; line-height: 1.1; }
 .today span { font-size: max(var(--deck-fs-min), 3.6cqmin); color: var(--muted); }
 .today .sync { margin-left: auto; font-style: normal; font-size: var(--deck-fs-min); color: var(--muted); }
-.today .sync.err { color: #ff8a8a; }
+.today .sync.err { color: var(--deck-danger); }
 .reload {
   align-self: center; width: var(--deck-touch); height: var(--deck-touch); margin: -10px -10px -10px 0; flex: none;
   border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center;
@@ -69,7 +69,7 @@ body.wide .month { flex: 0 0 min(52%, 120cqh); border-right: 1px solid var(--lin
 .m-head b { font-size: max(var(--deck-fs-value), 6cqmin); font-weight: 700; text-transform: capitalize; }
 .m-nav {
   width: var(--deck-touch); height: var(--deck-touch); border: 0; border-radius: 50%; background: transparent; color: inherit;
-  font: 600 30px/1 var(--font); cursor: pointer;
+  font-family: inherit; font-weight: 600; font-size: 30px; line-height: 1; cursor: pointer;
 }
 .m-nav:active { background: var(--soft); }
 .m-nav:disabled { opacity: .25; }

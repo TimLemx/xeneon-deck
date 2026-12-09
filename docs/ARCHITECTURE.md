@@ -7,9 +7,10 @@ Xeneon Deck has three layers that only talk to each other through JSON messages:
 │ TrayApp  ── controls everything, routes messages              │
 │   ├─ EdgeWindow      full-screen window on the Edge (WebView2)│
 │   ├─ SettingsWindow  settings on the main monitor             │
-│   ├─ Services: MouseGuard, RawTouch, StreamDeckDock, WindowDock│
+│   ├─ Services: MouseGuard, RawTouch, ConfigStore, WebHost     │
 │   └─ Integrations (IHostIntegration): Twitch, Discord,        │
-│      Spotify, window docking, system monitor, calendar        │
+│      Spotify, Stream Deck, window docking, system monitor,    │
+│      calendar                                                 │
 └───────▲───────────────────────────────────────▲───────────────┘
         │ chrome.webview.postMessage            │
 ┌───────┴──────── web/shell ───────┐   ┌────────┴── web/settings ──┐
@@ -29,17 +30,16 @@ The pages are served under virtual addresses (`WebHost`):
 |---|---|---|---|
 | `https://deck.xeneon.example` | Shell, settings | Folder `web/` (WebView2 folder mapping) | Send messages to the host (`chrome.webview`) |
 | `https://<type>.widgets.xeneon.example` | One per widget type | Only `/shared/*` and `/widgets/<type>/*`, served by `WidgetCatalog.ResolveFile` | Only `postMessage` to the shell via `deck.js` |
-| `https://widgets.xeneon.example` | Old shared widget origin | Only `/shared/migrate.html` (migration) | – |
 | `https://host.xeneon.example` | – | `/wallpaper`: background image | – |
 
-The widget domain appears in three places that must stay identical (a unit test checks this): `WidgetCatalog.Domain`, `WIDGET_DOMAIN` in `web/shell/index.html` and `iconUrl` in `web/settings/settings.js`. The widget origins are deliberately not mapped to a folder with `SetVirtualHostNameToFolderMapping`.
+The widget domain appears in three places that must stay identical (a unit test checks this): `WidgetCatalog.Domain`, `WIDGET_DOMAIN` in `web/shell/shell.js` and `iconUrl` in `web/settings/model.js`. The widget origins are deliberately not mapped to a folder with `SetVirtualHostNameToFolderMapping`.
 
 So each widget type has its own `localStorage` and can reach neither the data nor the files of another type. A widget cannot load another widget's files under its own origin (otherwise foreign code would run with its data).
 
 Who talks to whom:
 - The host only accepts messages from `deck.xeneon.example` (`WebMessageReceived` checks `Source`).
 - The shell only accepts messages from a tile if they come from that tile's iframe and from the origin of its type.
-- `deck.js` and `migrate.html` only talk to the top-level window on `deck.xeneon.example` (`window.parent === window.top`, `location.ancestorOrigins[0]`). If a widget embeds another widget or `migrate.html` itself, they do not answer.
+- `deck.js` only talks to the top-level window on `deck.xeneon.example` (`window.parent === window.top`, `location.ancestorOrigins[0]`). If a widget embeds another widget, the embedded one does not answer.
 
 All WebViews share one profile in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
 
@@ -47,7 +47,15 @@ All WebViews share one profile in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
 
 **Widget API version:** `WidgetCatalog.ApiVersion` (C#) and `Deck.version` (`deck.js`) are equal and are raised when widgets may rely on something new. A unit test checks that both match.
 
-**Migrating old data** (`web/shell/index.html`, `startMigration`): widget data used to live in the `localStorage` of the shell or of the shared origin `widgets.xeneon.example`. On the first start the shell collects it (`deck:migrate-export` to `migrate.html` on the old origin), assigns each key to a type (`deck:<id>:…` via the configuration, old keys such as `ytVolume` or `spw.*` via the tables `LEGACY_KEYS`/`LEGACY_PREFIXES`; add new old storage locations there), writes them to the type's origin with `deck:migrate-import` and then deletes the old data (`deck:migrate-clear`). Only then do the widgets start. Marker: `deck:storage-moved-v2` in the shell's `localStorage`. If the migration does not finish within 8 s, the widgets start anyway and it is retried on the next start.
+## Rules for the code structure
+
+These keep the host and the web side small and predictable. `tools/check-web.js` enforces the web rules marked *(checked)*; everything else is checked in review.
+
+- **One feature, one place.** Everything a widget needs from Windows (sign-in, data, docked windows) lives in its own `IHostIntegration` under `Integrations/`. `TrayApp` knows no individual integration: it hands every integration the requests and settings messages, `EdgeDisplay` hands them the layout (`Place`) and collects swipe areas (`SwipeZones`), `HostState` collects their state (`StateFor`) and settings info (`AddSettingsInfo`). Every file sits in the folder of its area and the namespace follows the folder (see [Host](#host-srcxeneondeck)); a new file goes straight into the right folder. Larger services get their own subfolder (`Integrations/Discord/` → `XeneonDeck.Integrations.Discord`), split into separate classes with one task each. One class per file; only small records and exceptions that belong to one class may stay in its file (`CalEvent` in `ICalendar.cs`, `CalendarException` in `CalDavClient.cs`; a unit test checks the rules for C#, `check-web.js` the length of scripts). No `partial` classes to split a file (`partial` only where `[GeneratedRegex]` needs it); if a class grows past roughly 500 lines, its responsibilities are too many. The same applies to JavaScript: a widget or page that grows past roughly 500 lines is split into ES modules (widgets) or factory files with a shared `api` object (settings).
+- **Configuration only through `ConfigStore`.** It normalizes on load (`Normalize`: drops broken entries, clamps numbers), and it is the only writer of `config.json`. Host changes go through `Update`, which raises `rev`. A `saveConfig` from the settings carries the `rev` it is based on; `Replace` rejects it if the host changed the file in between (then the host sends the current state again).
+- **Safe JSON reads** only through the helpers in `Json.cs` (`Str`, `Bool`, `Num`, `Int`, `Rect`), not through hand-written `TryGetValue`/`GetValue` chains.
+- **No dead code, no migrations for versions nobody runs.** When a data format changes, migrate in `ConfigStore.Normalize` and remove the migration once all released versions are past it.
+- **Web:** classic scripts are wrapped in `(function () { 'use strict'; … })();` *(checked)*. Shared behaviour belongs in `deck.js` or `widget.css`, not copied into widgets. Every bundled widget builds on `widget.css` and follows [DESIGN.md](DESIGN.md) *(checked)*.
 
 ## Files
 
@@ -55,7 +63,7 @@ All WebViews share one profile in `%LOCALAPPDATA%\XeneonDeck\WebView2`.
 src/XeneonDeck/      C# host: tray, Edge window, mouse lock, touch, window docking, integrations
 web/shell/           UI on the Edge
 web/settings/        Settings
-web/shared/          deck.js (widget API), widget.css, widget.schema.json, migrate.html
+web/shared/          deck.js (widget API), widget.css, widget.schema.json
 web/widgets/         Bundled widgets: clock, spotify, weather, calendar, twitch, youtube, discord, streamdeck, window, sysmon
 templates/widget/    Template for new widgets
 tools/               new-widget.ps1, check-web.js
@@ -67,59 +75,92 @@ User widgets live outside the source code in `%APPDATA%\XeneonDeck\widgets\`.
 
 ### Host (`src/XeneonDeck/`)
 
+One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.Edge`, `Integrations/Discord/` → `XeneonDeck.Integrations.Discord`). `XeneonDeck.Core` is a global using (csproj), every other namespace is imported explicitly. Dependencies point inwards: `App/` uses all other areas, no other area uses `App/` (checked by a unit test).
+
 | File | Purpose |
 |---|---|
+| **`App/`** | Start and coordination |
 | `Program.cs` | Single instance. A second start opens the settings of the running instance. |
-| `TrayApp.cs` | Central hub: tray menu, screen detection, messages web ↔ host, placement of the Stream Deck and docked windows. Implements `IHostContext` for the integrations. |
-| `WidgetCatalog.cs` | Find widgets (bundled and user), manifests, serve files per widget origin, `ApiVersion` |
-| `WidgetInstaller.cs` | Install a user widget from a ZIP (checks, protection against path escapes, replacing) and remove it |
-| `FolderWatcher.cs` | Watch folders, report changes in batches (live reload, user widgets) |
+| `TrayApp.cs` | Central hub: tray menu, settings window, routes messages of the shell and the settings, user widgets. Implements `IHostContext`. Knows no individual integration. |
+| `HostState.cs` | Builds the state messages: `config` for the shell, `state`/`status` for the settings, `native` (per widget, from `IHostIntegration.StateFor`) for both |
+| `SystemTweaks.cs` | Autostart, "taskbar on all displays" |
 | `AppIcon.cs` | Tray and window icon |
-| `Integrations/IHostIntegration.cs` | Interfaces `IHostIntegration` (one host function for widgets) and `IHostContext` |
-| `Integrations/HostIntegrations.cs` | Registration and the integrations Twitch, Discord, Spotify (sign-in; widget request `spotifyOpen` with `kind` `artist` or `show` and a 22-character ID opens `spotify:<kind>:<id>`, without the app open.spotify.com in the browser), window docking |
+| **`Core/`** | Building blocks without app logic |
+| `AppPaths.cs` | Paths (configuration, log, web folder) |
+| `Log.cs` | Log file in `%LOCALAPPDATA%\XeneonDeck` |
+| `AppStatus.cs` | `DevMode` and `Exiting`, set by `TrayApp`, read by windows and WebView2 setup |
+| `Json.cs` | Safe reads from `JsonNode` (`Str`, `Bool`, `Num`, `Int`, `Rect`) |
+| `FolderWatcher.cs` | Watch folders, report changes in batches (live reload, user widgets) |
+| `Native.cs` | P/Invoke shared by several classes |
+| **`Config/`** | |
+| `ConfigStore.cs` | Load, normalize and save `config.json` (`Replace` with `rev` check, `Update` for host changes), helpers for reading widget settings (`Setting`, `TileOf`) |
 | `SecureStore.cs` | DPAPI encryption for tokens and secret settings |
-| `EdgeWindow.cs` | Borderless window on the Edge: never activates, cuts out holes, watchdog against Win+D |
-| `SettingsWindow.cs` | Settings window |
-| `WebHost.cs` | Shared WebView2 environment, virtual hosts (including serving the widget origins), extensions, navigation lock |
-| `ConfigStore.cs` | Load/save/migrate `config.json`, helpers for reading widget settings |
-| `AppPaths.cs` | Paths and `Log` |
+| **`Edge/`** | Everything on the Edge screen |
+| `EdgeDisplay.cs` | Finds the Edge screen and aligns everything on it: Edge window, mouse lock, mouse button, `RawTouch` gestures and their zones, wallpaper, current page, `EdgeLayout` for the integrations |
+| `EdgeWindow.cs` | Borderless window on the Edge: never activates, watchdog against Win+D |
+| `BrowserOverlay.cs` | Separate WebView2 on top of a tile (for YouTube) |
 | `MouseGuard.cs` | Low-level mouse hook: keeps the mouse off the Edge, touch passes through |
 | `MouseButton.cs` | Round button in a corner: allow/lock the mouse |
 | `RawTouch.cs` | Reads touch system-wide to detect gestures over foreign windows |
-| `StreamDeckDock.cs` | Find the Virtual Stream Deck and put it into its tile |
-| `WindowDock.cs` | Dock any window into a tile |
-| `SystemMonitor.cs` | Readings for the system monitor: PDH (CPU, GPU load) and NVML (NVIDIA), only measures while a widget asks |
-| `CalendarService.cs` | Calendar accounts (encrypted in `calendar.json`), sync on request of the widgets, state for widgets (events only) and settings (without secrets) |
-| `CalDav.cs` | CalDAV client (find calendars, events in a time range) and ICS download; https only, credentials only to the same domain |
-| `ICalendar.cs` | Parse iCalendar, time zones, expand recurrences (RRULE, EXDATE, RECURRENCE-ID) |
-| `BrowserOverlay.cs` | Separate WebView2 on top of a tile (for YouTube) |
-| `WebLoginWindow.cs` | Normal window with keyboard for signing in within the shared profile |
-| `TwitchService.cs`, `DiscordService.cs`, `SpotifyConnect.cs` | Sign-in and data for the respective widgets |
-| `DiscordIpc.cs` | Transport to the Discord client: named pipe, framing, request/response by nonce |
 | `WallpaperService.cs` | Read the Windows wallpaper of the Edge monitor |
-| `SystemTweaks.cs` | Autostart, "taskbar on all displays" |
-| `Native.cs` | P/Invoke |
+| **`Web/`** | WebView2 |
+| `WebHost.cs` | Shared WebView2 environment, virtual hosts (including serving the widget origins), extensions, navigation lock |
+| `SettingsWindow.cs` | Settings window |
+| `WebLoginWindow.cs` | Normal window with keyboard for signing in within the shared profile |
+| **`Widgets/`** | |
+| `WidgetCatalog.cs` | Find widgets (bundled and user), manifests, secret properties, serve files per widget origin, `ApiVersion` |
+| `WidgetInstaller.cs` | Install a user widget from a ZIP (checks, protection against path escapes, replacing) and remove it |
+| **`Integrations/`** | Host functions for widgets, one folder each |
+| `IHostIntegration.cs` | One host function for widgets: state, requests, settings messages, settings info (`AddSettingsInfo`), placement (`Place`, `SwipeZones`) |
+| `IHostContext.cs` | What integrations may use from the host (UI thread, settings, `MoveTile`) |
+| `EdgeLayout.cs` | Records `EdgeLayout`/`EdgeTile`: tiles in screen coordinates for `Place` |
+| `HostIntegrations.cs` | The list of all integrations (the only place that names them) |
+| `<Name>/<Name>Integration.cs` | One integration per folder: `Twitch`, `Discord`, `Spotify` (sign-in; widget request `spotifyOpen` with `kind` `artist` or `show` and a 22-character ID opens `spotify:<kind>:<id>`, without the app open.spotify.com in the browser; settings info: the redirect URI), `StreamDeck` (places the Virtual Stream Deck, fits its tile via `MoveTile`), `Window` (docked windows with a 64 px bar), `Sysmon`, `Calendar` |
+| `Twitch/TwitchService.cs`, `Spotify/SpotifyConnect.cs` | Sign-in and data for the respective widgets |
+| `StreamDeck/StreamDeckDock.cs` | Find the Virtual Stream Deck and put it into its tile |
+| `Window/WindowDock.cs` | Dock any window into a tile |
+| `Sysmon/SystemMonitor.cs` | Readings for the system monitor, only measures while a widget asks |
+| `Sysmon/SystemSampler.cs`, `Pdh.cs`, `Nvml.cs` | One reading (CPU, RAM, GPU, network); Windows performance counters (PDH); NVIDIA (NVML) |
+| `Calendar/CalendarService.cs` | Calendar accounts (encrypted in `calendar.json`), sync on request of the widgets, state for widgets (events only) and settings (without secrets) |
+| `Calendar/CalDavClient.cs` | CalDAV client (find calendars, events in a time range) and ICS download; https only, credentials only to the same domain |
+| `Calendar/ICalendar.cs` | Parse iCalendar, time zones, expand recurrences (RRULE, EXDATE, RECURRENCE-ID) |
+| `Discord/` | Discord client over RPC: |
+| `Discord/DiscordService.cs` | Entry point for `DiscordIntegration`: connect, sign in, connection loop, routes commands and events to the parts below, assembles their state |
+| `Discord/DiscordSession.cs` | What the parts share: pipe, account, signed-in user, lock, change notification |
+| `Discord/DiscordAccount.cs` | App credentials, OAuth tokens, remembered volumes; encrypted `discord.json` |
+| `Discord/DiscordIpc.cs` | Transport to the Discord client: named pipe, framing, request/response by nonce |
+| `Discord/VoiceChannel.cs` | Own voice channel: members, speaking, mute/deafen, volume per person, ping |
+| `Discord/ChannelBrowser.cs` | Server list, channel picker with live occupancy, home page |
+| `Discord/TextChannels.cs` | Text channels of a server: "new" and "@" |
+| `Discord/Notifications.cs` | Direct messages and mentions; "read in Discord" via the window title |
+| `Discord/VoiceChat.cs` | Text chat of the own voice channel |
+| `Discord/DiscordFormat.cs`, `DiscordWindow.cs` | Helpers: IDs, avatars, names; the Discord window (bring to front, open link, parse title) |
 
 ### Web (`web/`)
 
 | Path | Purpose |
 |---|---|
-| `shell/index.html` | UI on the Edge: creates the widgets as iframes, pages, stacks, gestures |
-| `settings/settings.js` | Settings: tab „Layout“ (preview, items, inspector with properties from `widget.json`) and „Allgemein“ (General, cards) |
+| `shell/index.html`, `shell.css`, `shell.js` | UI on the Edge: creates the widgets as iframes, pages, stacks, gestures |
+| `settings/model.js` | Settings state (`S`), connection to the host, helpers for widgets, pages and stacks; creates the `api` object all other parts share (`DeckSettingsModel()`) |
+| `settings/settings.js` | Connects the parts; tab „Layout“: item list, context menu, add/remove, pages, status line, messages from the host |
+| `settings/preview.js` | Preview of the Edge: drag, resize, snap, arrow keys (`DeckSettingsPreview(api)`) |
+| `settings/inspector.js` | Properties of the selected widget: position, stack, properties from `widget.json`, tile (`DeckSettingsInspector(api)`) |
+| `settings/general.js` | Tab „Allgemein“ (General): cards for screen, mouse, background, tiles, widgets (`DeckSettingsGeneral(api)`) |
 | `settings/integrations.js` | Custom property types with their own UI (sign-in boxes for Spotify, Twitch, Discord), registered in `DeckSettingsTypes` |
 | `shared/deck.js` | Bridge for widgets (see [WIDGETS.md](WIDGETS.md)) |
-| `shared/migrate.html` | Moves `localStorage` data between origins (`deck:migrate-export`, `-import`, `-clear`), for the shell only |
-| `shared/widget.css` | Base styles for widgets: transparent page, `.deck-bg`, `.deck-btn`, minimum sizes from [DESIGN.md](DESIGN.md) |
+| `shared/widget.css` | Base for every widget: transparent page, font, `.deck-bg`, `.deck-btn`, minimum sizes and design tokens from [DESIGN.md](DESIGN.md) |
 | `shared/widget.schema.json` | Schema for `widget.json` |
 | `widgets/<type>/` | The bundled widgets (`index.html`, `widget.js`, `style.css`, `widget.json`, `icon.svg`) |
+| `widgets/spotify/*.js` | ES modules: `widget.js` (settings, connection, start), `state.js`, `ui.js`, `api.js` (tokens, Web API), `player.js` (playback, progress, buttons, like), `cover.js`, `volume.js`, `library.js` (playlists and songs) |
+| `widgets/discord/*.js` | ES modules: `widget.js` (host state, header, buttons), `shared.js`, `format.js` (Discord markdown), `view.js` (tabs), `channels.js`, `home.js`, `chat.js`, `notes.js`, `members.js` |
 
 ### Tests and tools
 
 | Path | Purpose |
 |---|---|
-| `tests/XeneonDeck.Tests` | Unit tests (xUnit): `WidgetCatalog` (loading, serving, path escapes), `SecureStore`, `ConfigStore`, Discord (notifications, IDs, mentions), Spotify links (only real IDs), matching versions and domains between C# and JS |
-| `tests/XeneonDeck.WebTests` | End-to-end in a real WebView2 (window off screen): shell, widgets, user widget, migration, attacks from a widget, settings page. With `-- --screenshots <folder>` it instead saves images of the settings and of the system monitor at several tile sizes (`Screenshots.cs`). Needs a desktop, runs locally only. |
-| `tools/check-web.js` | Syntax of all scripts, JSON, `widget.json` against the schema (no dependencies) |
+| `tests/XeneonDeck.Tests` | Unit tests (xUnit): `WidgetCatalog` (loading, serving, path escapes), `SecureStore`, `ConfigStore`, Discord (notifications, IDs, mentions), Spotify links (only real IDs), matching versions and domains between C# and JS, code structure (`CodeStructureTests`: namespace = folder, one class per file, at most 500 lines, nothing outside `App/` uses `App/`) |
+| `tests/XeneonDeck.WebTests` | End-to-end in a real WebView2 (window off screen) against a simulated host (`TestHost.cs`): `ShellTests` (shell, widget origins, theme), `HostDataTests` (system monitor, calendar), `DiscordTests`, `IsolationTests` (storage per origin, attacks from a widget), `SettingsTests`. With `-- --screenshots <folder>` it instead saves images of the settings and of the system monitor at several tile sizes (`Screenshots.cs`). Needs a desktop, runs locally only. |
+| `tools/check-web.js` | Syntax of all scripts, IIFE with `'use strict'`, at most 500 lines per script, JSON, `widget.json` against the schema, design rules of every widget (see [DESIGN.md](DESIGN.md#checked-automatically)); no dependencies |
 | `tools/new-widget.ps1` | Create a new widget from `templates/widget` (`-User`: in the user widget folder) |
 | `.github/workflows/ci.yml` | On every push: `check-web.js`, build with warnings as errors, unit tests |
 | `.github/workflows/release.yml` | On tag `vX.Y.Z`: self-contained single-file EXE plus `web/` as a ZIP, GitHub release |
@@ -132,7 +173,8 @@ In a debug build `AppPaths.ResolveWebRoot` finds the `.sln` and uses the source 
 
 ```jsonc
 {
-  "version": 2,                 // migrations in ConfigStore.Migrate
+  "version": 2,
+  "rev": 14,                    // raised by every host change; a saveConfig with an older rev is rejected
   "display": "auto",            // or a device name, e.g. "\\\\.\\DISPLAY2"
   "blockMouse": true, "alwaysOnTop": false,
   "mouseButton": true, "mouseButtonCorner": "top-left",
@@ -147,10 +189,11 @@ In a debug build `AppPaths.ResolveWebRoot` finds the `.sln` and uses the source 
       "stack": "spotify-1",                   // optional: lies in this widget's stack
       "settings": { "use24h": true }          // only values changed by the user
     }
-  ],
-  "reserved": []                // old "free areas": still cut out, but no longer created
+  ]
 }
 ```
+
+`ConfigStore.Normalize` runs on every load: it drops widgets without `id`/`type` or with a duplicate `id`, keeps geometry as whole numbers (`page` 0–11, `w`/`h` at least 1) and clamps `pages` (1–12), `gap` (0–200) and `grid` (10–720).
 
 Secret widget settings (properties with `"secret": true` and of type `spotify`) are stored encrypted in the file as `"dpapi:…"`. `ConfigStore` decrypts them on load. In memory and in the messages to the shell and the settings they are plain text.
 
@@ -159,8 +202,6 @@ Other files: `twitch.json`, `discord.json` and `calendar.json` (all fully DPAPI-
 ## Messages
 
 ### Widget ↔ shell (`window.postMessage` between widget and shell origin)
-
-During migration, the shell and `migrate.html` also exchange: `deck:migrate-ready`, `deck:migrate-export` → `deck:migrate-items`, `deck:migrate-import`/`deck:migrate-clear` → `deck:migrate-done`.
 
 | Direction | `type` | Content |
 |---|---|---|
@@ -178,20 +219,22 @@ During migration, the shell and `migrate.html` also exchange: `deck:migrate-read
 | Direction | `type` | Content |
 |---|---|---|
 | Shell → host | `ready` | Shell loaded |
-| | `page` | `index`: current page (parks the Stream Deck and windows) |
+| | `page` | `index`: current page (every integration gets a new `Place`, docked windows on other pages are parked) |
 | | `widgetRequest` | `widgetId`, `request` → `TrayApp.HandleWidgetRequest` → integrations |
 | | `browser` | Position and visibility of a browser overlay |
 | | `swipeZones`, `tapZones` | Screen areas for `RawTouch` |
 | Host → shell | `config` | `config`, `manifests`, `canvas`, `wallpaper`, `native` |
-| | `native` | State per widget id: `{ <integration>: … }` from `IHostIntegration.StateFor`, directly for the Stream Deck |
+| | `native` | State per widget id: `{ <integration name>: … }` from `IHostIntegration.StateFor` (e.g. `streamdeck`, `window`, `discord`) |
 | | `swipe`, `vswipe`, `tap` | Gestures detected by `RawTouch` |
 | | `showPage` | Show a page (chosen in the settings) |
 
 ### Settings ↔ host
 
-Settings → host: `ready`, `saveConfig`, `setAutostart`, `setTaskbarAllDisplays`, `reloadEdge`, `devtools`, `openUrl`, `showPage`, `webLogin`, `openExtension`, `openWidgetFolder`, `installWidget` (file picker in the host), `removeWidget` (`widgetType`), `spotifyConnect`/`spotifyCancel`, `twitchConnect`/`twitchWebLogin`/`twitchCancel`/`twitchDisconnect`, `discordConnect`/`discordDisconnect`, `calendarAdd` (`kind`, `name`, `url`, `user`, `password`)/`calendarRemove` (`account`)/`calendarRefresh`, `log`.
+Settings → host: `ready`, `saveConfig`, `setAutostart`, `setTaskbarAllDisplays`, `reloadEdge`, `devtools`, `showPage`, `webLogin`, `openExtension`, `openWidgetFolder`, `installWidget` (file picker in the host), `removeWidget` (`widgetType`), `spotifyConnect`/`spotifyCancel`, `twitchConnect`/`twitchWebLogin`/`twitchCancel`/`twitchDisconnect`, `discordConnect`/`discordDisconnect`, `calendarAdd` (`kind`, `name`, `url`, `user`, `password`)/`calendarRemove` (`account`)/`calendarRefresh`.
 
-Host → settings: `state` (everything, plus `widgetFolder`, `userWidgets` and `widgetProblems` with a reason per widget that did not load), `widgetResult` (`ok`, `text`, `widgetType`, `updated`), `status` (only screen and state, without configuration), `native`, `spotifyResult`, `twitchProgress`, `twitchResult`, `discordResult`, `calendarResult` (`ok`, `text` or `error`).
+`saveConfig` carries `config` with the `rev` the page last received; if the host changed the configuration in between, the host discards it and sends `state` again.
+
+Host → settings: `state` (everything, plus `widgetFolder`, `userWidgets`, `widgetProblems` with a reason per widget that did not load, and `integrations` with fixed info per integration from `IHostIntegration.AddSettingsInfo`, e.g. `spotify.redirectUri`), `widgetResult` (`ok`, `text`, `widgetType`, `updated`), `status` (only screen and state, without configuration), `native`, `spotifyResult`, `twitchProgress`, `twitchResult`, `discordResult`, `calendarResult` (`ok`, `text` or `error`).
 
 Settings messages that `TrayApp` does not know itself go to `IHostIntegration.HandleSettingsMessage` in turn. Replies such as `twitchResult` end up in `integrations.js` (`message`).
 
@@ -199,5 +242,5 @@ Settings messages that `TrayApp` does not know itself go to `IHostIntegration.Ha
 
 - **Focus:** `EdgeWindow` has `WS_EX_NOACTIVATE`. Tapping does not activate it, games keep the focus. When the mouse is unlocked, the window may become active (keyboard).
 - **Gestures:** `deck.js` detects swipes inside the widget and reports them to the shell. Over areas that handle touch themselves (foreign windows, video players, browser overlays), `RawTouch` detects the gesture. For that, the shell reports those areas (`swipeZones`, `tapZones`).
-- **Native tiles:** for widgets with `"native"` the host computes the tile itself (`ConfigStore.TileOf`, gap as in the shell) and puts the foreign window on top of it. On other pages it is parked out of the way.
+- **Native tiles:** for widgets with `"native"` the host computes the tiles itself (`ConfigStore.TileOf`, gap as in the shell) and passes them to every integration as `EdgeLayout` (`IHostIntegration.Place`, also on page changes; `null` when the Edge is missing). The integration for that `native` name puts its foreign window on top of the tile and parks it on other pages. The areas of these windows (`SwipeZones`) go to `RawTouch`, so swipes over them still change the page.
 - **Manifests** are read once by `WidgetCatalog` and cached. They are read again on every `ready` (reload of the shell or the settings), on changes in the user widget folder and, in developer mode, on changes in `web/`.

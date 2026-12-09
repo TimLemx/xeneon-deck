@@ -3,27 +3,28 @@
 <head>
   <meta charset="UTF-8">
   <title>YouTube</title>
-  <script src="/shared/deck.js"></script>
+  <link rel="stylesheet" href="/shared/widget.css">
   <link rel="stylesheet" href="style.css">
+  <script src="/shared/deck.js"></script>
 </head>
 <body>
-  <div class="bg"></div>
+  <div class="deck-bg"></div>
   <div class="bar">
-    <div class="logo"><svg viewBox="0 0 28 20"><rect width="28" height="20" rx="6" fill="var(--accent-color)"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg>YouTube</div>
-    <button class="b" data-cmd="back" title="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <button class="b" data-cmd="forward" title="Vor"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-    <button class="b" data-cmd="reload" title="Neu laden"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg></button>
+    <div class="logo"><svg viewBox="0 0 28 20"><rect width="28" height="20" rx="6" fill="var(--accent-color)"/><path d="M11 5.5v9l8-4.5z" fill="var(--text-color)"/></svg><span class="logo-txt">YouTube</span></div>
+    <button class="deck-btn" data-cmd="back" title="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="deck-btn" data-cmd="forward" title="Vor"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button class="deck-btn" data-cmd="reload" title="Neu laden"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg></button>
     <span class="spacer"></span>
     <div class="vol">
-      <button class="b" id="mute" title="Stumm"></button>
-      <button class="b" id="volDown" title="Leiser"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button class="deck-btn" id="mute" title="Stumm"></button>
+      <button class="deck-btn" id="volDown" title="Leiser"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
       <input type="range" id="volume" min="0" max="100" step="1">
-      <button class="b" id="volUp" title="Lauter"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+      <button class="deck-btn" id="volUp" title="Lauter"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
       <output id="volOut"></output>
     </div>
-    <button class="b" data-go="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span class="lbl">Start</span></button>
-    <button class="b" data-go="subs"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M6 4h12M10 11v6l5-3z"/></svg><span class="lbl">Abos</span></button>
-    <button class="b" data-go="later"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="lbl">Später</span></button>
+    <button class="deck-btn" data-go="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span class="lbl">Start</span></button>
+    <button class="deck-btn" data-go="subs"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M6 4h12M10 11v6l5-3z"/></svg><span class="lbl">Abos</span></button>
+    <button class="deck-btn" data-go="later"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="lbl">Später</span></button>
   </div>
   <div id="view">YouTube wird geladen …</div>
 

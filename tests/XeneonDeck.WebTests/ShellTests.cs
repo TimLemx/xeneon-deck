@@ -1,0 +1,107 @@
+using System.Text.Json.Nodes;
+using Microsoft.Web.WebView2.Core;
+using XeneonDeck.Widgets;
+using static XeneonDeck.WebTests.Program;
+using static XeneonDeck.WebTests.TestHost;
+
+namespace XeneonDeck.WebTests;
+
+/// <summary>1) Shell: Widgets auf eigener Origin, Dateien, Einstellungen und Theme, Spotify-Interpret, einheitliche Akzentfarbe. False, wenn Widgets fehlen.</summary>
+internal static class ShellTests
+{
+    public static async Task<bool> RunAsync(TestHost t)
+    {
+        var core = t.Core;
+        var config = t.Config;
+        var manifests = t.Manifests;
+        var widgetRequests = t.WidgetRequests;
+        CoreWebView2Frame? Frame(string type) => t.Frame(type);
+
+        // 1) Shell starten
+        t.Frames.Clear();
+        await Navigate(core, Deck + "/shell/index.html");
+        await Task.Delay(4000);
+
+        var srcs = await Eval(core, "JSON.stringify([...document.querySelectorAll('#stage iframe')].map(f => f.src))");
+        Check(srcs.Contains("https://zz-eigen.widgets.xeneon.example/widgets/zz-eigen/index.html"), "Shell: eigenes Widget auf eigener Origin", srcs);
+        var dom = await Eval(core, "(() => { try { return String(document.querySelector('#stage iframe').contentDocument); } catch (e) { return e.name; } })()");
+        Check(dom is "SecurityError" or "null", "Shell kommt nicht an das DOM eines Widgets", dom);
+
+        await t.FindFramesAsync();
+
+        foreach (var type in new[] { "youtube", "clock", "spotify", "zz-eigen" })
+        {
+            var f = Frame(type);
+            Check(f != null, $"{type}: laeuft auf {WidgetCatalog.OriginOf(type)}");
+        }
+        if (Frame("clock") is not { } clock || Frame("youtube") is not { } yt || Frame("spotify") is not { } sp || Frame("zz-eigen") is not { } eigen) return false;
+
+        // Ausgelagerte Dateien der mitgelieferten Widgets werden ueber die Widget-Origin geladen
+        foreach (var (type, f) in new[] { ("youtube", yt), ("clock", clock), ("spotify", sp) })
+        {
+            var loaded = await Eval(f, "JSON.stringify(performance.getEntriesByType('resource').filter(e => /\\/(widget\\.js|style\\.css)$/.test(e.name)).map(e => e.name.split('/').pop() + ':' + e.responseStatus).sort())");
+            Check(loaded == "[\"style.css:200\",\"widget.js:200\"]", $"{type}: style.css und widget.js geladen", loaded);
+        }
+
+        // Einstellungen, Theme, API-Version
+        Check(await Eval(eigen, "Deck.id") == "eigen-1", "Eigenes Widget: Deck.id");
+        Check(await Eval(eigen, "document.getElementById('title').textContent") == "Hallo Test", "Eigenes Widget: Einstellungen kommen an");
+        Check(await Eval(clock, "String(Deck.version)") == WidgetCatalog.ApiVersion.ToString(), "Deck.version = WidgetCatalog.ApiVersion");
+        Check(await Eval(clock, "getComputedStyle(document.documentElement).getPropertyValue('--text-color').trim()") == "#ff0000", "Theme: --text-color aus den Einstellungen");
+        Check(await Eval(clock, "String(Deck.standalone)") == "false", "Widget erkennt die Shell");
+
+        // Spotify: Interpret antippen bittet den Host, die Kuenstlerseite in der App zu oeffnen
+        {
+            // Die Spotify-API spielt ein Ersatz-fetch im Widget nach, der Verbindungscode ist erfunden
+            await sp.ExecuteScriptAsync("""
+                window.fetch = async (url) => {
+                  const json = o => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
+                  if (url.includes('/api/token')) return json({ access_token: 'test', expires_in: 3600 });
+                  if (url.includes('/me/player?')) return json({ is_playing: false, progress_ms: 0, item: { type: 'track', uri: 'spotify:track:test', name: 'Lied', duration_ms: 1000, album: { images: [] },
+                    artists: [{ id: '0OdUWJ0sBjDrqHygGUXeCF', name: 'A' }, { id: '1vCWHaC5f2uS3yhpwWbIA6', name: 'B' }] } });
+                  return new Response(null, { status: 204 });
+                };
+                """);
+            var code = "SPW1." + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("""{"c":"id","s":"geheim","r":"rt"}""")).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            var spCfg = config.DeepClone();
+            spCfg["widgets"]!.AsArray().First(x => x!["id"]!.ToString() == "sp-1")!["settings"] = new JsonObject { ["spotifyCode"] = code };
+            core.PostWebMessageAsJson(new JsonObject
+            {
+                ["type"] = "config", ["config"] = spCfg, ["manifests"] = manifests.DeepClone(),
+                ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 }, ["native"] = new JsonObject(),
+            }.ToJsonString());
+            await Task.Delay(1200);
+            widgetRequests.Clear();
+            await sp.ExecuteScriptAsync("document.querySelectorAll('.artist-link')[1]?.click()");
+            await Task.Delay(400);
+            var open = widgetRequests.LastOrDefault()?["request"];
+            var artistText = await Eval(sp, "document.getElementById('artist').textContent");
+            Check(open?["type"]?.ToString() == "spotifyOpen" && open["kind"]?.ToString() == "artist" && open["id"]?.ToString() == "1vCWHaC5f2uS3yhpwWbIA6" && artistText == "A, B",
+                "Spotify: Interpret antippen oeffnet seine Seite in Spotify", open?.ToJsonString() ?? "keine Anfrage, Interpret: " + artistText);
+        }
+
+        // Einheitliche Akzentfarbe (Allgemein): ersetzt den Standard, eine eigene Farbe des Widgets gewinnt
+        {
+            var accentCfg = config.DeepClone();
+            accentCfg["accentColor"] = "#00ff00";
+            accentCfg["widgets"]!.AsArray().First(x => x!["id"]!.ToString() == "yt-1")!["settings"] = new JsonObject { ["accentColor"] = "#123456" };
+            core.PostWebMessageAsJson(new JsonObject
+            {
+                ["type"] = "config", ["config"] = accentCfg, ["manifests"] = manifests.DeepClone(),
+                ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 }, ["native"] = new JsonObject(),
+            }.ToJsonString());
+            await Task.Delay(600);
+            const string accent = "getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim()";
+            Check(await Eval(clock, accent) == "#00ff00", "Akzentfarbe: einheitliche Farbe aus „Allgemein“", await Eval(clock, accent));
+            Check(await Eval(yt, accent) == "#123456", "Akzentfarbe: eigene Farbe des Widgets bleibt", await Eval(yt, accent));
+            core.PostWebMessageAsJson(new JsonObject
+            {
+                ["type"] = "config", ["config"] = config.DeepClone(), ["manifests"] = manifests.DeepClone(),
+                ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 }, ["native"] = new JsonObject(),
+            }.ToJsonString());
+            await Task.Delay(600);
+            Check(await Eval(clock, accent) == "#7c9cff", "Akzentfarbe: ohne einheitliche Farbe wieder der Standard", await Eval(clock, accent));
+        }
+        return true;
+    }
+}

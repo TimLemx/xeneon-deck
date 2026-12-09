@@ -3,18 +3,19 @@
 <head>
   <meta charset="UTF-8">
   <title>Fenster andocken</title>
-  <script src="/shared/deck.js"></script>
+  <link rel="stylesheet" href="/shared/widget.css">
   <link rel="stylesheet" href="style.css">
+  <script src="/shared/deck.js"></script>
 </head>
 <body class="picking">
-  <div class="bg"></div>
+  <div class="deck-bg"></div>
   <div class="bar">
     <img id="barIcon" alt="" hidden>
     <div class="t"><b id="barTitle">Fenster wählen</b><span id="barSub">Tippe auf ein Fenster, um es in diese Kachel zu holen</span></div>
-    <button class="b" id="btnAll" title="Alle Fenster / nur Browser"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg><span class="lbl" id="allLbl">Nur Browser</span></button>
-    <button class="b" id="btnRefresh" title="Liste aktualisieren"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg></button>
-    <button class="b" id="btnSwitch" title="Anderes Fenster wählen" hidden><svg viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg><span class="lbl">Wechseln</span></button>
-    <button class="b" id="btnRelease" title="Fenster freigeben" hidden><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span class="lbl">Lösen</span></button>
+    <button class="deck-btn" id="btnAll" title="Alle Fenster / nur Browser"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg><span class="lbl" id="allLbl">Nur Browser</span></button>
+    <button class="deck-btn" id="btnRefresh" title="Liste aktualisieren"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg></button>
+    <button class="deck-btn" id="btnSwitch" title="Anderes Fenster wählen" hidden><svg viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg><span class="lbl">Wechseln</span></button>
+    <button class="deck-btn" id="btnRelease" title="Fenster freigeben" hidden><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span class="lbl">Lösen</span></button>
   </div>
   <div class="pick">
     <div class="wait" id="wait"></div>

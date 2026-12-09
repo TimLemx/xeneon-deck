@@ -22,6 +22,11 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
 
+  <!-- Grundbausteine (Log, Pfade, Json-Helfer, P/Invoke) braucht fast jede Datei -->
+  <ItemGroup>
+    <Using Include="XeneonDeck.Core" />
+  </ItemGroup>
+
   <!-- Tests duerfen interne Klassen benutzen -->
   <ItemGroup>
     <InternalsVisibleTo Include="XeneonDeck.Tests" />

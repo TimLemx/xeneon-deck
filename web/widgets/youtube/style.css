@@ -1,38 +1,39 @@
-:root { --text-color: #fff; --accent-color: #ff0033; --bg-color: #0b1526; --bg-opacity: .6; --bar: clamp(56px, 11vmin, 76px); }
-* { box-sizing: border-box; }
-html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
-body { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: var(--text-color); user-select: none; }
-.bg { position: absolute; inset: 0; background: var(--bg-color); opacity: var(--bg-opacity); }
+/* YouTube: Leiste oben, darunter legt der Host ein echtes Browserfenster. Grundlage: /shared/widget.css */
+:root { --bar: clamp(70px, 11vmin, 84px); }
 .bar {
   position: absolute; left: 0; right: 0; top: 0; height: var(--bar);
-  display: flex; align-items: center; gap: 10px; padding: 0 12px;
+  display: flex; align-items: center; gap: 8px; padding: 0 10px; overflow: hidden;
 }
-.logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: calc(var(--bar) * .32); margin-right: 6px; letter-spacing: -.02em; }
+.logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: max(var(--deck-fs-value), calc(var(--bar) * .32)); margin-right: 6px; letter-spacing: -.02em; }
 .logo svg { height: calc(var(--bar) * .42); width: auto; }
 .spacer { flex: 1; }
-.b {
-  height: calc(var(--bar) - 14px); min-width: calc(var(--bar) - 14px); padding: 0 14px; border: 0; border-radius: 99px;
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
-  background: color-mix(in srgb, var(--text-color) 10%, transparent); color: var(--text-color);
-  font: inherit; font-size: calc(var(--bar) * .24); font-weight: 600; white-space: nowrap;
-}
-.b:active { transform: scale(.94); background: color-mix(in srgb, var(--text-color) 24%, transparent); }
-.b svg { width: calc(var(--bar) * .34); height: calc(var(--bar) * .34); fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.b.on { background: var(--accent-color); }
-@media (max-width: 760px) { .b .lbl { display: none; } .b { padding: 0; } }
-/* Hier legt Xeneon Deck das echte Browserfenster drueber */
+.bar .deck-btn { flex: none; white-space: nowrap; }
 .vol { display: flex; align-items: center; gap: 8px; }
 .vol input {
-  -webkit-appearance: none; appearance: none; width: clamp(120px, 16vw, 260px); height: calc(var(--bar) - 14px);
+  -webkit-appearance: none; appearance: none; width: clamp(120px, 16vw, 260px); height: var(--deck-touch);
   background: transparent; margin: 0; cursor: pointer;
 }
 .vol input::-webkit-slider-runnable-track {
   height: 12px; border-radius: 6px;
-  background: linear-gradient(90deg, var(--accent-color) var(--p, 50%), color-mix(in srgb, var(--text-color) 22%, transparent) var(--p, 50%));
+  background: linear-gradient(90deg, var(--accent-color) var(--p, 50%), var(--deck-surface-strong) var(--p, 50%));
 }
 .vol input::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 34px; height: 34px; margin-top: -11px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.5);
+  -webkit-appearance: none; width: 34px; height: 34px; margin-top: -11px; border-radius: 50%; background: var(--text-color); box-shadow: var(--deck-shadow);
 }
-.vol output { min-width: 3.2em; font-size: calc(var(--bar) * .22); font-variant-numeric: tabular-nums; opacity: .85; }
-@media (max-width: 1000px) { .vol input { width: 90px; } .vol output { display: none; } }
-#view { position: absolute; left: 0; right: 0; bottom: 0; top: var(--bar); background: #0f0f0f; display: grid; place-items: center; color: #888; font-size: 18px; }
+.vol output { min-width: 3.2em; font-size: var(--deck-fs-min); font-variant-numeric: tabular-nums; color: var(--deck-muted); }
+
+/* Schmale Kachel: fitBar() (widget.js) setzt Stufe fuer Stufe eine Klasse, bis die Leiste passt.
+   Zuerst fallen Zusaetze weg, zuletzt bleiben Zurueck, Ton und die drei Ziele. */
+.bar.f1 #volOut { display: none; }
+.bar.f2 .lbl { display: none; }
+.bar.f2 .deck-btn { padding: 0; }
+.bar.f3 .vol input { width: 90px; }
+.bar.f4 .logo-txt { display: none; }
+.bar.f5 #volDown, .bar.f5 #volUp { display: none; }
+.bar.f6 [data-cmd="forward"] { display: none; }
+.bar.f7 .vol input { display: none; }
+.bar.f8 .logo { display: none; }
+.bar.f9 [data-cmd="reload"] { display: none; }
+
+/* Hier legt Xeneon Deck das echte Browserfenster drueber */
+#view { position: absolute; left: 0; right: 0; bottom: 0; top: var(--bar); display: grid; place-items: center; color: var(--deck-muted); font-size: var(--deck-fs-value); }

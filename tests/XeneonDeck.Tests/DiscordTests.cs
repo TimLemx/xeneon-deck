@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using XeneonDeck.Integrations.Discord;
 
 namespace XeneonDeck.Tests;
 
@@ -7,7 +8,7 @@ public class DiscordTests
     [Fact]
     public void MapNote_Direktnachricht_und_Server()
     {
-        var dm = DiscordService.MapNote(JsonNode.Parse("""
+        var dm = Notifications.MapNote(JsonNode.Parse("""
             { "channel_id": "777", "title": "Bob", "body": "Hallo", "icon_url": "https://cdn.discordapp.com/x.png",
               "message": { "id": "123", "author": { "id": "5" }, "timestamp": "2026-12-07T10:00:00Z" } }
             """)!.AsObject())!;
@@ -16,7 +17,7 @@ public class DiscordTests
         Assert.Null(dm["guildId"]);
         Assert.Equal("Hallo", dm["body"]!.GetValue<string>());
 
-        var guild = DiscordService.MapNote(JsonNode.Parse("""
+        var guild = Notifications.MapNote(JsonNode.Parse("""
             { "channel_id": "778", "title": "Anna (#chat, Server)", "message": { "id": "124", "guild_id": "900", "content": "@du schau mal" } }
             """)!.AsObject())!;
         Assert.False(guild["dm"]!.GetValue<bool>());
@@ -27,17 +28,17 @@ public class DiscordTests
     [Fact]
     public void MapNote_ohne_gueltigen_Kanal_wird_verworfen()
     {
-        Assert.Null(DiscordService.MapNote(null));
-        Assert.Null(DiscordService.MapNote(JsonNode.Parse("""{ "title": "x" }""")!.AsObject()));
-        Assert.Null(DiscordService.MapNote(JsonNode.Parse("""{ "channel_id": "1/../2" }""")!.AsObject()));
+        Assert.Null(Notifications.MapNote(null));
+        Assert.Null(Notifications.MapNote(JsonNode.Parse("""{ "title": "x" }""")!.AsObject()));
+        Assert.Null(Notifications.MapNote(JsonNode.Parse("""{ "channel_id": "1/../2" }""")!.AsObject()));
     }
 
     [Fact]
     public void MaxId_vergleicht_als_Zahl()
     {
-        Assert.Equal("10000000000000000002", DiscordService.MaxId("9999999999999999999", "10000000000000000002"));
-        Assert.Equal("200", DiscordService.MaxId("200", "100"));
-        Assert.Equal("5", DiscordService.MaxId(null, "5"));
+        Assert.Equal("10000000000000000002", DiscordFormat.MaxId("9999999999999999999", "10000000000000000002"));
+        Assert.Equal("200", DiscordFormat.MaxId("200", "100"));
+        Assert.Equal("5", DiscordFormat.MaxId(null, "5"));
     }
 
     [Theory]
@@ -50,7 +51,7 @@ public class DiscordTests
     [InlineData("@Tom - Firefox", null, null, null)]
     public void ParseTitle_erkennt_Direktnachricht_und_Kanal(string title, string? dm, string? channel, string? guild)
     {
-        var r = DiscordService.ParseTitle(title);
+        var r = DiscordWindow.ParseTitle(title);
         Assert.Equal(dm, r.Dm);
         Assert.Equal(channel, r.Channel);
         Assert.Equal(guild, r.Guild);
@@ -60,25 +61,25 @@ public class DiscordTests
     public void CheckVoicePref_setzt_nach_Zuruecksetzen_neu_und_respektiert_Aenderung_in_Discord()
     {
         var pref = JsonNode.Parse("""{ "volume": 60, "mute": false, "beforeVolume": 100, "beforeMute": false }""")!.AsObject();
-        Assert.Equal(DiscordService.PrefAction.None, DiscordService.CheckVoicePref(pref, 60, false));     // Discord hat den Wert noch
-        Assert.Equal(DiscordService.PrefAction.Apply, DiscordService.CheckVoicePref(pref, 100, false));   // zurueckgesetzt -> neu setzen
-        Assert.Equal(DiscordService.PrefAction.Forget, DiscordService.CheckVoicePref(pref, 80, false));   // in Discord geaendert -> gilt
-        Assert.Equal(DiscordService.PrefAction.Forget, DiscordService.CheckVoicePref(pref, 60, true));
+        Assert.Equal(VoiceChannel.PrefAction.None, VoiceChannel.CheckVoicePref(pref, 60, false));     // Discord hat den Wert noch
+        Assert.Equal(VoiceChannel.PrefAction.Apply, VoiceChannel.CheckVoicePref(pref, 100, false));   // zurueckgesetzt -> neu setzen
+        Assert.Equal(VoiceChannel.PrefAction.Forget, VoiceChannel.CheckVoicePref(pref, 80, false));   // in Discord geaendert -> gilt
+        Assert.Equal(VoiceChannel.PrefAction.Forget, VoiceChannel.CheckVoicePref(pref, 60, true));
     }
 
     [Fact]
     public void IsBlocked_nur_bei_true()
     {
-        Assert.True(DiscordService.IsBlocked(JsonNode.Parse("""{ "blocked": true }""")!.AsObject()));
-        Assert.False(DiscordService.IsBlocked(JsonNode.Parse("""{ "blocked": false }""")!.AsObject()));
-        Assert.False(DiscordService.IsBlocked(JsonNode.Parse("""{ }""")!.AsObject()));
+        Assert.True(DiscordFormat.IsBlocked(JsonNode.Parse("""{ "blocked": true }""")!.AsObject()));
+        Assert.False(DiscordFormat.IsBlocked(JsonNode.Parse("""{ "blocked": false }""")!.AsObject()));
+        Assert.False(DiscordFormat.IsBlocked(JsonNode.Parse("""{ }""")!.AsObject()));
     }
 
     [Fact]
     public void MentionsMe_Person_oder_alle()
     {
-        Assert.True(DiscordService.MentionsMe(JsonNode.Parse("""{ "mentions": [{ "id": "1" }] }""")!.AsObject(), "1"));
-        Assert.True(DiscordService.MentionsMe(JsonNode.Parse("""{ "mention_everyone": true, "mentions": [] }""")!.AsObject(), "1"));
-        Assert.False(DiscordService.MentionsMe(JsonNode.Parse("""{ "mentions": [{ "id": "2" }] }""")!.AsObject(), "1"));
+        Assert.True(DiscordFormat.MentionsMe(JsonNode.Parse("""{ "mentions": [{ "id": "1" }] }""")!.AsObject(), "1"));
+        Assert.True(DiscordFormat.MentionsMe(JsonNode.Parse("""{ "mention_everyone": true, "mentions": [] }""")!.AsObject(), "1"));
+        Assert.False(DiscordFormat.MentionsMe(JsonNode.Parse("""{ "mentions": [{ "id": "2" }] }""")!.AsObject(), "1"));
     }
 }

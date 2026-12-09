@@ -48,7 +48,7 @@ Shared files under `/shared/` (absolute paths):
 | File | Purpose |
 |---|---|
 | `/shared/deck.js` | Bridge to the app: settings, host state, gestures. **Required.** |
-| `/shared/widget.css` | Optional base styles: transparent page, `.deck-bg`, `.deck-btn`, theme variables, minimum sizes (`--deck-fs-min`, `--deck-fs-value`, `--deck-touch`, see [DESIGN.md](DESIGN.md#the-device)) |
+| `/shared/widget.css` | Base styles: transparent page, font, `.deck-bg`, `.deck-btn`, theme variables, minimum sizes and design tokens (see [DESIGN.md](DESIGN.md#tokens)). **Required for bundled widgets** (checked by `check-web.js`), recommended for your own. Link it before your own `style.css`. |
 | `/shared/widget.schema.json` | JSON schema for `widget.json`. With `"$schema": "../../shared/widget.schema.json"` your editor offers completion and validation (`new-widget.ps1 -User` points it to the repository). |
 
 ## widget.json
@@ -127,7 +127,7 @@ Values are stored in `%APPDATA%\XeneonDeck\config.json`. Set `"secret": true` fo
 | `Deck.num(key, fallback, min?, max?)` | As number, clamped |
 | `Deck.settings` | All values as an object |
 | `Deck.id` | Id of this instance (e.g. `"my-widget-x7k2ab"`), valid from the first `onSettings` |
-| `Deck.load(key, fallback, legacyKey?)` / `Deck.save(key, value)` | Persistent storage per instance (JSON in `localStorage`). Use only after `onSettings`. `legacyKey`: old key that is read as long as there is no value of its own yet. |
+| `Deck.load(key, fallback)` / `Deck.save(key, value)` | Persistent storage per instance (JSON in `localStorage`). Use only after `onSettings`. |
 | `Deck.onHost(fn)` | `fn(data)`: state from the host, only for widgets with `auth`, `native` or `host` |
 | `Deck.standalone` | `true` if the page is not running in Xeneon Deck (opened directly in a browser). The `default` values apply and no host requests are made. |
 | `Deck.version` | Widget API version (currently `2`). For widgets that use newer features only when available. Version 2 added the manifest field `host`, the property type `list` and `Deck.pager`. |
@@ -173,7 +173,7 @@ With `<html data-deck-theme>`, `deck.js` sets these CSS variables before every `
 | `backgroundColor` | `--bg-color` |
 | `transparency` (0–100) | `--bg-opacity` (0–1) |
 
-`/shared/widget.css` uses these variables for `body` and the background layer `.deck-bg`.
+`/shared/widget.css` uses these variables for `body` and the background layer `.deck-bg`, and derives the design tokens (`--deck-muted`, `--deck-surface` …) from them. Don't set the theme variables yourself, neither in CSS nor from JavaScript.
 
 If a shared accent colour is set in the settings under "Allgemein" (General), every widget with an `accentColor` property gets it instead of its `default`. A colour set on the tile itself wins. The widget needs to do nothing for this.
 
@@ -181,7 +181,7 @@ If a shared accent colour is set in the settings under "Allgemein" (General), ev
 
 Design and interaction (minimum text size, any tile size, transparency, touch, no keyboard, paging) are covered by [DESIGN.md](DESIGN.md). On the technical side:
 
-- **JavaScript without a build step.** Modern JavaScript works (`const`, arrow functions, `async`/`await`, ES modules via `<script type="module">`), since WebView2 is always a current Chromium. There is no bundler and no npm: put libraries as files into the widget folder.
+- **JavaScript without a build step.** Modern JavaScript works (`const`, arrow functions, `async`/`await`, ES modules via `<script type="module">`), since WebView2 is always a current Chromium. There is no bundler and no npm: put libraries as files into the widget folder. A classic script (`widget.js` without `import`/`export`) is wrapped in `(function () { 'use strict'; … })();`, so nothing leaks into `window` (checked by `check-web.js`). Once a widget grows past roughly 500 lines, split it into ES modules next to `widget.js` (`import { … } from './player.js'`), one task per file, like the Spotify and Discord widgets. Modules load from the widget's own origin like every other file.
 - **Gestures belong to the app.** Horizontal swipes change the page, vertical swipes change the widget stack. Scrollable areas (`overflow: auto`) scroll first; the stack only changes at their end. Elements that handle dragging themselves need `data-noswipe` or call `setPointerCapture`. `input`, `select` and `textarea` (including `<input type="range">`) are excluded automatically.
 - **Network.** `fetch` works as in Chrome; normal CORS rules apply. APIs without CORS need a host integration.
 - **External links.** The host opens `<a href="https://…" target="_blank" rel="noopener noreferrer">` in the PC's default browser (`http` and `https` only). Without `target="_blank"` the link loads the page into the tile itself.
@@ -193,12 +193,12 @@ Design and interaction (minimum text size, any tile size, transparency, touch, n
 
 - **In the app:** `dotnet run --project src/XeneonDeck`, live reload is on. DevTools for the Edge via the tray menu **Entwicklertools (Edge)** (developer tools), or in developer mode under "Allgemein" (general) in the settings. Each widget is its own frame there.
 - **In a browser:** serve `web/` with a local server, e.g. `python -m http.server -d web 8080`, then open `http://localhost:8080/widgets/<type>/index.html`. `deck.js` then reads the `default` values from `widget.json`. Host integrations are not available there.
-- **Check:** `node tools/check-web.js` checks syntax, JSON and every `widget.json` against the schema. For your own widgets: `node tools/check-web.js "%APPDATA%\XeneonDeck\widgets"`.
+- **Check:** `node tools/check-web.js` checks syntax, JSON, every `widget.json` against the schema and the design rules ([DESIGN.md](DESIGN.md#checked-automatically)). For your own widgets: `node tools/check-web.js "%APPDATA%\XeneonDeck\widgets"`.
 - **Log:** `%LOCALAPPDATA%\XeneonDeck\log.txt`, tray menu **Log-Datei öffnen** (open log). The settings also show under **Allgemein → Eigene Widgets** why a widget was not loaded (broken `widget.json`, invalid folder name, missing `index.html`, folder one level too deep, `api` too new).
 
 ## Host integrations
 
-If a widget needs something a web page cannot do (Windows APIs, named pipes, OAuth with a secret, foreign windows), add an **integration** to the C# host. `TrayApp` does not need to change. Examples in `src/XeneonDeck/Integrations/HostIntegrations.cs`: `TwitchIntegration` (sign-in and token), `DiscordIntegration` (commands), `SpotifyIntegration` (sign-in in the settings, plus `spotifyOpen` to open a page in the Spotify app), `WindowIntegration` (foreign windows), `SysmonIntegration` (live readings that only flow while a widget asks for them), `CalendarIntegration` (accounts with passwords, sync on request from the widget).
+If a widget needs something a web page cannot do (Windows APIs, named pipes, OAuth with a secret, foreign windows), add an **integration** to the C# host: a folder `src/XeneonDeck/Integrations/<Name>/` (namespace `XeneonDeck.Integrations.<Name>`) with `<Name>Integration.cs` and, if needed, more classes for the actual work. `TrayApp` never changes for this. Examples: `TwitchIntegration` (sign-in and token), `DiscordIntegration` (commands), `SpotifyIntegration` (sign-in in the settings, plus `spotifyOpen` to open a page in the Spotify app), `StreamDeckIntegration` and `WindowIntegration` (foreign windows on a tile), `SysmonIntegration` (live readings that only flow while a widget asks for them), `CalendarIntegration` (accounts with passwords, sync on request from the widget).
 
 1. **Write the integration:** a class implementing `IHostIntegration` (`Integrations/IHostIntegration.cs`):
    - `Name`: the value widgets put in `"auth"`, `"native"` or `"host"` in their manifest. `auth` for accounts, `native` for docked windows, `host` for everything else (data from the host).
@@ -206,7 +206,10 @@ If a widget needs something a web page cannot do (Windows APIs, named pipes, OAu
    - `Changed`: raise it when the state changes. The host batches and distributes it.
    - `HandleWidgetRequest`: the widget's `Deck.request({ type: '...' })`; return `true` if handled.
    - `HandleSettingsMessage`: messages from the settings page (e.g. `"myConnect"`).
-   - Through `IHostContext`: send messages to the settings, open a sign-in window, bring the settings to the front.
+   - `AddSettingsInfo(info)`: optional fixed info for the settings page, independent of a widget (e.g. `info["spotify"] = { redirectUri }`). Arrives in `integrations.js` as `api.S.integrations.<key>`. No tokens.
+   - `Place(layout)`: only for `native`. Called with all tiles in screen coordinates whenever the layout or the page changes (`null` without an Edge). Put the window on `layout.Native(Name)` tiles, park it on other pages, report its area in `SwipeZones`. If the tile should follow the window's size, call `IHostContext.MoveTile`.
+   - Through `IHostContext`: send messages to the settings, open a sign-in window, bring the settings to the front, move a tile.
+   - Read JSON with the helpers in `Json.cs` (`Str`, `Bool`, `Int` …); widget settings with `EdgeTile.Setting` or `ConfigStore.Setting`.
 2. **Register it:** one line in `HostIntegrations.Create`.
 3. **Manifest value:** add it under `auth`, `native` or `host` in `web/shared/widget.schema.json`.
 4. **Setup in the settings** (sign-in, client ID): register a property type in `web/settings/integrations.js` (`DeckSettingsTypes.<type> = { html, click, input, message }`) and add it under `type` in the schema.
@@ -231,7 +234,7 @@ A widget with `"host": "sysmon"` and `"api": 2` receives `Deck.onHost(d => d.sys
 
 Right after starting, `{ starting: true }` arrives. There are no CPU temperatures: Windows only provides them through drivers that need admin rights.
 
-Readings need no admin rights and no extra drivers (`SystemMonitor.cs`): CPU and GPU load come from the Windows performance counters like in Task Manager, NVIDIA values from NVML in the graphics driver. One reading costs about 8 ms. If no widget asks for values for 5 s, readings stop.
+Readings need no admin rights and no extra drivers (`Integrations/Sysmon/`): CPU and GPU load come from the Windows performance counters like in Task Manager, NVIDIA values from NVML in the graphics driver. One reading costs about 8 ms. If no widget asks for values for 5 s, readings stop.
 
 ### Calendar: data format
 
@@ -249,7 +252,7 @@ A widget with `"host": "calendar"` and `"api": 2` receives all events of all con
 
 `start`/`end` are local time without a zone (`"2026-12-07T15:00:00"`), all-day events use dates (`"2026-12-24"`, `end` exclusive). Recurrences are already expanded. The range runs from the start of the week before the current month's first day to four months later. Syncing happens when a widget sends `Deck.request({ type: 'calendarRefresh' })`, at most once a minute. With `force: true` (refresh button) the host only waits 10 seconds since the last sync. The bundled widget asks at start and every 5 minutes.
 
-How the connection works (`CalendarService.cs`, `CalDav.cs`): CalDAV (iCloud, Nextcloud …) with user and password, or an ICS link (Google, Outlook, subscriptions). `https` only, certificates are checked normally, and on redirects credentials only go to hosts of the same domain, for iCloud only to `caldav.icloud.com` or `pNN-caldav.icloud.com`. The client only ever sends `GET`, `PROPFIND` and `REPORT`. Accounts are stored DPAPI-encrypted in `%APPDATA%\XeneonDeck\calendar.json`. ICS links count as secrets themselves: they appear neither in the settings nor in the log. Read-only.
+How the connection works (`CalendarService.cs`, `CalDavClient.cs`): CalDAV (iCloud, Nextcloud …) with user and password, or an ICS link (Google, Outlook, subscriptions). `https` only, certificates are checked normally, and on redirects credentials only go to hosts of the same domain, for iCloud only to `caldav.icloud.com` or `pNN-caldav.icloud.com`. The client only ever sends `GET`, `PROPFIND` and `REPORT`. Accounts are stored DPAPI-encrypted in `%APPDATA%\XeneonDeck\calendar.json`. ICS links count as secrets themselves: they appear neither in the settings nor in the log. Read-only.
 
 ## Checklist before publishing
 
@@ -261,5 +264,7 @@ How the connection works (`CalendarService.cs`, `CalDav.cs`): CalDAV (iCloud, Ne
 - [ ] Swiping over the widget changes page and stack; own drag areas use `data-noswipe`
 - [ ] Stored data via `Deck.load`/`Deck.save`
 - [ ] API keys as `text` with `"secret": true`
-- [ ] `node tools/check-web.js` reports no errors
+- [ ] Builds on `/shared/widget.css`: colours, spacing and sizes from its tokens, no own font, brand colour only as `accentColor` default
+- [ ] Buttons and tappable rows at least `--deck-touch`
+- [ ] `node tools/check-web.js` reports no errors (no `design-ausnahme` without a real reason)
 - [ ] No errors in the DevTools console and no messages in the log

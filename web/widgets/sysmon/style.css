@@ -4,10 +4,10 @@
  * --deck-fs-min/--deck-fs-value (widget.css); was dann nicht passt, blendet widget.js aus (fit).
  */
 :root {
-  --warn-color: #ff5d5d;
-  --muted: color-mix(in srgb, var(--text-color) 55%, transparent);
-  --track: color-mix(in srgb, var(--text-color) 12%, transparent);
-  --gap: clamp(6px, 1.4vmin, 14px);
+  --warn-color: var(--deck-danger);   /* widget.js setzt die Warnfarbe aus den Eigenschaften */
+  --muted: var(--deck-muted);
+  --track: var(--deck-surface-strong);
+  --gap: var(--deck-gap);
 }
 
 /* Seiten (Deck.pager); row-gap nur zum Auslesen von --gap in widget.js */
@@ -21,7 +21,7 @@
 }
 body.paged .grid { padding-right: calc(var(--gap) + 16px); }   /* Platz fuer die Seitenpunkte */
 
-.wait { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-size: clamp(14px, 5vmin, 28px); }
+.wait { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-size: clamp(var(--deck-fs-value), 5vmin, 28px); }
 body.ready .wait { display: none; }
 
 .panel {
@@ -59,7 +59,7 @@ body.no-history .hist { display: none; }
 .gauge .val { stroke: var(--accent-color); stroke-linecap: round; transition: stroke-dashoffset .6s ease, stroke .3s; }
 .gauge.warn .val { stroke: var(--warn-color); }
 .gauge .num { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
-.gauge b { font-size: 30cqi; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.gauge b { font-size: max(var(--deck-fs-value), 30cqi); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
 .gauge small { font-size: max(var(--deck-fs-min), 13cqi); color: var(--muted); margin-left: 1cqi; }
 
 /* Kennzahlen */

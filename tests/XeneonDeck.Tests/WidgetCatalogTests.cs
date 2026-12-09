@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using XeneonDeck.Widgets;
 
 namespace XeneonDeck.Tests;
 
@@ -79,7 +80,6 @@ public class WidgetCatalogTests
     {
         var web = new TempDir();
         web.File("shared/deck.js", "");
-        web.File("shared/migrate.html", "");
         web.File("widgets/clock/index.html", "");
         web.File("widgets/clock/img/icon.svg", "");
         web.File("widgets/spotify/index.html", "");
@@ -96,7 +96,6 @@ public class WidgetCatalogTests
     [InlineData("https://clock.widgets.xeneon.example/widgets/clock/img/icon.svg", "widgets/clock/img/icon.svg")]
     [InlineData("https://clock.widgets.xeneon.example/shared/deck.js", "shared/deck.js")]
     [InlineData("https://clock.widgets.xeneon.example/shared/deck.js?v=2", "shared/deck.js")]
-    [InlineData("https://widgets.xeneon.example/shared/migrate.html", "shared/migrate.html")]
     public void ResolveFile_Erlaubt(string url, string expected)
     {
         var (web, folders) = Setup();
@@ -116,7 +115,7 @@ public class WidgetCatalogTests
     [InlineData("https://clock.widgets.xeneon.example/widgets/clock/fehlt.html")]
     [InlineData("https://weather.widgets.xeneon.example/widgets/weather/index.html")]
     [InlineData("https://a.b.widgets.xeneon.example/shared/deck.js")]
-    // Alte gemeinsame Origin: nur noch die Umzugsseite
+    // Der Widget-Domain selbst gehoert keine Origin
     [InlineData("https://widgets.xeneon.example/widgets/clock/index.html")]
     [InlineData("https://widgets.xeneon.example/shared/deck.js")]
     // Fremde Hosts
@@ -129,6 +128,23 @@ public class WidgetCatalogTests
     }
 
     // ---------------------------------------------------------------- Mitgelieferte Dateien
+
+    [Fact]
+    public void SecretKeysOf_FindetGeheimeEigenschaften()
+    {
+        var manifest = JsonNode.Parse("""
+            { "properties": [
+              { "key": "name", "type": "text" },
+              { "key": "passwort", "type": "text", "secret": true },
+              { "key": "konto", "type": "spotify" },
+              { "key": "offen", "type": "text", "secret": false } ] }
+            """);
+        Assert.Equal(["passwort", "konto"], WidgetCatalog.SecretKeysOf(manifest));
+        Assert.Empty(WidgetCatalog.SecretKeysOf(null));
+        // Das Spotify-Widget speichert seinen Verbindungscode (mit Secret und Token) verschluesselt
+        var spotify = WidgetCatalog.Scan(Repo.PathOf("web", "widgets")).Manifests["spotify"];
+        Assert.Contains("spotifyCode", WidgetCatalog.SecretKeysOf(spotify));
+    }
 
     [Fact]
     public void MitgelieferteWidgets_SindAlleGueltig()
@@ -166,7 +182,7 @@ public class WidgetCatalogTests
     [Fact]
     public void WidgetDomain_PasstZuShellUndEinstellungen()
     {
-        Assert.Contains($"var WIDGET_DOMAIN = '{WidgetCatalog.Domain}';", File.ReadAllText(Repo.PathOf("web", "shell", "index.html")));
-        Assert.Contains($".{WidgetCatalog.Domain}/widgets/", File.ReadAllText(Repo.PathOf("web", "settings", "settings.js")));
+        Assert.Contains($"var WIDGET_DOMAIN = '{WidgetCatalog.Domain}';", File.ReadAllText(Repo.PathOf("web", "shell", "shell.js")));
+        Assert.Contains($".{WidgetCatalog.Domain}/widgets/", File.ReadAllText(Repo.PathOf("web", "settings", "model.js")));
     }
 }

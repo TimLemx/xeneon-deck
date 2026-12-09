@@ -1,16 +1,8 @@
+/* Twitch: Liste der Live-Kanaele und Player. Grundlage: /shared/widget.css, Regeln: docs/DESIGN.md */
 :root {
-  --text-color: #fff; --accent-color: #a970ff; --bg-color: #0b1526; --bg-opacity: .75;
   --card: 300px;
-  --pad: clamp(12px, 2.6vmin, 26px);
+  --pad: var(--deck-pad);
 }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
-body {
-  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  color: var(--text-color);
-  user-select: none;
-}
-.bg { position: absolute; inset: 0; background: var(--bg-color); opacity: var(--bg-opacity); }
 
 /* ---------- Liste ---------- */
 .list-view { position: absolute; inset: 0; display: flex; flex-direction: column; }
@@ -19,13 +11,13 @@ header {
   padding: var(--pad) var(--pad) calc(var(--pad) * .6);
 }
 header h1 { margin: 0; font-size: clamp(18px, 3.6vmin, 30px); font-weight: 650; letter-spacing: -.01em; }
-.live-dot { width: .55em; height: .55em; border-radius: 50%; background: #eb0400; box-shadow: 0 0 10px #eb0400; font-size: clamp(18px, 3.6vmin, 30px); }
-.count { color: color-mix(in srgb, var(--text-color) 60%, transparent); font-size: clamp(13px, 2.4vmin, 18px); }
+.live-dot { width: .55em; height: .55em; border-radius: 50%; background: var(--deck-danger); box-shadow: 0 0 10px var(--deck-danger); font-size: clamp(18px, 3.6vmin, 30px); }
+.count { color: var(--deck-muted); font-size: max(var(--deck-fs-min), 2.4vmin); }
 .spacer { flex: 1; }
 .icon-btn {
-  width: clamp(36px, 6.4vmin, 52px); height: clamp(36px, 6.4vmin, 52px); border-radius: 50%;
+  width: var(--deck-touch); height: var(--deck-touch); border-radius: 50%;
   border: 0; display: grid; place-items: center; cursor: pointer;
-  background: color-mix(in srgb, var(--text-color) 10%, transparent); color: var(--text-color);
+  background: var(--deck-surface-strong); color: var(--text-color);
 }
 .icon-btn:active { transform: scale(.94); }
 .icon-btn svg { width: 52%; height: 52%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -44,23 +36,23 @@ header h1 { margin: 0; font-size: clamp(18px, 3.6vmin, 30px); font-weight: 650; 
 .card:active { transform: scale(.97); }
 .thumb {
   position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden;
-  background: color-mix(in srgb, var(--text-color) 8%, transparent);
+  background: var(--deck-surface);
 }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .badge {
   position: absolute; top: 8px; left: 8px; padding: 2px 7px; border-radius: 5px;
-  background: #eb0400; color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .04em;
+  background: var(--deck-danger); color: var(--text-color); font-size: var(--deck-fs-min); font-weight: 700; letter-spacing: .04em;
 }
 .viewers {
   position: absolute; bottom: 8px; left: 8px; padding: 2px 8px; border-radius: 5px;
-  background: rgba(0, 0, 0, .7); font-size: 13px; font-variant-numeric: tabular-nums;
+  background: rgba(0, 0, 0, .7); font-size: var(--deck-fs-min); font-variant-numeric: tabular-nums;
 }
 .uptime { left: auto; right: 8px; }
 .meta { display: flex; gap: 10px; padding-top: 9px; }
-.avatar { width: 38px; height: 38px; border-radius: 50%; flex: none; object-fit: cover; background: color-mix(in srgb, var(--text-color) 12%, transparent); }
+.avatar { width: 40px; height: 40px; border-radius: 50%; flex: none; object-fit: cover; background: var(--deck-surface-strong); }
 .meta-text { min-width: 0; }
-.name { font-weight: 650; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.title, .game { font-size: 13.5px; color: color-mix(in srgb, var(--text-color) 65%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name { font-weight: 650; font-size: var(--deck-fs-value); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title, .game { font-size: var(--deck-fs-min); color: var(--deck-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .game { color: var(--accent-color); }
 
 .msg {
@@ -68,7 +60,7 @@ header h1 { margin: 0; font-size: clamp(18px, 3.6vmin, 30px); font-weight: 650; 
   gap: 12px; padding: 8vmin; text-align: center;
 }
 .msg h2 { margin: 0; font-size: clamp(18px, 4.4vmin, 32px); font-weight: 650; }
-.msg p { margin: 0; font-size: clamp(14px, 2.8vmin, 20px); opacity: .7; line-height: 1.45; max-width: 640px; }
+.msg p { margin: 0; font-size: max(var(--deck-fs-min), 2.8vmin); color: var(--deck-muted); line-height: 1.45; max-width: 640px; }
 .msg svg { width: clamp(44px, 10vmin, 84px); height: auto; }
 body.state-msg .msg { display: flex; }
 body.state-msg .grid { display: none; }
@@ -76,8 +68,8 @@ body.state-msg .grid { display: none; }
 /* ---------- Player ----------
    Twitch schwaerzt/verwischt das Video, sobald etwas darueber liegt.
    Darum liegt die Steuerung als eigene Leiste NEBEN dem Video. */
-:root { --btn: clamp(52px, 10vmin, 80px); }
-.player-view { position: absolute; inset: 0; display: none; background: #000; }
+:root { --btn: clamp(var(--deck-touch), 10vmin, 80px); }
+.player-view { position: absolute; inset: 0; display: none; background: rgba(0, 0, 0, 1); }   /* hinter dem Video */
 body.playing .player-view { display: flex; }
 body.playing .list-view { visibility: hidden; }
 .video { position: relative; flex: 1; min-width: 0; }
@@ -87,17 +79,17 @@ body.with-chat #chat { display: block; }
 
 .side {
   flex: none; width: calc(var(--btn) + 28px); display: flex; flex-direction: column; align-items: center;
-  gap: clamp(8px, 1.6vmin, 14px); padding: 14px 0; background: #0e0e10;
+  gap: clamp(8px, 1.6vmin, 14px); padding: 14px 0; background: var(--bg-color);
 }
 .cbtn {
   width: var(--btn); height: var(--btn); flex: none; border-radius: 50%; border: 0; cursor: pointer;
-  display: grid; place-items: center; color: #fff; background: rgba(255, 255, 255, .12);
+  display: grid; place-items: center; color: var(--text-color); background: var(--deck-surface-strong);
 }
-.cbtn:active { transform: scale(.92); background: rgba(255, 255, 255, .28); }
+.cbtn:active { transform: scale(.92); background: var(--deck-pressed); }
 .cbtn svg { width: 46%; height: 46%; fill: currentColor; }
 .cbtn.main { background: var(--accent-color); }
 .vol { flex: 1; min-height: 80px; width: var(--btn); position: relative; touch-action: none; cursor: pointer; }
-.vol .track { position: absolute; top: 0; bottom: 0; left: 50%; width: 14px; margin-left: -7px; border-radius: 7px; background: rgba(255, 255, 255, .22); overflow: hidden; }
+.vol .track { position: absolute; top: 0; bottom: 0; left: 50%; width: 14px; margin-left: -7px; border-radius: 7px; background: var(--deck-surface-strong); overflow: hidden; }
 .vol .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent-color); }
-.vol .knob { position: absolute; left: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
-.vol-val { font-variant-numeric: tabular-nums; font-size: clamp(13px, 2.4vmin, 17px); opacity: .85; }
+.vol .knob { position: absolute; left: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; background: var(--text-color); box-shadow: var(--deck-shadow); }
+.vol-val { font-variant-numeric: tabular-nums; font-size: var(--deck-fs-min); color: var(--deck-muted); }

@@ -4,15 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Uhr</title>
+  <link rel="stylesheet" href="/shared/widget.css">
   <link rel="stylesheet" href="style.css">
   <script src="/shared/deck.js"></script>
 </head>
 <body class="mode-combined">
   <div class="widget-root">
-    <div class="widget-background" aria-hidden="true"><div class="glow"></div></div>
+    <div class="deck-bg" aria-hidden="true"><div class="glow"></div></div>
 
     <!-- Seiten zum Blaettern (wie beim Wetter): Uhr oben, Timer darunter -->
-    <div class="pager" id="pager">
+    <div class="pager deck-pager" id="pager">
     <main class="main-content" id="pgClock">
       <svg class="dial" viewBox="-100 -100 200 200" aria-hidden="true">
         <circle class="dial-face" r="96" />
@@ -85,7 +86,7 @@
     </section>
     </div>
 
-    <div class="pdots" id="pdots"><i></i><i></i></div>
+    <div id="pdots"></div>
   </div>
 
   <script src="widget.js"></script>

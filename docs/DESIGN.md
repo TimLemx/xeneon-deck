@@ -14,7 +14,24 @@ The minimum sizes are CSS variables in `/shared/widget.css` and apply to every w
 | `--deck-fs-value` | 22 px | readings, list entries, anything you want to read at a glance |
 | `--deck-touch` | 56 px | smallest touch target (buttons, tappable rows) |
 
-Text scales with the tile (`cqmin`, `vmin`) but never below these values: `font-size: max(var(--deck-fs-min), 5cqmin)`.
+Text scales with the tile (`cqmin`, `vmin`) but never below these values: `font-size: max(var(--deck-fs-min), 5cqmin)`. Values set from JavaScript (e.g. a computed font size) follow the same floor.
+
+## Tokens
+
+Every bundled widget links `/shared/widget.css` and builds on its variables instead of its own values. A widget's `style.css` holds layout, not a second theme.
+
+| Variable | Used for |
+|---|---|
+| `--text-color`, `--accent-color`, `--bg-color`, `--bg-opacity` | Theme, set from the standard properties by `data-deck-theme` |
+| `--deck-muted` | Secondary text (instead of `opacity` on text) |
+| `--deck-line` | Dividers, outlines |
+| `--deck-surface`, `--deck-surface-strong`, `--deck-pressed` | Rows and cards; buttons and selected items; `:active` |
+| `--deck-danger` | Warnings and errors |
+| `--deck-shadow` | Shadow of raised elements (knobs, popups) |
+| `--deck-gap`, `--deck-pad`, `--deck-radius` | Spacing and corners that grow with the tile |
+| `.deck-bg`, `.deck-btn` | Background layer; round button with the minimum touch size |
+
+The font comes from `widget.css` (`--font`); widgets don't set their own, except `monospace` for code.
 
 ## Any tile size: arrange, drop, page
 
@@ -40,16 +57,20 @@ Pages inside a widget are stacked **vertically**. Horizontal swipes belong to th
 - Dots on the right edge show the current page and can be tapped. With a single page there are no dots.
 - After 45 s without input the widget returns to the first page, so a glance at the Edge always shows the most important part.
 - The first page holds what matters most. The following pages are extras.
+- No widget builds its own paging (`scroll-snap-type: y` in widget CSS); `tools/check-web.js` reports it. A widget may only change when it returns to the first page (`idleMs`), e.g. the clock stays on a running timer.
 
-Examples: the weather widget moves details, hours and 7 days to pages of their own. The system monitor spreads its sections over as few pages as possible, each section at least 260×170 px.
+Widgets that already have their own navigation do not add `Deck.pager` on top; their vertical swipes belong to lists (scrolling) and to the stack: Discord switches views with tabs (home, voice, servers), Spotify moves the playlists into a drawer in small tiles and into a column in wide ones, Twitch and YouTube show a single video that scales.
+
+Examples: the weather widget moves details, hours and 7 days to pages of their own. The system monitor spreads its sections over as few pages as possible, each section at least 260×170 px. A toolbar never runs past the tile edge: the YouTube bar drops its extras step by step (labels, volume figure and slider, logo, forward, reload) until it fits, keeping back, sound and the three destinations.
 
 ## Colours and background
 
 - Every widget has the four standard properties `transparency`, `textColor`, `accentColor` and `backgroundColor`, so all widgets can be coloured the same way.
 - The default background colour is the same for every widget, the one of the clock: `backgroundColor` `#0b1526` (RGB 11, 21, 38). A newly added widget then looks consistent next to the others. Transparency may differ per widget. A unit test checks the colour for the bundled widgets and the template.
 - `html` and `body` stay transparent; the widget's own background is the `<div class="deck-bg">` layer. That lets the Windows wallpaper show through and the shell's glass effect work.
-- One accent colour for what matters (readings, active elements). It is always called `accentColor`, so the shared accent colour from "Allgemein" applies ([WIDGETS.md](WIDGETS.md#theme)). Secondary info in a muted text colour (`color-mix` with transparency), no extra colours.
-- Warnings use their own adjustable warning colour (default red), only when a limit is actually exceeded.
+- One accent colour for what matters (readings, active elements). It is always called `accentColor`, so the shared accent colour from "Allgemein" applies ([WIDGETS.md](WIDGETS.md#theme)). Secondary info in `--deck-muted`, no extra colours. Brand colours of a service (Twitch purple, Discord blurple, Spotify green) are only the **default** of `accentColor`, never fixed in CSS.
+- Warnings use `--deck-danger` (or an adjustable warning colour property that defaults to it), only when something is actually wrong. A status that is fine is not green, it is simply muted.
+- Fixed colours are allowed only for pictures of real things, e.g. the weather icons or the grooves of a record, and only with an exception comment (below).
 
 ## Interaction
 
@@ -58,12 +79,23 @@ Examples: the weather widget moves details, hours and 7 days to pages of their o
 - **Gestures belong to the app.** Horizontal = page, vertical = stack or the widget's own pages. How a widget excludes its own drag areas: [WIDGETS.md](WIDGETS.md#rules-for-the-edge).
 - **Don't keep focus.** Don't leave focus on buttons after a tap, otherwise the browser may later scroll hidden areas into view.
 
+## Checked automatically
+
+`node tools/check-web.js` checks every widget folder (bundled, template, or a folder passed as an argument) and fails on:
+
+- `index.html` without `/shared/widget.css`, without `data-deck-theme` on `<html>` or without a `deck-bg` element;
+- `widget.json` without the four standard properties;
+- in `.css` files and `<style>` blocks: a `font-size` below 16 px or without a floor (`vmin`, `cq*`, `calc()` and `min()` need `max(var(--deck-fs-min), …)` or `clamp(var(--deck-fs-min), …)`), a `font` shorthand with a size, a `font-family` other than `inherit` or `monospace`, and any fixed colour (hex, named, `rgb()`/`hsl()`; only black `rgba(0, 0, 0, …)` for shadows and scrims is allowed).
+- in `.css` files: own vertical paging (`scroll-snap-type: y`), use `Deck.pager` instead.
+
+A justified exception carries the comment `/* design-ausnahme: <reason> */` on the same line. Use it rarely; a missing token is better added to `widget.css`. Touch sizes, paging and layout are not checked automatically; the checklist in [WIDGETS.md](WIDGETS.md#checklist-before-publishing) covers them.
+
 ## Settings page
 
 The settings run on the main monitor with mouse and keyboard. They should feel calm even though they can do a lot.
 
 - Two views via the tabs at the top: **Layout** (preview, item list, inspector) and **Allgemein**/General (cards for screen, background, own widgets etc.).
 - One accent colour. Short help texts: one line as `sub`, anything longer as a `title` tooltip.
-- In the inspector, properties form groups (`group` in the manifest, `grp()` in `settings.js`). With enough width the groups sit in two columns.
+- In the inspector, properties form groups (`group` in the manifest, `grp()` in `inspector.js`). With enough width the groups sit in two columns.
 - Warnings (e.g. "1 widget not loaded") appear as a clickable pill in the status bar and lead to the matching card (`data-goto`).
 - Look at the UI before and after changes: `dotnet run --project tests/XeneonDeck.WebTests -c Release -- --screenshots <folder>` creates images at several window sizes, including the system monitor at several tile sizes.

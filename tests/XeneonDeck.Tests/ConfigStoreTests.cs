@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using XeneonDeck.Config;
+using XeneonDeck.Core;
 
 namespace XeneonDeck.Tests;
 
@@ -49,18 +51,46 @@ public class ConfigStoreTests
     }
 
     [Fact]
-    public void Version1_FreierStreamDeckBereichWirdZumWidget()
+    public void Laden_RaeumtAuf_AlteBereicheUngueltigeUndDoppelteWidgets()
     {
         using var dir = new TempDir();
         var file = dir.File("config.json", """
-            { "widgets": [], "reserved": [ { "name": "Stream Deck", "x": 1840, "y": 0, "w": 720, "h": 720 } ] }
+            { "version": 2, "reserved": [ { "name": "x", "x": 0, "y": 0, "w": 80, "h": 80 } ], "pages": 99, "widgets": [
+              { "id": "a", "type": "clock", "x": -5, "y": 10.6, "w": 0, "h": 720, "page": 40 },
+              { "id": "a", "type": "clock" },
+              { "type": "clock" },
+              { "id": "b", "type": "spotify", "settings": "kaputt", "stack": 5 } ] }
             """);
         var store = Store(file);
         store.Load();
-        var w = Assert.Single(store.Widgets);
-        Assert.Equal("streamdeck", w["type"]!.GetValue<string>());
-        Assert.Equal(1840, ConfigStore.Int(w, "x"));
-        Assert.Equal(2, store.Root["version"]!.GetValue<int>());
+        Assert.Null(store.Root["reserved"]);
+        Assert.Equal(12, store.Root["pages"]!.GetValue<int>());
+        var ws = store.Widgets.ToList();
+        Assert.Equal(["a", "b"], ws.Select(w => w["id"]!.GetValue<string>()));
+        Assert.Equal(new Rectangle(0, 11, 1, 720), ws[0].Rect());
+        Assert.Equal(11, ws[0]["page"]!.GetValue<int>());
+        Assert.IsType<JsonObject>(ws[1]["settings"]);
+        Assert.Null(ws[1]["stack"]);
+    }
+
+    [Fact]
+    public void Replace_LehntVeraltetenStandAb_WennDerHostInzwischenGeaendertHat()
+    {
+        using var dir = new TempDir();
+        var store = Store(Path.Combine(dir.Path, "config.json"));
+        store.Load();
+        var fromSettings = (JsonObject)store.Root.DeepClone();
+
+        store.Update(r => r["blockMouse"] = false);   // z. B. Tray-Menue
+        fromSettings["gap"] = 30;
+        Assert.False(store.Replace((JsonObject)fromSettings.DeepClone()));
+        Assert.False(store.BlockMouse);
+
+        var current = (JsonObject)store.Root.DeepClone();
+        current["gap"] = 30;
+        Assert.True(store.Replace(current));
+        Assert.Equal(30, store.Gap);
+        Assert.False(store.BlockMouse);
     }
 
     [Fact]

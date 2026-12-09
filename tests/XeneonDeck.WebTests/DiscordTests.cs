@@ -1,0 +1,155 @@
+using System.Text.Json.Nodes;
+using Microsoft.Web.WebView2.Core;
+using static XeneonDeck.WebTests.Program;
+using static XeneonDeck.WebTests.TestHost;
+
+namespace XeneonDeck.WebTests;
+
+/// <summary>Discord-Widget mit nachgespieltem Host-Zustand: Chat, Links, Kanalliste, Hinweise, Startseite.</summary>
+internal static class DiscordTests
+{
+    public static async Task RunAsync(TestHost t)
+    {
+        var core = t.Core;
+        var widgetRequests = t.WidgetRequests;
+        CoreWebView2Frame? Frame(string type) => t.Frame(type);
+
+        // Discord: Links im Chat sind anklickbar und gehen als neues Fenster an den Host (WebHost oeffnet sie im Standardbrowser)
+        if (Frame("discord") is { } dc)
+        {
+            var opened = new List<string>();
+            void OnNewWindow(object? _, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; opened.Add(e.Uri); }
+            core.NewWindowRequested += OnNewWindow;
+            core.PostWebMessageAsJson(JsonNode.Parse("""
+                { "type": "native", "native": { "dc-1": { "discord": {
+                  "configured": true, "connected": true, "channel": { "id": "c1", "name": "Allgemein", "guild": "Test" }, "members": [],
+                  "chat": { "open": true, "allowed": true, "channelId": "c1", "messages": [
+                    { "id": "1", "authorId": "u1", "author": "Anna", "time": "2026-12-07T10:00:00Z",
+                      "text": "Schau mal https://example.com/a_b?x=1&y=2. und [Doku](https://example.org/doku) und ||https://example.net/geheim||" } ] } } } } }
+                """)!.ToJsonString());
+            await Task.Delay(800);
+            var hrefs = await Eval(dc, "JSON.stringify([...document.querySelectorAll('#chat a.url')].map(a => a.href + ' ' + a.target + ' ' + a.textContent))");
+            Check(hrefs == "[\"https://example.com/a_b?x=1&y=2 _blank https://example.com/a_b?x=1&y=2\",\"https://example.org/doku _blank Doku\",\"https://example.net/geheim _blank https://example.net/geheim\"]",
+                "Discord: Links im Chat werden zu Links (ohne Satzzeichen am Ende, auch [Text](Link))", hrefs);
+            await dc.ExecuteScriptAsync("document.querySelector('#chat a.url').click()");
+            await dc.ExecuteScriptAsync("document.querySelector('#chat .spo a.url').click()");
+            await Task.Delay(800);
+            Check(opened.Count == 1 && opened[0] == "https://example.com/a_b?x=1&y=2",
+                "Discord: Link antippen oeffnet ihn ausserhalb, Link im Spoiler deckt erst nur auf", string.Join(", ", opened));
+            core.NewWindowRequested -= OnNewWindow;
+
+            // Textkanaele: beim ersten Laden gilt alles als gelesen, danach "neu" bzw. "@", Antippen oeffnet Discord
+            void DcState(string last, string mention, string notes, string focus = "null", string channel = "Allgemein") => core.PostWebMessageAsJson(JsonNode.Parse("""
+                { "type": "native", "native": { "dc-1": { "discord": {
+                  "configured": true, "connected": true, "channel": { "id": "c1", "name": "CHANNEL", "guild": "Test", "guildId": "900" }, "members": [],
+                  "guilds": [{ "id": "900", "name": "Test" }],
+                  "browse": { "guildId": "900", "channels": [{ "id": "c1", "name": "Allgemein", "members": [] }], "text": [
+                    { "id": "501", "name": "chat", "loaded": true, "last": "LAST", "mention": MENTION },
+                    { "id": "502", "name": "ankuendigungen", "news": true, "loaded": true, "last": "7000" } ] },
+                  "notes": { "allowed": true, "list": NOTES }, "focus": FOCUS, "conn": { "state": "VOICE_CONNECTED", "ping": 42 },
+                  "chat": { "open": true, "allowed": true, "channelId": "c1", "messages": [
+                    { "id": "2", "authorId": "u1", "author": "Anna", "text": "Bilder", "images": ["https://deck.xeneon.example/widgets/discord/icon.svg?1", "https://deck.xeneon.example/widgets/discord/icon.svg?2"] },
+                    { "id": "3", "authorId": "u2", "author": "Bob", "text": "<@&1> roh", "parsed": [
+                      { "type": "mention", "roleName": "Mods", "colorString": "#e91e63", "content": [{ "type": "text", "content": "@Mods" }] },
+                      { "type": "text", "content": " in " },
+                      { "type": "channel", "channelType": 0, "iconType": "text", "content": [{ "type": "text", "content": "regeln" }] },
+                      { "type": "strong", "content": [{ "type": "text", "content": " fett" }] },
+                      { "type": "link", "target": "https://example.com/", "content": [{ "type": "text", "content": " Seite" }] },
+                      { "type": "emoji", "emojiId": "123", "name": ":pog:", "animated": false },
+                      { "type": "neuerTyp", "content": [{ "type": "text", "content": " <b>unbekannt</b>" }] } ] },
+                    { "id": "4", "authorId": "u3", "author": "Troll", "text": "geheim blockiert", "blocked": true } ] } } } } }
+                """.Replace("LAST", last).Replace("MENTION", mention).Replace("NOTES", notes).Replace("FOCUS", focus).Replace("CHANNEL", channel))!.ToJsonString());
+            Task<string> TextRows() => Eval(dc, "[...document.querySelectorAll('#chans .tc')].map(b => b.dataset.t + (b.classList.contains('new') ? '+neu' : '') + (b.classList.contains('ment') ? '+@' : '')).join(',')");
+            DcState("10000000000000000001", "null", "[]");
+            await Task.Delay(600);
+            var dcRows = await TextRows();
+            Check(dcRows == "501,502", "Discord: Textkanaele in der Kanalliste, beim ersten Laden nichts neu", dcRows);
+            // Kopfzeile: kurzer Kanalname neben Reitern mit Text, langer Name macht die Reiter zu Symbolen statt abgeschnitten zu werden
+            const string headState = "[document.body.classList.contains('tabs-compact'), getComputedStyle(document.querySelector('.tab span')).display !== 'none', (n => n.scrollWidth <= n.clientWidth + 1)(document.querySelector('#ch .chn'))].join()";
+            var shortHead = await Eval(dc, headState);
+            DcState("10000000000000000001", "null", "[]", channel: "Ein recht langer Sprachkanal fuer Spieleabende");
+            await Task.Delay(600);
+            var longHead = await Eval(dc, headState);
+            // Ohne Symbol-Modus haette der Name weniger Platz
+            var gained = await Eval(dc, "(() => { const n = document.querySelector('#ch .chn'), w = n.clientWidth; document.body.classList.remove('tabs-compact'); const before = n.clientWidth; document.body.classList.add('tabs-compact'); return String(w > before); })()");
+            Check(shortHead == "false,true,true" && longHead.StartsWith("true,false,") && gained == "true",
+                "Discord: langer Kanalname verdraengt die Reiter-Texte, kurzer laesst sie stehen", shortHead + " / " + longHead);
+            DcState("10000000000000000002", "\"10000000000000000002\"", "[]");
+            await Task.Delay(600);
+            dcRows = await TextRows();
+            Check(dcRows == "501+neu+@,502", "Discord: neue Nachricht und Erwaehnung werden markiert (IDs ueber 2^53)", dcRows);
+            widgetRequests.Clear();
+            await dc.ExecuteScriptAsync("document.querySelector('#chans .tc[data-t=\"501\"]').click()");
+            await Task.Delay(500);
+            var open = widgetRequests.LastOrDefault()?["request"];
+            Check(open?["cmd"]?.ToString() == "openText" && open["channelId"]?.ToString() == "501" && open["guildId"]?.ToString() == "900" && await TextRows() == "501,502",
+                "Discord: Textkanal antippen oeffnet ihn in Discord und gilt als gelesen", open?.ToJsonString() ?? "keine Anfrage");
+            // Zeigt Discord den Kanal im Vordergrund (Host meldet "focus"), gelten neue Nachrichten dort als gelesen
+            DcState("10000000000000000003", "null", "[]", "\"501\"");
+            await Task.Delay(600);
+            DcState("10000000000000000003", "null", "[]");
+            await Task.Delay(600);
+            dcRows = await TextRows();
+            Check(dcRows == "501,502", "Discord: in Discord offener Kanal gilt als gelesen", dcRows);
+
+            // Hinweis "an dich" (Direktnachricht)
+            DcState("10000000000000000002", "null", """[{ "id": "m9", "channelId": "777", "guildId": null, "dm": true, "title": "Bob", "body": "Hast du kurz Zeit?", "time": "2026-12-07T10:00:00Z" }]""");
+            await Task.Delay(600);
+            Check(await Eval(dc, "document.body.classList.contains('has-notes') + '/' + document.getElementById('notesCnt').textContent") == "true/1", "Discord: Direktnachricht zeigt den Hinweis mit Zaehler");
+            await dc.ExecuteScriptAsync("document.getElementById('btnNotes').click(); document.querySelector('#nlist .nt').click()");
+            await Task.Delay(500);
+            open = widgetRequests.LastOrDefault()?["request"];
+            Check(open?["cmd"]?.ToString() == "openText" && open["channelId"]?.ToString() == "777" && open["guildId"] == null,
+                "Discord: Hinweis antippen oeffnet die Direktnachricht in Discord", open?.ToJsonString() ?? "keine Anfrage");
+
+            // Discords Zerlegung (content_parsed): Rolle mit Farbe, Kanalname, fett, Link, Emoji, Unbekanntes als Text
+            var parsedTx = await Eval(dc, "(() => { const tx = [...document.querySelectorAll('#chat .cm:not(.blocked) .tx')].find(t => t.textContent.includes('Mods')); return tx ? tx.innerHTML : 'fehlt'; })()");
+            Check(parsedTx.Contains("<span class=\"men\" style=\"color:#e91e63;") && parsedTx.Contains("#regeln") && parsedTx.Contains("<b> fett</b>")
+                  && parsedTx.Contains("href=\"https://example.com/\"") && parsedTx.Contains("cdn.discordapp.com/emojis/123.webp") && parsedTx.Contains("&lt;b&gt;unbekannt") && !parsedTx.Contains("roh"),
+                "Discord: Nachricht nach Discords Zerlegung formatiert, Unbekanntes sicher als Text", parsedTx);
+            // Blockierte Person: zugeklappt, Antippen zeigt sie
+            var blk = await Eval(dc, "(() => { const b = document.querySelector('#chat .cm.blocked'); if (!b) return 'fehlt'; const d = () => getComputedStyle(b.querySelector('.blkc')).display; const before = d(); b.querySelector('.blkb').click(); return before + '/' + d(); })()");
+            Check(blk == "none/block", "Discord: Nachricht einer blockierten Person zugeklappt, Antippen zeigt sie", blk);
+            Check(await Eval(dc, "document.getElementById('ping').textContent + '/' + document.getElementById('ping').className") == "42 ms/ping good", "Discord: Ping der Sprachverbindung im Kopf");
+
+            // Bilder gross ansehen
+            await dc.ExecuteScriptAsync("document.querySelector('#chat .pics img').click()");
+            var lbState = await Eval(dc, "document.getElementById('lb').hidden + '/' + document.getElementById('lbCnt').textContent");
+            await dc.ExecuteScriptAsync("document.getElementById('lbNext').click()");
+            var lbNext = await Eval(dc, "document.getElementById('lbCnt').textContent + '/' + document.getElementById('lbImg').src.slice(-1)");
+            await dc.ExecuteScriptAsync("document.getElementById('lbClose').click()");
+            Check(lbState == "false/1 / 2" && lbNext == "2 / 2/2" && await Eval(dc, "String(document.getElementById('lb').hidden)") == "true",
+                "Discord: Bild antippen zeigt es gross, weiterblaettern, schliessen", lbState + " | " + lbNext);
+
+            // Startseite: belegte Sprachkanaele aller Server, Antippen tritt bei
+            await dc.ExecuteScriptAsync("document.querySelector('.tab[data-view=voice]').click()");
+            widgetRequests.Clear();
+            await dc.ExecuteScriptAsync("document.querySelector('.tab[data-view=home]').click()");
+            await Task.Delay(300);
+            Check(widgetRequests.Any(r => r["request"]?["cmd"]?.ToString() == "home"), "Discord-Startseite: fragt beim Oeffnen nach belegten Sprachkanaelen");
+            core.PostWebMessageAsJson(JsonNode.Parse("""
+                { "type": "native", "native": { "dc-1": { "discord": {
+                  "configured": true, "connected": true, "channel": null, "members": [],
+                  "guilds": [{ "id": "900", "name": "Test" }, { "id": "901", "name": "Zweiter" }],
+                  "home": { "loading": false, "voice": [
+                    { "id": "v2", "name": "Zocken", "guildId": "901", "guild": "Zweiter", "members": [{ "id": "u2", "name": "Bob" }] },
+                    { "id": "v1", "name": "Lounge", "guildId": "900", "guild": "Test", "members": [{ "id": "u1", "name": "Anna" }, { "id": "u3", "name": "Cem" }] } ] } } } } }
+                """)!.ToJsonString());
+            await Task.Delay(500);
+            const string homeRows = "[...document.querySelectorAll('#home .hv')].map(b => b.dataset.c + ':' + b.querySelectorAll('.ppl img').length + ':' + b.querySelector('.gn').textContent).join(',')";
+            Check(await Eval(dc, homeRows) == "v1:2:Test · Anna, Cem,v2:1:Zweiter · Bob",
+                "Discord-Startseite: belegte Kanaele in Server-Reihenfolge mit Server und Namen", await Eval(dc, homeRows));
+            widgetRequests.Clear();
+            await dc.ExecuteScriptAsync("document.querySelector('#home .hv[data-c=v2]').click()");
+            await Task.Delay(300);
+            Check(widgetRequests.LastOrDefault()?["request"]?["channelId"]?.ToString() == "v2" && await Eval(dc, "document.querySelector('.tab.on').dataset.view") == "voice",
+                "Discord-Startseite: Kanal antippen tritt bei");
+            core.PostWebMessageAsJson("""{ "type": "native", "native": { "dc-1": { "discord": { "configured": true, "connected": true, "home": { "voice": [] } } } } }""");
+            await dc.ExecuteScriptAsync("document.querySelector('.tab[data-view=home]').click()");
+            await Task.Delay(400);
+            var homeText = await Eval(dc, "document.getElementById('home').textContent");
+            Check(homeText.Contains("niemand in einem Sprachkanal"), "Discord-Startseite: Hinweis, wenn niemand im Sprachkanal ist", homeText);
+        }
+        else Check(false, "Discord: laeuft auf eigener Origin");
+    }
+}

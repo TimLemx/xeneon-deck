@@ -1,3 +1,5 @@
+using XeneonDeck.Config;
+
 namespace XeneonDeck.Tests;
 
 public class SecureStoreTests

@@ -5,8 +5,8 @@ namespace XeneonDeck.Integrations;
 /// <summary>
 /// Eine Host-Funktion fuer Widgets (Anmeldung, Windows-API, fremde Fenster ...).
 /// TrayApp kennt die einzelnen Integrationen nicht: Sie werden in <see cref="HostIntegrations.Create"/>
-/// registriert und bekommen Zustand, Widget-Bitten und Nachrichten der Einstellungen ueber diese Schnittstelle.
-/// Anleitung: docs/WIDGETS.md, Abschnitt "Host integrations".
+/// registriert und bekommen Zustand, Widget-Bitten, Nachrichten der Einstellungen und die Lage der Kacheln
+/// ueber diese Schnittstelle. Anleitung: docs/WIDGETS.md, Abschnitt "Host integrations".
 /// </summary>
 internal interface IHostIntegration : IDisposable
 {
@@ -34,26 +34,22 @@ internal interface IHostIntegration : IDisposable
 
     /// <summary>Einstellungsfenster wurde geschlossen: laufende Anmeldungen abbrechen.</summary>
     void SettingsClosed() { }
-}
 
-/// <summary>Was Integrationen vom Host benutzen duerfen.</summary>
-internal interface IHostContext
-{
-    /// <summary>UI-Thread (alle Methoden hier und alle Integrations-Aufrufe laufen dort).</summary>
-    SynchronizationContext Ui { get; }
+    /// <summary>
+    /// Lage der Kacheln hat sich geaendert (Konfiguration, Seite, Bildschirm). Fuer Integrationen mit "native",
+    /// die fremde Fenster in ihre Kacheln setzen. null = kein Edge gefunden.
+    /// </summary>
+    void Place(EdgeLayout? layout) { }
 
-    /// <summary>Nachricht an die Einstellungsseite, falls offen.</summary>
-    void PostToSettings(JsonObject message);
+    /// <summary>
+    /// Bereiche in Bildschirmpixeln, die Beruehrungen selbst schlucken (angedockte Fenster).
+    /// Dort erkennt der Host Wischgesten systemweit (RawTouch).
+    /// </summary>
+    IEnumerable<Rectangle> SwipeZones => [];
 
-    /// <summary>Einstellungen komplett neu schicken (z. B. nach einer Anmeldung).</summary>
-    void PushStateToSettings();
-
-    /// <summary>Einstellungsfenster nach vorne holen, falls offen.</summary>
-    void ActivateSettings();
-
-    /// <summary>Normales Fenster mit Tastatur im gemeinsamen Profil (Login bei einem Anbieter).</summary>
-    void OpenWebLogin(string url, string title, string? cookieSite = null, string? cookieName = null);
-
-    /// <summary>Kacheln fuer angedockte Fenster neu berechnen.</summary>
-    void UpdateDocks();
+    /// <summary>
+    /// Feste Angaben fuer die Einstellungsseite, unabhaengig von einem Widget (z. B. die Redirect-URI fuer die
+    /// Spotify-App). Kommen dort als state.integrations[Schluessel] an, ohne Tokens.
+    /// </summary>
+    void AddSettingsInfo(JsonObject info) { }
 }

@@ -1,4 +1,4 @@
-// System-Monitor: Messwerte kommen jede Sekunde vom Host (Deck.onHost, data.sysmon; Messung in SystemMonitor.cs).
+// System-Monitor: Messwerte kommen jede Sekunde vom Host (Deck.onHost, data.sysmon; Messung in Integrations/Sysmon/).
 (function () {
   'use strict';
 

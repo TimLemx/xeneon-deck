@@ -1,0 +1,156 @@
+using System.Text.Json.Nodes;
+using static XeneonDeck.WebTests.Program;
+using static XeneonDeck.WebTests.TestHost;
+
+namespace XeneonDeck.WebTests;
+
+/// <summary>4) Einstellungsseite mit nachgespieltem Host-Zustand (HostState.ForSettings).</summary>
+internal static class SettingsTests
+{
+    public static async Task RunAsync(TestHost t)
+    {
+        var core = t.Core;
+        var config = t.Config;
+        var settingsMessages = t.SettingsMessages;
+
+        // 4) Einstellungen: eigene Widgets, nicht geladene Widgets, Entfernen
+        t.SettingsMode = true;
+        // confirm("... loeschen?") bestaetigen. Ohne das Abschalten der Standard-Dialoge oeffnet WebView2 ein echtes
+        // (hier unsichtbares) Fenster und der Test haengt.
+        core.Settings.AreDefaultScriptDialogsEnabled = false;
+        core.ScriptDialogOpening += (_, e) => e.Accept();
+        await Navigate(core, Deck + "/settings/index.html");
+        await Task.Delay(1500);
+        var general = await Eval(core, "document.getElementById('general').textContent");
+        Check(general.Contains("Eigenes") && general.Contains("Kaputt") && general.Contains("index.html fehlt."),
+            "Einstellungen: eigene und nicht geladene Widgets mit Grund", general.Length > 300 ? general[..300] : general);
+        var status = await Eval(core, "document.getElementById('status').textContent");
+        Check(status.Contains("1 Widget nicht geladen"), "Einstellungen: Hinweis in der Statuszeile", status);
+        Check(await Eval(core, "String(document.getElementById('viewGeneral').hidden && !document.getElementById('btnRemove').hidden)") == "true",
+            "Einstellungen: Start in „Layout“, Entfernen-Knopf beim gewählten Element");
+        await core.ExecuteScriptAsync("document.querySelector('#status [data-goto]').click()");
+        Check(await Eval(core, "String(document.getElementById('viewLayout').hidden && !document.getElementById('viewGeneral').hidden && " +
+            "document.querySelector('#tabs .on').dataset.view)") == "general", "Warnung in der Statuszeile führt zu „Allgemein“");
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"layout\"]').click()");
+        Check(await Eval(core, "String(!document.getElementById('viewLayout').hidden)") == "true", "Reiter zurück zu „Layout“");
+
+        // Feste Angaben der Integrationen (IHostIntegration.AddSettingsInfo) kommen in den Einstellungen an
+        await core.ExecuteScriptAsync("document.querySelector('#items [data-id=sp-1]')?.click()");
+        await Task.Delay(300);
+        var spHelp = await Eval(core, "document.getElementById('inspector').textContent");
+        Check(spHelp.Contains("http://127.0.0.1:8888/test-callback"), "Einstellungen: Spotify-Redirect-URI kommt von der Integration",
+            spHelp.Length > 200 ? spHelp[..200] : spHelp);
+
+        // Einheitliche Akzentfarbe: Schalter unter „Allgemein“, im Widget „Einheitlich“ oder eigene Farbe
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"general\"]').click(); document.getElementById('gAccentOn').click()");
+        await Task.Delay(300);
+        var accentOn = settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["accentColor"]?.ToString();
+        Check(accentOn == "#7c9cff" && await Eval(core, "String(!!document.getElementById('gAccent'))") == "true",
+            "Allgemein: einheitliche Akzentfarbe einschalten", accentOn ?? "");
+        await core.ExecuteScriptAsync("""
+            const a = document.getElementById('gAccent'); a.value = '#00ff00'; a.dispatchEvent(new Event('input', { bubbles: true }));
+            document.querySelector('#tabs [data-view=layout]').click(); document.querySelector('#items [data-id=clock-1]')?.click();
+            """);
+        await Task.Delay(300);
+        const string clockAccent = "(() => { const i = document.querySelector('#inspector [data-prop=accentColor]'); return i.value + '|' + i.closest('.row').textContent; })()";
+        Check(await Eval(core, clockAccent) == "#00ff00|AkzentfarbeEinheitlich (Allgemein)", "Widget: Akzentfarbe „Einheitlich“", await Eval(core, clockAccent));
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("""
+            const i = document.querySelector('#inspector [data-prop=accentColor]'); i.value = '#ff00ff';
+            i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true }));
+            """);
+        await Task.Delay(300);
+        Check((await Eval(core, clockAccent)).StartsWith("#ff00ff|AkzentfarbeEigene Farbe"), "Widget: eigene Akzentfarbe bleibt möglich", await Eval(core, clockAccent));
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"general\"]').click()");
+        Check((await Eval(core, "document.getElementById('general').textContent")).Contains("1 Widget hat eine eigene Farbe"), "Allgemein: Hinweis auf Widgets mit eigener Farbe");
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=layout]').click(); document.querySelector('#inspector [data-accent-reset]').click()");
+        await Task.Delay(300);
+        var clockSettings = settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["widgets"]?.AsArray()
+            .First(w => w?["id"]?.ToString() == "clock-1")?["settings"]?.AsObject();
+        Check(clockSettings != null && !clockSettings.ContainsKey("accentColor") && (await Eval(core, clockAccent)).StartsWith("#00ff00|"),
+            "Widget: „Einheitlich“ entfernt die eigene Farbe", clockSettings?.ToJsonString() ?? "");
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"general\"]').click(); document.getElementById('gAccentOn').click(); document.querySelector('#tabs [data-view=layout]').click()");
+        await Task.Delay(300);
+        Check(settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["accentColor"] == null, "Allgemein: einheitliche Akzentfarbe ausschalten");
+        await core.ExecuteScriptAsync("document.getElementById('btnAdd').click()");
+        var menu = await Eval(core, "document.getElementById('addList').innerHTML");
+        Check(menu.Contains("class=\"tag\">eigenes") && menu.Contains("menu-note"), "„+ Widget“: eigenes markiert, Hinweis auf nicht geladene");
+        Check(menu.Contains("https://zz-eigen.widgets.xeneon.example/widgets/zz-eigen/icon.svg"), "„+ Widget“: Symbol eines eigenen Widgets von seiner Origin");
+
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.querySelector('[data-remove-widget=\"zz-eigen\"]').click()");
+        await Task.Delay(300);
+        var remove = settingsMessages.FirstOrDefault(m => m["type"]?.ToString() == "removeWidget");
+        Check(remove?["widgetType"]?.ToString() == "zz-eigen", "Entfernen fragt nach und schickt removeWidget");
+        core.PostWebMessageAsJson("""{ "type": "widgetResult", "ok": true, "text": "„zz-eigen“ wurde entfernt.", "widgetType": "zz-eigen" }""");
+        await Task.Delay(800);
+        var saved = settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig");
+        var ids = saved?["config"]?["widgets"]?.AsArray().Select(w => w?["id"]?.ToString()).ToList() ?? [];
+        Check(saved != null && !ids.Contains("eigen-1") && ids.Contains("clock-1"), "Nach dem Entfernen verschwinden nur seine Kacheln", string.Join(",", ids));
+
+        core.PostWebMessageAsJson("""{ "type": "widgetResult", "ok": true, "text": "„Uhr“ wurde installiert.", "widgetType": "clock" }""");
+        await Task.Delay(300);
+        var msgHtml = await Eval(core, "(document.querySelector('.widget-msg') || {}).outerHTML || ''");
+        Check(msgHtml.Contains("installiert") && msgHtml.Contains("data-add-widget=\"clock\""), "Nach der Installation: Meldung mit „Zum Layout hinzufügen“", msgHtml);
+        core.PostWebMessageAsJson("""{ "type": "widgetResult", "ok": false, "text": "Die Datei ist keine gültige ZIP-Datei." }""");
+        await Task.Delay(300);
+        Check((await Eval(core, "(document.querySelector('.widget-msg.err') || {}).textContent || ''")).Contains("keine gültige ZIP"), "Fehler bei der Installation wird angezeigt");
+
+        // Kalender-Konten: Haken je Widget, Verbinden schickt die Daten einmal, Formular vergisst das Passwort
+        core.PostWebMessageAsJson(new JsonObject { ["type"] = "native", ["native"] = new JsonObject { ["cal-1"] = new JsonObject { ["calendar"] = JsonNode.Parse("""
+            { "accounts": [ { "id": "a1", "kind": "caldav", "name": "iCloud", "host": "caldav.icloud.com", "user": "ich@icloud.com",
+              "calendars": [ { "id": "a1-privat", "name": "Privat", "color": "#ff2968" }, { "id": "b2-feiertage", "name": "Feiertage" } ] } ] }
+            """) } } }.ToJsonString());
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=layout]').click(); document.querySelector('#pages [data-page=\"1\"]')?.click(); document.querySelector('#items [data-id=cal-1]')?.click()");
+        await Task.Delay(300);
+        Check(await Eval(core, "[...document.querySelectorAll('[data-cal-show]')].map(c => c.dataset.calShow + (c.checked ? '+' : '-')).join(',')") == "a1-privat+,b2-feiertage-",
+            "Kalender-Box: Haken zeigen die Auswahl dieses Widgets");
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.querySelector('[data-cal-show=b2-feiertage]').click(); document.querySelector('[data-cal-show=a1-privat]').click()");
+        await Task.Delay(400);
+        var hiddenCals = settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["widgets"]?.AsArray()
+            .First(w => w?["id"]?.ToString() == "cal-1")?["settings"]?["calendars"]?.ToJsonString();
+        Check(hiddenCals == """["a1-privat"]""", "Kalender-Box: Haken speichern die ausgeblendeten Kalender", hiddenCals ?? "");
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("""
+            document.getElementById('calAdd').click();
+            const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
+            set('calUser', 'ich@icloud.com'); set('calPass', 'abcd-efgh-ijkl-mnop');
+            document.getElementById('calConnect').click();
+            """);
+        await Task.Delay(300);
+        var add = settingsMessages.FirstOrDefault(m => m["type"]?.ToString() == "calendarAdd");
+        Check(add?["kind"]?.ToString() == "caldav" && add?["url"]?.ToString() == "https://caldav.icloud.com" && add?["password"]?.ToString() == "abcd-efgh-ijkl-mnop",
+            "Kalender-Box: iCloud verbindet per CalDAV mit app-spezifischem Passwort", add?.ToJsonString() ?? "");
+        core.PostWebMessageAsJson("""{ "type": "calendarResult", "ok": false, "error": "Benutzername oder Passwort falsch." }""");
+        await Task.Delay(300);
+        Check(await Eval(core, "(document.getElementById('calPass') || {}).value ?? 'weg'") is "" or "weg" &&
+              (await Eval(core, "document.querySelector('.cal-box').textContent")).Contains("Passwort falsch"),
+            "Kalender-Box: Fehler wird angezeigt, Passwort steht nicht mehr im Formular");
+
+        // Eigenschaft list (System-Monitor „Bereiche“): Reihenfolge per Pfeil, Ausschalten per Schalter
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"layout\"]').click(); document.querySelector('#items [data-id=\"sm-1\"]')?.click()");
+        await Task.Delay(300);
+        const string rows = "[...document.querySelectorAll('.plist .pl-row')].map(r => r.dataset.val + (r.querySelector('input').checked ? '' : '-')).join(',')";
+        Check(await Eval(core, rows) == "cpu,gpu,ram,net,disks-", "Liste: eingeschaltete Einträge oben, Standardreihenfolge", await Eval(core, rows));
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.querySelector('.pl-row[data-val=\"gpu\"] [data-list-move=\"-1\"]').click(); document.querySelector('.pl-row[data-val=\"ram\"] input').click()");
+        await Task.Delay(500);
+        var sections = settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["widgets"]?.AsArray()
+            .First(w => w?["id"]?.ToString() == "sm-1")?["settings"]?["sections"]?.ToJsonString();
+        Check(sections == """["gpu","cpu","net"]""", "Liste: gespeichert wird die Reihenfolge der eingeschalteten Einträge", sections ?? "");
+
+        // Neue Seite: der Edge bekommt erst die Konfiguration mit der neuen Seite, dann den Sprung dorthin
+        // (sonst begrenzt er auf die alte Seitenzahl und zeigt die vorletzte Seite)
+        settingsMessages.Clear();
+        var before = int.Parse(await Eval(core, "String(document.querySelectorAll('#pages [data-page]').length)"));
+        await core.ExecuteScriptAsync("document.querySelector('#pages [data-add]').click()");
+        await Task.Delay(400);
+        var order = string.Join(",", settingsMessages.Select(m => m["type"]?.ToString()).Where(x => x is "saveConfig" or "showPage"));
+        var savedPages = settingsMessages.FirstOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["pages"]?.ToString();
+        var shown = settingsMessages.FirstOrDefault(m => m["type"]?.ToString() == "showPage")?["index"]?.ToString();
+        Check(order.StartsWith("saveConfig,showPage") && savedPages == (before + 1).ToString() && shown == before.ToString(),
+            "Neue Seite: Konfiguration vor dem Sprung, Sprung auf die neue Seite", $"{order} pages={savedPages} index={shown}");
+    }
+}

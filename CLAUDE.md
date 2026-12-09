@@ -19,9 +19,10 @@ Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair 
 ## Bauen, Starten, Prüfen
 
 - Läuft die App gerade (meist der Fall), ist die Debug-EXE in `bin\` gesperrt. Dann alles mit `-c Release` bauen und testen, nicht die App beenden.
-- Nach jeder Änderung die vier Prüfschritte aus `README.md` (Abschnitt „Running“) in dieser Reihenfolge, jeweils mit `-c Release`. Schritt 4 (WebView2-Test) bei Änderungen an Shell, `deck.js`, Widgets mit Layout-Logik, Origins, Umzug, Auslieferung oder Einstellungen; mit `timeout 300` starten.
+- Nach jeder Änderung die vier Prüfschritte aus `README.md` (Abschnitt „Running“) in dieser Reihenfolge, jeweils mit `-c Release`. Schritt 4 (WebView2-Test) bei Änderungen an Shell, `deck.js`, Widgets mit Layout-Logik, Origins, Auslieferung oder Einstellungen; mit `timeout 300` starten.
 - WebView2-Test (`tests/XeneonDeck.WebTests`):
-  - Neue Abläufe dort als `Check(...)` ergänzen, auch für die Einstellungsseite (Abschnitt 7 spielt den Host-Zustand nach).
+  - Neue Abläufe dort als `Check(...)` ergänzen, auch für die Einstellungsseite (Abschnitt 4 spielt den Host-Zustand nach).
+  - Den Test nur über Wege steuern, die es auch im Betrieb gibt (Host-Nachrichten, Konfiguration, DOM, Ersatz-`fetch`), nie über globale Funktionen eines Widgets: Widget-Code liegt in einer IIFE.
   - `confirm()`/`alert()` brauchen `AreDefaultScriptDialogsEnabled = false` plus `ScriptDialogOpening`, sonst hängt der Test; nach 3 Minuten bricht er ab.
   - Kacheln auf einer unsichtbaren Seite bekommen keine `ResizeObserver`-Aufrufe (Chromium drosselt). Nach Größenänderungen dort selbst ein Ereignis auslösen, z. B. neue Host-Daten.
   - Ein Headless-Browser ist auf dem Rechner nicht vorhanden.
@@ -34,7 +35,9 @@ Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair 
 
 - Für den Nutzer selbst: `./tools/new-widget.ps1 -Type <typ> -Name "<Name>" -User` (Ziel `%APPDATA%\XeneonDeck\widgets\<typ>\`, Quellcode bleibt unberührt). Ohne `-User` wird es ein mitgeliefertes Widget in `web/widgets/<typ>/`.
 - Regeln: `docs/WIDGETS.md` (inkl. Checkliste am Ende) und `docs/DESIGN.md`. Neue Manifest-Felder oder Eigenschafts-Typen auch in `web/shared/widget.schema.json`.
-- Windows-Funktionen, OAuth mit Secret, laufende Host-Daten: neue `IHostIntegration` nach `docs/WIDGETS.md#host-integrations`. Für Datenquellen das Manifest-Feld `host` nehmen, nicht `native` (das macht die Kachel zum angedockten Fenster). `TrayApp` dafür nicht anfassen.
+- Gestaltung nur mit den Tokens aus `widget.css` (`docs/DESIGN.md#tokens`). Meldet `tools/check-web.js` einen Verstoß, den Code anpassen, nicht die Prüfung lockern. `/* design-ausnahme: … */` nur für Abbilder echter Dinge (Wettersymbole, Temperaturskala, Schallplatte, Spotify-Cover), nie für Markenfarben oder zu kleine Schrift. Fehlt ein Token, ihn in `widget.css` ergänzen.
+- Neue Regel (Gestaltung, Code-Aufbau)? Wenn sie sich maschinell prüfen lässt, als Prüfung in `tools/check-web.js` oder als Unit-Test ergänzen, nicht nur in die Doku schreiben.
+- Windows-Funktionen, OAuth mit Secret, laufende Host-Daten: neue `IHostIntegration` nach `docs/WIDGETS.md#host-integrations`. Für Datenquellen das Manifest-Feld `host` nehmen, nicht `native` (das macht die Kachel zum angedockten Fenster). `TrayApp` kennt keine einzelne Integration, auch nicht für `native` (Stream Deck, Fenster): Platzierung über `Place`/`SwipeZones`/`MoveTile`, siehe `docs/ARCHITECTURE.md#rules-for-the-code-structure`.
 
 ## Sicherheit (nicht aufweichen)
 
@@ -49,10 +52,14 @@ Origins, Auslieferung der Widget-Dateien und wer mit wem spricht: `docs/ARCHITEC
   - Klassische Skripte ohne Module in eine IIFE mit `'use strict'` packen.
   - Gemeinsames Verhalten (z. B. Blättern: `Deck.pager`) gehört in `deck.js` oder `widget.css`, nicht kopiert in einzelne Widgets.
 - C#: `internal sealed`, Nullable an, `System.Text.Json.Nodes` für Konfiguration und Nachrichten.
-  - Konfiguration nur über `ConfigStore` lesen (`Widgets`, `Gap`, `Grid`, `Setting`, `TileOf`).
+  - Konfiguration nur über `ConfigStore` lesen (`Widgets`, `Gap`, `Grid`, `Setting`, `TileOf`) und ändern (`Update` im Host, `Replace` für `saveConfig`). Altlasten im Format in `ConfigStore.Normalize` bereinigen, keine weiteren Migrationspfade anlegen.
+  - JSON lesen nur mit den Helfern aus `Json.cs` (`Str`, `Bool`, `Num`, `Int`, `Rect`), keine eigenen Kopien davon.
+  - Eine Klasse pro Aufgabe, eine Datei pro Klasse. Wächst eine Klasse über etwa 500 Zeilen, hat sie zu viele Aufgaben: in eigene Klassen aufteilen, nicht per `partial` auf Dateien verteilen. Jede Datei liegt im Ordner ihres Bereichs, der Namespace folgt dem Ordner (`Edge/` → `XeneonDeck.Edge`, `Integrations/Discord/` → `XeneonDeck.Integrations.Discord`, Übersicht in `docs/ARCHITECTURE.md#host-srcxeneondeck`). Neue Dateien gleich am richtigen Ort anlegen, nie direkt unter `src/XeneonDeck/`. Kleine Records oder Ausnahmen, die nur zu einer Klasse gehören, dürfen in deren Datei bleiben.
+  - JavaScript ebenso: Wächst ein Widget oder die Einstellungsseite über etwa 500 Zeilen, aufteilen (Widgets in ES-Module, Einstellungen in Fabrik-Dateien mit gemeinsamem `api`, siehe `docs/ARCHITECTURE.md#web-web`).
   - Manifeste kommen aus `WidgetCatalog.Manifests` (zwischengespeichert, `Invalidate()` liest neu). Nur lesen; wer sie in eine Nachricht hängt, nimmt `.DeepClone()`.
   - Tokens und Secrets nur über `SecureStore` (DPAPI) auf die Platte schreiben.
 - Lädt `WidgetCatalog.Scan` ein Widget nicht, immer einen `Problem` mit verständlichem deutschem Grund und einem Lösungshinweis anlegen. Die Einstellungen zeigen ihn dem Nutzer, nicht nur das Log.
 - Fehler nie bis zum Nutzer durchreichen: abfangen und mit `Log.Write` protokollieren. Unbeobachtete Task-Fehler landen über `TaskScheduler.UnobservedTaskException` im Log. `async void` nur in Event-Handlern mit eigenem `try/catch`.
 - Testbarkeit: Pfade, die Tests ändern müssen, sind einstellbar (`new ConfigStore(file)`, `WidgetCatalog.UserDir`). Tests dürfen nie die echte Konfiguration, `%APPDATA%\XeneonDeck` oder das echte WebView2-Profil anfassen.
+- Aufräumen gehört zur Änderung: ungenutzten Code, alte Migrationen und überholte Doku-Stellen im selben Zug entfernen (`git grep` nach dem alten Namen).
 - Bei Text-Ersetzungen per Node-Skript gehen Backslashes leicht verloren (Windows-Pfade in Markdown, Regex). Solche Stellen lieber mit dem Edit-Werkzeug ändern und danach per grep prüfen.

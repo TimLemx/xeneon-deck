@@ -5,6 +5,8 @@
  *   - alle .json-Dateien lassen sich lesen
  *   - jede widget.json passt zum Schema web/shared/widget.schema.json
  *   - Ordnername = gueltiger Widget-Typ, index.html und icon vorhanden, keine doppelten Schluessel
+ *   - Gestaltungsregeln aus docs/DESIGN.md, soweit sie sich am Code pruefen lassen (checkDesign)
+ *   - kein Skript ueber MAX_LINES Zeilen (docs/ARCHITECTURE.md#rules-for-the-code-structure)
  *
  * Aufruf:  node tools/check-web.js            (web/ und templates/)
  *          node tools/check-web.js <ordner>   (z. B. eigene Widgets in %APPDATA%\XeneonDeck\widgets)
@@ -50,6 +52,14 @@ function checkModule(file, code, where) {
 function checkScript(file, code, where, isModule) {
   if (isModule || MODULE.test(code)) { checkModule(file, code, where); return; }
   try { new Function(code); } catch (e) { fail(file, (where || '') + 'JavaScript-Fehler: ' + e.message); }
+}
+
+// Klassische .js-Dateien (keine Module): Code in einer IIFE mit 'use strict', damit nichts global wird (CLAUDE.md)
+var IIFE = /^\(function\s*\(\)\s*\{\s*['"]use strict['"]/;
+function checkIife(file, code) {
+  if (MODULE.test(code)) return;
+  var start = code.replace(/^(\s*(\/\/[^\n]*|\/\*[\s\S]*?\*\/))*\s*/, '');
+  if (!IIFE.test(start)) fail(file, "Skript nicht in (function () { 'use strict'; … })() verpackt");
 }
 
 function checkHtml(file) {
@@ -113,6 +123,94 @@ function checkWidget(dir, isTemplate) {
   });
 }
 
+// ---------------------------------------------------------------- Gestaltung (docs/DESIGN.md)
+//
+// Jede Regel hier steht in docs/DESIGN.md. Eine begruendete Ausnahme steht als Kommentar in derselben
+// Zeile: /* design-ausnahme: <Grund> */ – nur, wenn sich die Regel wirklich nicht einhalten laesst.
+
+var STANDARD_PROPS = ['transparency', 'textColor', 'accentColor', 'backgroundColor'];
+var EXCEPTION = /design-ausnahme:\s*\S/;
+
+function lineOf(text, index) { return text.slice(0, index).split('\n').length; }
+
+/** CSS-Quellen eines Widgets: alle .css-Dateien und <style>-Bloecke, mit Zeilenversatz. */
+function cssSources(dir) {
+  var out = [];
+  walk(dir, []).forEach(function (f) {
+    var ext = path.extname(f).toLowerCase();
+    var text = fs.readFileSync(f, 'utf8');
+    if (ext === '.css') out.push({ file: f, css: text, offset: 0 });
+    else if (ext === '.html') {
+      var re = /<style[^>]*>([\s\S]*?)<\/style>/gi, m;
+      while ((m = re.exec(text))) out.push({ file: f, css: m[1], offset: lineOf(text, m.index) - 1 });
+    }
+  });
+  return out;
+}
+
+/** Schriftgroesse ohne Untergrenze oder unter --deck-fs-min? Liefert die Fehlermeldung oder null. */
+function fontSizeProblem(v) {
+  if (/var\(--deck-fs-/.test(v)) return null;
+  var px = (v.match(/(\d*\.?\d+)px/g) || []).map(parseFloat);
+  if (px.some(function (n) { return n < 16; })) return 'Schrift unter 16 px, Untergrenze ist var(--deck-fs-min)';
+  var floating = /(vmin|vmax|vw|vh|cq[a-z]+)\b/.test(v) || /calc\(|min\(/.test(v);
+  var floored = /^(clamp|max)\(\s*\d/.test(v.trim()) && px.length > 0;
+  if (floating && !floored) return 'Schrift ohne Untergrenze, z. B. max(var(--deck-fs-min), 3vmin)';
+  return null;
+}
+
+/** Farbe, die nicht aus dem Theme kommt? (Schatten in Schwarz sind erlaubt.) */
+function colorProblem(v) {
+  if (/#[0-9a-f]{3,8}\b/i.test(v)) return 'feste Farbe ' + v.match(/#[0-9a-f]{3,8}\b/i)[0] + ', Theme-Variablen nehmen (--text-color, --accent-color, --deck-muted …)';
+  var fn = v.match(/\b(rgba?|hsla?)\([^)]*\)/gi) || [];
+  var bad = fn.filter(function (c) { return !/^rgba?\(\s*0\s*,\s*0\s*,\s*0\s*[,)]/i.test(c); });
+  if (bad.length) return 'feste Farbe ' + bad[0] + ', nur Schwarz fuer Schatten ist erlaubt';
+  if (/\b(white|black|red|green|blue|gray|grey)\b/i.test(v) && !/var\(/.test(v)) return 'feste Farbe "' + v.trim() + '"';
+  return null;
+}
+
+function checkDesign(dir) {
+  var index = path.join(dir, 'index.html');
+  if (fs.existsSync(index)) {
+    var html = fs.readFileSync(index, 'utf8');
+    if (!/href=["']\/shared\/widget\.css["']/.test(html)) fail(index, 'bindet /shared/widget.css nicht ein (Mindestgroessen, Theme, .deck-bg)');
+    if (!/<html[^>]*\sdata-deck-theme/.test(html)) fail(index, '<html> ohne data-deck-theme (Farben aus den Eigenschaften)');
+    if (!/class=["'][^"']*\bdeck-bg\b/.test(html)) fail(index, 'keine Hintergrundebene <div class="deck-bg">');
+  }
+  var manifest;
+  try { manifest = JSON.parse(fs.readFileSync(path.join(dir, 'widget.json'), 'utf8')); } catch (e) { manifest = null; }
+  if (manifest) {
+    var keys = (manifest.properties || []).map(function (p) { return p && p.key; });
+    STANDARD_PROPS.forEach(function (k) {
+      if (keys.indexOf(k) < 0) fail(path.join(dir, 'widget.json'), 'Standard-Eigenschaft "' + k + '" fehlt (docs/DESIGN.md#colours-and-background)');
+    });
+  }
+  cssSources(dir).forEach(function (src) {
+    var css = src.css.replace(/\/\*[\s\S]*?\*\//g, function (c) { return EXCEPTION.test(c) ? '/*!ok*/' + c.replace(/[^\n]/g, ' ').slice(7) : c.replace(/[^\n]/g, ' '); });
+    var lines = css.split('\n');
+    var re = /(^|[{;\s])(-?-?[a-z][a-z-]*)\s*:\s*([^;{}]+)/gi, m;
+    while ((m = re.exec(css))) {
+      var prop = m[2].toLowerCase(), v = m[3], line = lineOf(css, m.index + m[1].length);
+      if (lines[line - 1].indexOf('/*!ok*/') >= 0) continue;
+      var where = src.file + ':' + (src.offset + line);
+      var p = null;
+      if (prop === 'font-size') p = fontSizeProblem(v);
+      else if (prop === 'font-family' && !/monospace|^\s*inherit\s*$/.test(v)) p = 'eigene Schriftart, widget.css legt sie fest';
+      else if (prop === 'font' && /\d/.test(v)) p = 'Kurzform font mit Groesse, font-size einzeln setzen';
+      else if (prop === 'scroll-snap-type' && /\by\b|block|both/.test(v)) p = 'eigenes senkrechtes Blaettern, dafuer Deck.pager nehmen (docs/DESIGN.md#paging)';
+      if (!p && /color|background|border|shadow|fill|stroke|outline/.test(prop)) p = colorProblem(v);
+      if (p) errors.push(path.relative(repo, where) + ': ' + prop + ': ' + p);
+    }
+  });
+}
+
+// Grosse Skripte aufteilen (Widgets in ES-Module, Einstellungen in Fabrik-Dateien), statt sie wachsen zu lassen
+var MAX_LINES = 500;
+function checkLength(file, code) {
+  var n = code.split('\n').length;
+  if (n > MAX_LINES) fail(file, n + ' Zeilen, hoechstens ' + MAX_LINES + ': in Module bzw. Teile aufteilen (docs/ARCHITECTURE.md#rules-for-the-code-structure)');
+}
+
 // ---------------------------------------------------------------- Ablauf
 
 var roots = process.argv.length > 2 ? process.argv.slice(2).map(function (p) { return path.resolve(p); })
@@ -122,13 +220,14 @@ roots.forEach(function (r) { if (fs.existsSync(r)) walk(r, files); else fail(r, 
 
 files.forEach(function (f) {
   var ext = path.extname(f).toLowerCase();
-  if (ext === '.js') checkScript(f, fs.readFileSync(f, 'utf8'));
+  if (ext === '.js') { var js = fs.readFileSync(f, 'utf8'); checkScript(f, js); checkIife(f, js); checkLength(f, js); }
   else if (ext === '.html') checkHtml(f);
   else if (ext === '.json') { try { JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { fail(f, 'JSON-Fehler: ' + e.message); } }
 });
 files.filter(function (f) { return path.basename(f) === 'widget.json'; }).forEach(function (f) {
   var dir = path.dirname(f);
   checkWidget(dir, path.basename(dir) === 'widget' && path.basename(path.dirname(dir)) === 'templates');
+  checkDesign(dir);
 });
 
 errors.forEach(function (e) { console.log('FEHLER ' + e); });

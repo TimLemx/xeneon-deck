@@ -1,4 +1,5 @@
-using XeneonDeck.Integrations;
+using XeneonDeck.Integrations.Spotify;
+
 
 namespace XeneonDeck.Tests;
 

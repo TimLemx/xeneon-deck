@@ -27,7 +27,8 @@
 
   <script>
     // Modernes JavaScript ist erlaubt (const, Pfeilfunktionen, async/await, Module), ohne Build-Schritt.
-    // Waechst der Code, in eine eigene Datei widget.js auslagern (wie bei den mitgelieferten Widgets).
+    // Waechst der Code, in eine eigene Datei widget.js auslagern, verpackt in (function () { 'use strict'; ... })();
+    // wie bei den mitgelieferten Widgets (tools/check-web.js prueft das).
     const title = document.getElementById('title');
 
     // Wird beim Start und nach jeder Aenderung in den Einstellungen aufgerufen.

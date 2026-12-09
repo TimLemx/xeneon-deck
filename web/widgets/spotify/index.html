@@ -1,15 +1,16 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" data-deck-theme>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Spotify</title>
+  <link rel="stylesheet" href="/shared/widget.css">
   <link rel="stylesheet" href="style.css">
   <script src="/shared/deck.js"></script>
 </head>
 <body class="no-conn">
   <div class="widget-root">
-    <div class="widget-background" aria-hidden="true">
+    <div class="deck-bg" aria-hidden="true">
       <div class="bg-art" id="bgA"></div>
       <div class="bg-art" id="bgB"></div>
       <div class="bg-shade"></div>
@@ -132,6 +133,6 @@
     <div class="toast" id="toast"></div>
   </div>
 
-  <script src="widget.js"></script>
+  <script type="module" src="widget.js"></script>
 </body>
 </html>

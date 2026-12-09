@@ -10,7 +10,7 @@
  *     message: function (d, api) { return true; }                     // optional: Nachricht vom Host erledigt?
  *   };
  *
- * api (aus settings.js): S (Zustand), $, esc, send(msg), selected(), find(kind, id), manifest(type),
+ * api (aus model.js, ergaenzt in settings.js): S (Zustand), $, esc, send(msg), selected(), find(id), manifest(type),
  * nativeOf(widgetId), save(delay), render() (Inspektor neu zeichnen).
  * Gegenstueck im Host: src/XeneonDeck/Integrations/ (HandleSettingsMessage).
  */
@@ -37,7 +37,7 @@
   }
 
   function setSpotifyCode(api, widgetId, code, msg) {
-    var w = api.find('widget', widgetId);
+    var w = api.find(widgetId);
     if (!w) return;
     var m = api.manifest(w.type);
     var p = m && (m.properties || []).find(function (x) { return x.type === 'spotify'; });
@@ -45,7 +45,7 @@
     w.settings[p ? p.key : 'spotifyCode'] = code;
     sp = { msg: msg, ok: !!code };
     api.save(0);
-    if (api.S.sel && api.S.sel.id === widgetId) api.render();
+    if (api.S.sel === widgetId) api.render();
   }
 
   T.spotify = {
@@ -67,7 +67,7 @@
         '<details><summary>Hilfe &amp; vorhandenen Code einfügen</summary>' +
           '<div class="sub" style="' + HELP + '">' +
           'Du brauchst eine eigene App im <a href="https://developer.spotify.com/dashboard" target="_blank">Spotify Developer Dashboard</a> ' +
-          '(Web API, Spotify Premium). Als Redirect URI dort genau <code>' + esc(api.S.redirectUri) + '</code> eintragen. ' +
+          '(Web API, Spotify Premium). Als Redirect URI dort genau <code>' + esc((api.S.integrations.spotify || {}).redirectUri || '') + '</code> eintragen. ' +
           'Hast du schon einen Verbindungscode (<code>SPW1.…</code>) aus dem alten Setup-Skript, kannst du ihn hier einfügen:</div>' +
           '<input type="text" id="spCode" placeholder="SPW1.…" spellcheck="false" style="margin-top:8px" value="">' +
         '</details>' +
@@ -79,13 +79,13 @@
         var cid = api.$('spId').value.trim(), secret = api.$('spSecret').value.trim();
         if (!cid || !secret) { sp = { msg: 'Client ID und Client Secret eintragen.', err: true, id: cid, secret: secret }; api.render(); return true; }
         sp = { busy: true, msg: 'Browser geöffnet – bei Spotify anmelden und zustimmen…', id: cid, secret: secret };
-        api.send({ type: 'spotifyConnect', clientId: cid, clientSecret: secret, widgetId: api.S.sel.id });
+        api.send({ type: 'spotifyConnect', clientId: cid, clientSecret: secret, widgetId: api.S.sel });
         api.render();
         return true;
       }
       if (id === 'spCancel') { api.send({ type: 'spotifyCancel' }); return true; }
       if (id === 'spDisconnect') {
-        if (confirm('Spotify-Verbindung für dieses Widget entfernen?')) setSpotifyCode(api, api.S.sel.id, '', 'Verbindung entfernt.');
+        if (confirm('Spotify-Verbindung für dieses Widget entfernen?')) setSpotifyCode(api, api.S.sel, '', 'Verbindung entfernt.');
         return true;
       }
       return false;
@@ -95,7 +95,7 @@
       if (e.type !== 'change') return true;
       var code = e.target.value.replace(/\s+/g, '');
       if (!decodeSpotify(code)) { sp = { msg: 'Das ist kein gültiger Verbindungscode.', err: true }; api.render(); return true; }
-      setSpotifyCode(api, api.S.sel.id, code, 'Verbindungscode übernommen.');
+      setSpotifyCode(api, api.S.sel, code, 'Verbindungscode übernommen.');
       return true;
     },
     message: function (d, api) {

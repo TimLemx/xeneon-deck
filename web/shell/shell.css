@@ -1,0 +1,93 @@
+/* Xeneon Deck – Oberflaeche auf dem Edge (shell.js) */
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  /* clip statt hidden: laesst sich auch per Fokus/scrollIntoView nicht verschieben (sonst stehen die Seiten schief) */
+  overflow: clip;
+  background: #000;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  color: #fff;
+}
+/* Hintergrund: Windows-Hintergrundbild oder Farbe */
+#bg { position: absolute; inset: 0; overflow: hidden; }
+#bgImg {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity .6s ease;
+}
+#bgImg.show { opacity: 1; }
+#bgDim { position: absolute; inset: 0; background: #000; opacity: 0; }
+
+/* Alle Seiten liegen nebeneinander; gewechselt wird per Verschieben der Buehne */
+#stage { position: absolute; inset: 0; will-change: transform; transition: transform .42s cubic-bezier(.2, .8, .2, 1); }
+#stage.no-anim { transition: none; }
+#dots {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+  display: flex; gap: 10px; padding: 7px 12px; border-radius: 99px;
+  background: rgba(0, 0, 0, .35); backdrop-filter: blur(8px);
+  opacity: 0; transition: opacity .35s ease; pointer-events: none; z-index: 50;
+}
+#dots.show { opacity: 1; }
+#dots.gone { display: none; }
+#dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, .35); transition: background .2s, transform .2s; }
+#dots i.on { background: #fff; transform: scale(1.25); }
+/* Rahmen einer Kachel; bei einem Stapel liegen mehrere Widgets darin untereinander */
+.slot { position: absolute; overflow: hidden; overflow: clip; }
+.tile {
+  position: absolute;
+  left: 0; top: 0; width: 100%; height: 100%;
+  overflow: hidden;
+  overflow: clip;
+  background: transparent;
+  isolation: isolate;
+  transition: transform .38s cubic-bezier(.2, .8, .2, 1);
+}
+.slot.no-anim .tile { transition: none; }
+/* Stapel-Anzeige: Punkte am rechten Rand, blenden nach dem Wechseln kurz ein */
+.sdots {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 5;
+  display: flex; flex-direction: column; gap: 8px; padding: 9px 6px; border-radius: 99px;
+  background: rgba(0, 0, 0, .35); backdrop-filter: blur(8px);
+  opacity: 0; transition: opacity .35s ease; pointer-events: none;
+}
+.sdots.show { opacity: 1; }
+.sdots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .35); transition: background .2s, transform .2s; }
+.sdots i.on { background: #fff; transform: scale(1.25); }
+.tile iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color-scheme: normal;
+}
+.tile.missing {
+  display: grid;
+  place-items: center;
+  background: rgba(21, 22, 26, .85);
+  color: #9aa0ad;
+  font-size: 22px;
+  text-align: center;
+  padding: 20px;
+  box-sizing: border-box;
+}
+#empty {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  text-align: center;
+  color: #d0d4de;
+  font-size: 30px;
+  line-height: 1.5;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .6);
+}
+body.is-empty #empty { display: grid; }
+#empty .sub { font-size: 22px; opacity: .75; }

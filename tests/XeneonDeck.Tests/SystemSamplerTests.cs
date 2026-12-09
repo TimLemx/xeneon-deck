@@ -1,4 +1,5 @@
 using Xunit.Abstractions;
+using XeneonDeck.Integrations.Sysmon;
 
 namespace XeneonDeck.Tests;
 
