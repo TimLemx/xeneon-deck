@@ -139,6 +139,41 @@ internal static class DiscordTests
             const string homeRows = "[...document.querySelectorAll('#home .hv')].map(b => b.dataset.c + ':' + b.querySelectorAll('.ppl img').length + ':' + b.querySelector('.gn').textContent).join(',')";
             Check(await Eval(dc, homeRows) == "v1:2:Test · Anna, Cem,v2:1:Zweiter · Bob",
                 "Discord-Startseite: belegte Kanaele in Server-Reihenfolge mit Server und Namen", await Eval(dc, homeRows));
+
+            // Langes Druecken: Teilnehmer zeigen statt beitreten; Bewegung (Scrollen) oeffnet nichts.
+            // Timer laufen im unsichtbaren Testfenster gedrosselt (etwa 1 s), daher grosszuegig warten.
+            static string Ptr(string type, int dy = 0) => "(() => { const b = document.querySelector('#home .hv[data-c=v1]'), r = b.getBoundingClientRect(); " +
+                $"b.dispatchEvent(new PointerEvent('{type}', {{ bubbles: true, isPrimary: true, pointerId: 7, pointerType: 'touch', clientX: r.x + 20, clientY: r.y + 20 + {dy} }})); }})()";
+            await dc.ExecuteScriptAsync(Ptr("pointerdown") + ";" + Ptr("pointermove", 30));
+            await Task.Delay(1500);
+            await dc.ExecuteScriptAsync(Ptr("pointerup", 30));
+            Check(await Eval(dc, "String(document.getElementById('who').hidden)") == "true", "Discord-Startseite: Bewegung beim Druecken oeffnet keine Teilnehmerliste");
+            widgetRequests.Clear();
+            await dc.ExecuteScriptAsync(Ptr("pointerdown"));
+            await Task.Delay(1500);
+            await dc.ExecuteScriptAsync(Ptr("pointerup") + "; document.querySelector('#home .hv[data-c=v1]').click()");
+            await Task.Delay(300);
+            const string who = "document.getElementById('who').hidden + '|' + document.getElementById('whoHead').textContent + '|' + [...document.querySelectorAll('#whoList .wm')].map(m => m.textContent).join(',')";
+            Check(await Eval(dc, who) == "false|TLoungeTest · 2 Personen|Anna,Cem" && !widgetRequests.Any(r => r["request"]?["cmd"]?.ToString() == "join")
+                  && await Eval(dc, "document.querySelector('.tab.on').dataset.view") == "home",
+                "Discord-Startseite: lange druecken zeigt die Teilnehmer und tritt nicht bei", await Eval(dc, who));
+            core.PostWebMessageAsJson(JsonNode.Parse("""
+                { "type": "native", "native": { "dc-1": { "discord": {
+                  "configured": true, "connected": true, "channel": null, "members": [],
+                  "guilds": [{ "id": "900", "name": "Test" }, { "id": "901", "name": "Zweiter" }],
+                  "home": { "loading": false, "voice": [
+                    { "id": "v2", "name": "Zocken", "guildId": "901", "guild": "Zweiter", "members": [{ "id": "u2", "name": "Bob" }] },
+                    { "id": "v1", "name": "Lounge", "guildId": "900", "guild": "Test", "members": [{ "id": "u1", "name": "Anna" }] } ] } } } } }
+                """)!.ToJsonString());
+            await Task.Delay(500);
+            Check(await Eval(dc, who) == "false|TLoungeTest · 1 Person|Anna", "Discord-Startseite: Teilnehmerliste folgt neuen Daten", await Eval(dc, who));
+            await dc.ExecuteScriptAsync("document.getElementById('whoJoin').click()");
+            await Task.Delay(300);
+            Check(widgetRequests.LastOrDefault()?["request"]?["channelId"]?.ToString() == "v1" && await Eval(dc, "String(document.getElementById('who').hidden)") == "true",
+                "Discord-Startseite: „Beitreten“ in der Teilnehmerliste tritt bei");
+            await dc.ExecuteScriptAsync("document.querySelector('.tab[data-view=home]').click()");
+            await Task.Delay(300);
+
             widgetRequests.Clear();
             await dc.ExecuteScriptAsync("document.querySelector('#home .hv[data-c=v2]').click()");
             await Task.Delay(300);
