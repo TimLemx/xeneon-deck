@@ -93,36 +93,37 @@
     select(el.dataset.id);
     var it = selected();
     if (!it) { closeCtx(); return; }
+    // Kompakt: lange Listen (Stapelziele, Seiten) stehen in Untermenues
+    function sub(label, items) {
+      return '<div class="sub"><button class="sub-open">' + label + '<span class="chev">›</span></button><div class="menu sub-menu">' + items + '</div></div>';
+    }
+    var stackHtml = '';
+    if (canStack(it)) {
+      // Stapel: mehrere Widgets in einer Kachel, senkrecht wischen zum Wechseln
+      if (stackAnchor(it)) {
+        stackHtml += '<button data-act="stackfront">Im Stapel nach vorne</button><button data-act="unstack">Aus Stapel lösen</button>';
+      } else {
+        var targets = widgets().filter(function (o) { return o !== it && !stackAnchor(o) && canStack(o) && pageOf(o) === pageOf(it); });
+        if (targets.length) stackHtml += sub('Stapeln auf', targets.map(function (o) {
+          return '<button data-act="stack" data-target="' + esc(o.id) + '">' + esc(itemName(o)) + '</button>';
+        }).join(''));
+        if (stackMembers(it).length) stackHtml += '<button data-act="dissolve">Stapel auflösen</button>';
+      }
+    }
+    var pages = '';
+    for (var i = 0; i < pageCount(); i++) if (i !== pageOf(it)) pages += '<button data-act="page" data-page="' + i + '">Seite ' + (i + 1) + '</button>';
+    if (pageCount() < 12) pages += '<button data-act="page" data-page="' + pageCount() + '">Neue Seite</button>';
     ctx.innerHTML =
       '<button data-act="dup">Duplizieren</button>' +
-      (function () {
-        // Stapel: mehrere Widgets in einer Kachel, senkrecht wischen zum Wechseln
-        var h = '';
-        if (!canStack(it)) return '';
-        var anchor = stackAnchor(it);
-        if (anchor) {
-          h += '<button data-act="stackfront">Im Stapel nach vorne</button>';
-          h += '<button data-act="unstack">Aus Stapel lösen</button>';
-        } else {
-          if (stackMembers(it).length) h += '<button data-act="dissolve">Stapel auflösen</button>';
-          widgets().forEach(function (o) {
-            if (o === it || stackAnchor(o) || !canStack(o) || pageOf(o) !== pageOf(it)) return;
-            h += '<button data-act="stack" data-target="' + esc(o.id) + '">Stapeln auf „' + esc(itemName(o)) + '“</button>';
-          });
-        }
-        return h;
-      })() +
-      '<button data-act="front">Nach vorne</button>' +
-      '<button data-act="back">Nach hinten</button>' +
-      (function () {
-        var h = '';
-        for (var i = 0; i < pageCount(); i++) if (i !== pageOf(it)) h += '<button data-act="page" data-page="' + i + '">Auf Seite ' + (i + 1) + ' verschieben</button>';
-        if (pageCount() < 12) h += '<button data-act="page" data-page="' + pageCount() + '">Auf neue Seite verschieben</button>';
-        return h;
-      })() +
-      '<button data-act="remove" class="danger-item">Entfernen</button>';
+      (stackHtml ? '<hr>' + stackHtml : '') +
+      '<hr><button data-act="front">Nach vorne</button><button data-act="back">Nach hinten</button>' +
+      (pages ? sub('Auf Seite verschieben', pages) : '') +
+      '<hr><button data-act="remove" class="danger-item">Entfernen</button>';
     ctx.style.display = 'block';
-    var x = Math.min(e.clientX, window.innerWidth - 220), y = Math.min(e.clientY, window.innerHeight - 180);
+    // Am Rand: Menue nach innen schieben, Untermenues nach links aufklappen
+    var x = Math.max(4, Math.min(e.clientX, window.innerWidth - ctx.offsetWidth - 4));
+    var y = Math.max(4, Math.min(e.clientY, window.innerHeight - ctx.offsetHeight - 4));
+    ctx.classList.toggle('flip', x + ctx.offsetWidth + 220 > window.innerWidth);
     ctx.style.left = x + 'px';
     ctx.style.top = y + 'px';
   });
@@ -131,6 +132,8 @@
   window.addEventListener('scroll', closeCtx, true);
 
   ctx.addEventListener('click', function (e) {
+    var so = e.target.closest('.sub-open');
+    if (so) { so.parentNode.classList.toggle('open'); return; }   // Untermenue auch per Klick
     var b = e.target.closest('button[data-act]');
     if (!b) return;
     closeCtx();

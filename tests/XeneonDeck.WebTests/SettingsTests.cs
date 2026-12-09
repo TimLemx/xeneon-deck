@@ -154,6 +154,31 @@ internal static class SettingsTests
             "Neue Seite: Konfiguration vor dem Sprung, Sprung auf die neue Seite", $"{order} pages={savedPages} index={shown}");
 
         await UpdatesAsync(t);
+        await ContextMenuAsync(t);
+    }
+
+    /// <summary>Rechtsklick auf ein Element: kompaktes Menue, Seiten und Stapelziele im Untermenue.</summary>
+    private static async Task ContextMenuAsync(TestHost t)
+    {
+        var core = t.Core;
+        await core.ExecuteScriptAsync("""
+            document.querySelector('#tabs [data-view=layout]').click();
+            const el = document.querySelector('#items [data-id=clock-1]'), r = el.getBoundingClientRect();
+            el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 10, clientY: r.y + 5 }));
+            """);
+        await Task.Delay(200);
+        const string menu = """
+            (() => { const m = document.querySelector('.menu.ctx'), r = m.getBoundingClientRect();
+              return [getComputedStyle(m).display, Math.round(r.width) < 320 && r.right <= innerWidth && r.bottom <= innerHeight,
+                m.querySelectorAll(':scope > button[data-act=page]').length, m.querySelectorAll('.sub-menu button[data-act=page]').length > 0,
+                m.querySelectorAll(':scope > hr').length > 0].join('|'); })()
+            """;
+        Check(await Eval(core, menu) == "block|true|0|true|true", "Kontextmenü: schmal, im Fenster, Seiten im Untermenü", await Eval(core, menu));
+        await core.ExecuteScriptAsync("[...document.querySelectorAll('.menu.ctx .sub-open')].find(b => b.textContent.includes('Seite')).click()");
+        await Task.Delay(100);
+        Check(await Eval(core, "getComputedStyle(document.querySelector('.menu.ctx .sub.open .sub-menu')).display") == "block",
+            "Kontextmenü: Untermenü öffnet auch per Klick");
+        await core.ExecuteScriptAsync("document.body.click()");
     }
 
     /// <summary>Karte „Updates“: Stand vom Host (UpdateService.Status), Suchen, Installieren, automatisch aus.</summary>
