@@ -92,6 +92,7 @@ function render() {
   if (inChannel) renderMembers(s.members || []);
   renderChat(s);
   renderNotes(s);
+  fitHeader();
   if (popUser) updatePop();
 }
 
@@ -352,8 +353,15 @@ $('nlist').addEventListener('click', function (e) {
 });
 
 function header(ch, g) {
-  $('ch').innerHTML = (state && state.channel ? '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>' : '') + esc(ch);
+  $('ch').innerHTML = (state && state.channel ? '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>' : '') + '<span class="chn">' + esc(ch) + '</span>';
   $('g').textContent = g;
+}
+// Passt der Kanalname nicht neben die Reiter, zeigen die Reiter nur ihre Symbole (Name geht vor)
+function fitHeader() {
+  var n = document.querySelector('#ch .chn'), body = document.body;
+  if (!n) return;
+  body.classList.remove('tabs-compact');
+  if (n.scrollWidth > n.clientWidth + 1) body.classList.add('tabs-compact');
 }
 // Sprachverbindung: Ping in Ampelfarben, waehrend des Verbindens "Verbinde …"
 function renderPing(c) {
@@ -649,7 +657,7 @@ function layout() {
   r.setProperty('--nfs', Math.max(12, Math.min(26, best * .17)) + 'px');
   r.gridTemplateColumns = 'repeat(' + bestCols + ', ' + Math.floor(best * 1.25) + 'px)';
 }
-window.addEventListener('resize', layout);
+window.addEventListener('resize', function () { layout(); fitHeader(); });
 
 // ---- Knoepfe ----
 $('btnMute').addEventListener('click', function () { cmd('toggleMute'); });

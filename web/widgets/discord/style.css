@@ -42,6 +42,10 @@ body.no-names .name { display: none; }
 body.unconfigured .tabs, body.offline .tabs { display: none; }
 /* Schmale Kachel: drei Reiter nur als Symbole (Name als Tooltip) */
 @media (max-width: 640px) { .tab span { display: none; } .tab { padding: 0 clamp(12px, 3vmin, 18px); } }
+/* Kanalname zu lang fuer Reiter mit Text: dasselbe, gesetzt von fitHeader() */
+body.tabs-compact .tab span { display: none; }
+body.tabs-compact .tab { padding: 0 clamp(12px, 3vmin, 18px); }
+header .chn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Kanalwahl: links Server, rechts deren Sprachkanaele */
 .pick { display: none; flex: 1; min-height: 0; gap: clamp(10px, 2vmin, 18px); }

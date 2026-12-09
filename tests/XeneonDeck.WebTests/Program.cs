@@ -326,6 +326,16 @@ internal static class Program
             await Task.Delay(600);
             var dcRows = await TextRows();
             Check(dcRows == "501,502", "Discord: Textkanaele in der Kanalliste, beim ersten Laden nichts neu", dcRows);
+            // Kopfzeile: kurzer Kanalname neben Reitern mit Text, langer Name macht die Reiter zu Symbolen statt abgeschnitten zu werden
+            const string headState = "[document.body.classList.contains('tabs-compact'), getComputedStyle(document.querySelector('.tab span')).display !== 'none', (n => n.scrollWidth <= n.clientWidth + 1)(document.querySelector('#ch .chn'))].join()";
+            var shortHead = await Eval(dc, headState);
+            await dc.ExecuteScriptAsync("header('Ein recht langer Sprachkanal fuer Spieleabende', 'Test'); fitHeader();");
+            var longHead = await Eval(dc, headState);
+            // Ohne Symbol-Modus haette der Name weniger Platz
+            var gained = await Eval(dc, "(() => { const n = document.querySelector('#ch .chn'), w = n.clientWidth; document.body.classList.remove('tabs-compact'); const before = n.clientWidth; fitHeader(); return String(w > before); })()");
+            Check(shortHead == "false,true,true" && longHead.StartsWith("true,false,") && gained == "true",
+                "Discord: langer Kanalname verdraengt die Reiter-Texte, kurzer laesst sie stehen", shortHead + " / " + longHead);
+            await dc.ExecuteScriptAsync("header('Allgemein', 'Test'); fitHeader();");
             DcState("10000000000000000002", "\"10000000000000000002\"", "[]");
             await Task.Delay(600);
             dcRows = await TextRows();
