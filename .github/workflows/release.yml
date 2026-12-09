@@ -1,6 +1,6 @@
 # Fertige Version zum Herunterladen.
-#   Release:  git tag v0.2.0 && git push origin v0.2.0
-#             -> baut, prueft und legt ein GitHub-Release mit XeneonDeck-0.2.0-win-x64.zip an.
+#   Release:  git tag vX.Y.Z && git push origin vX.Y.Z (siehe docs/DEVELOPMENT.md)
+#             -> baut, prueft und legt ein GitHub-Release mit XeneonDeck-X.Y.Z-win-x64.zip an.
 #   Probe:    Actions -> Release -> "Run workflow" baut nur und haengt die ZIP als Artefakt an.
 # Die ZIP enthaelt XeneonDeck.exe (eigenstaendig, kein .NET noetig) und den Ordner web.
 name: Release

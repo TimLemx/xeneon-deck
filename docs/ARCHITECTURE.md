@@ -68,7 +68,7 @@ web/widgets/         Bundled widgets: clock, spotify, weather, calendar, twitch,
 templates/widget/    Template for new widgets
 tools/               new-widget.ps1, check-web.js
 tests/               Unit tests, WebView2 test
-docs/                ARCHITECTURE.md (this file), WIDGETS.md, DESIGN.md
+docs/                ARCHITECTURE.md (this file), WIDGETS.md, DESIGN.md, DEVELOPMENT.md
 ```
 
 User widgets live outside the source code in `%APPDATA%\XeneonDeck\widgets\`.

@@ -9,7 +9,8 @@ Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair 
 | Aufbau, Ordner und Dateien, Origins und Sicherheit, Nachrichten, Konfiguration | `docs/ARCHITECTURE.md` |
 | Widgets entwickeln: Manifest, Eigenschaften, `Deck.*`, Host-Funktionen, Checkliste | `docs/WIDGETS.md` |
 | Gestaltung: Mindestgrößen, jede Kachelgröße (anordnen → weglassen → blättern), Einstellungsseite | `docs/DESIGN.md` |
-| Bedienung, Installieren, Bauen und Prüfen (Befehle) | `README.md` |
+| Bedienung, Installieren | `README.md` |
+| Aus dem Quellcode starten, Prüfen (Befehle), Test auf dem Gerät, Release veröffentlichen | `docs/DEVELOPMENT.md` |
 
 - Vor Arbeiten an einem Bereich die passende Datei lesen. Neue Fakten dort eintragen, anderswo (auch in Code-Kommentaren und in dieser Datei) nur verlinken, nicht wiederholen.
 - Diese Datei enthält nur Arbeitsanweisungen für Claude.
@@ -19,7 +20,7 @@ Windows-App (C#/.NET 10, WinForms + WebView2), die HTML-Widgets auf dem Corsair 
 ## Bauen, Starten, Prüfen
 
 - Läuft die App gerade (meist der Fall), ist die Debug-EXE in `bin\` gesperrt. Dann alles mit `-c Release` bauen und testen, nicht die App beenden.
-- Nach jeder Änderung die vier Prüfschritte aus `README.md` (Abschnitt „Running“) in dieser Reihenfolge, jeweils mit `-c Release`. Schritt 4 (WebView2-Test) bei Änderungen an Shell, `deck.js`, Widgets mit Layout-Logik, Origins, Auslieferung oder Einstellungen; mit `timeout 300` starten.
+- Nach jeder Änderung die vier Prüfschritte aus `docs/DEVELOPMENT.md` (Abschnitt „Checks“) in dieser Reihenfolge, jeweils mit `-c Release`. Schritt 4 (WebView2-Test) bei Änderungen an Shell, `deck.js`, Widgets mit Layout-Logik, Origins, Auslieferung oder Einstellungen; mit `timeout 300` starten.
 - WebView2-Test (`tests/XeneonDeck.WebTests`):
   - Neue Abläufe dort als `Check(...)` ergänzen, auch für die Einstellungsseite (Abschnitt 4 spielt den Host-Zustand nach).
   - Den Test nur über Wege steuern, die es auch im Betrieb gibt (Host-Nachrichten, Konfiguration, DOM, Ersatz-`fetch`), nie über globale Funktionen eines Widgets: Widget-Code liegt in einer IIFE.

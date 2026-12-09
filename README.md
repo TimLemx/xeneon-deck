@@ -17,6 +17,8 @@ A custom widget dashboard for the Corsair Xeneon Edge that does not need iCUE. A
 2. Unzip it, e.g. to `%LOCALAPPDATA%\Programs\XeneonDeck`, and start `XeneonDeck.exe`. .NET does not need to be installed; Windows 11 ships the WebView2 runtime.
 3. To update, quit Xeneon Deck (tray icon → Beenden) and replace the folder with the new one. Settings, sign-ins and your own widgets live elsewhere (`%APPDATA%\XeneonDeck`) and are kept.
 
+Your data: configuration in `%APPDATA%\XeneonDeck\config.json`, WebView profile and `log.txt` in `%LOCALAPPDATA%\XeneonDeck\`. Tokens and secret settings are encrypted with Windows DPAPI and can only be read by the same Windows account.
+
 Installing more widgets: settings → **Allgemein → Eigene Widgets → Widget aus ZIP installieren…** (General → Own widgets → Install widget from ZIP).
 
 ## Documentation
@@ -26,37 +28,9 @@ Installing more widgets: settings → **Allgemein → Eigene Widgets → Widget 
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the app is built, folders and files, origins and security, messages, configuration |
 | [docs/WIDGETS.md](docs/WIDGETS.md) | Writing widgets: manifest, properties, widget API, host functions |
 | [docs/DESIGN.md](docs/DESIGN.md) | Design: minimum sizes on the Edge, behaviour at every tile size, paging, settings page |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running from source, checks, publishing a release, testing on the device |
 
 Each piece of information lives in exactly one of these places; the others link to it.
-
-## Running
-
-```
-dotnet run --project src/XeneonDeck
-```
-
-When started from `bin\`, the app uses the source folder `web\` directly. Every saved change to an HTML, CSS or JS file reloads the Edge automatically (live reload).
-
-Release build (needs the .NET 10 Desktop Runtime):
-
-```
-dotnet publish src/XeneonDeck -c Release -r win-x64 --self-contained false -o publish
-```
-
-Checks, in this order (1–3 also run on every push to GitHub):
-
-```
-node tools/check-web.js                                # 1. scripts, JSON, widget.json against the schema, design rules
-dotnet build XeneonDeck.sln -warnaserror               # 2. build like CI
-dotnet test tests/XeneonDeck.Tests                     # 3. unit tests
-dotnet run --project tests/XeneonDeck.WebTests         # 4. end-to-end in WebView2 (local only), exit code = number of failures
-```
-
-While the app is running, the debug EXE is locked: build and test with `-c Release` instead.
-
-Publishing a new version: `git tag v0.2.0 && git push origin v0.2.0`. GitHub builds the ZIP (self-contained single-file EXE plus `web/`) and creates the release (`.github/workflows/release.yml`).
-
-Data: configuration in `%APPDATA%\XeneonDeck\config.json`, WebView profile and `log.txt` in `%LOCALAPPDATA%\XeneonDeck\`. Tokens and secret settings are encrypted with Windows DPAPI and can only be read by the same Windows account.
 
 ## Moving from iCUE
 
@@ -87,14 +61,6 @@ This creates `%APPDATA%\XeneonDeck\widgets\my-widget\` from the template (`widge
 A widget is an ordinary HTML page in an iframe; each widget type has its own address and is isolated from the others. The app builds the settings dialog from `widget.json`, and the values arrive through `Deck.onSettings`.
 
 Everything else (manifest, property types, widget API, rules for touch and transparency, host integrations, checklist): **[docs/WIDGETS.md](docs/WIDGETS.md)**.
-
-## Checking on the device
-
-- [ ] The mouse cannot enter the Edge and slides along its border.
-- [ ] Touch works for widgets and the Virtual Stream Deck.
-- [ ] Tapping during a game: the game keeps focus.
-- [ ] Win+D: the Edge window comes back within about 1.5 s.
-- [ ] Spotify: connect, playlists, volume.
 
 ## Pages
 
