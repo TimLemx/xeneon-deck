@@ -18,7 +18,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
 {
     private readonly SynchronizationContext _ui;
     private readonly ConfigStore _config = new();
-    private readonly Icon _icon;
+    private readonly Icon _icon, _trayIcon;
     private readonly NotifyIcon _tray;
     private readonly EdgeDisplay _display;
     private readonly IReadOnlyList<IHostIntegration> _integrations;
@@ -45,6 +45,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
         _config.SecretKeysOf = type => WidgetCatalog.SecretKeysOf(WidgetCatalog.Manifests[type]);
         _config.Load();
         _icon = AppIcon.Create();
+        _trayIcon = AppIcon.Small(_icon);
         _tray = CreateTray();
 
         _display = new EdgeDisplay(_config);
@@ -95,7 +96,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
         menu.Items.Add("Beenden", null, (_, _) => ExitApp());
         menu.Opening += (_, _) => mouseItem.Checked = _config.BlockMouse;
 
-        var tray = new NotifyIcon { Icon = _icon, Text = "Xeneon Deck", ContextMenuStrip = menu, Visible = true };
+        var tray = new NotifyIcon { Icon = _trayIcon, Text = "Xeneon Deck", ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowSettings(); };
         return tray;
     }
@@ -445,6 +446,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
         {
             _tray.Dispose();
             _icon.Dispose();
+            _trayIcon.Dispose();
         }
         base.Dispose(disposing);
     }
