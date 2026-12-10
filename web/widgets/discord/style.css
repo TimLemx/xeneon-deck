@@ -110,8 +110,8 @@ body.idle .msg .go { display: inline-block; }
 }
 .c:active { transform: scale(.93); }
 .c svg { width: 44%; height: 44%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.c.on { background: var(--danger); }
-.c.leave { background: var(--danger); }
+.c.on, .c.leave { background: var(--deck-danger-fill); }
+.c.leave svg { width: 56%; height: 56%; }
 body.no-leave .c.leave, body.no-channel .c.leave { display: none; }
 
 .msg { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; padding: 0 6%; }

@@ -27,6 +27,7 @@ Every bundled widget links `/shared/widget.css` and builds on its variables inst
 | `--deck-line` | Dividers, outlines |
 | `--deck-surface`, `--deck-surface-strong`, `--deck-pressed` | Rows and cards; buttons and selected items; `:active` |
 | `--deck-danger` | Warnings and errors |
+| `--deck-danger-fill` | Background of red buttons (hang up, muted), icon in `--text-color` on top |
 | `--deck-shadow` | Shadow of raised elements (knobs, popups) |
 | `--deck-gap`, `--deck-pad`, `--deck-radius` | Spacing and corners that grow with the tile |
 | `.deck-bg`, `.deck-btn` | Background layer; round button with the minimum touch size |
