@@ -163,9 +163,10 @@ internal sealed class VoiceChannel
                 break;
             case "VOICE_CONNECTION_STATUS":
                 var st = data?["state"].Str();
-                var ping = data?["average_ping"].Int() ?? 0;
-                // Nur bei spuerbarer Aenderung neu zeichnen (das Ereignis kommt alle paar Sekunden)
-                if (st != _connState || Math.Abs(ping - _ping) >= 5) { _connState = st; _ping = ping; _s.RaiseChanged(); }
+                // last_ping ist die letzte Messung; average_ping mittelt ueber die ganze Verbindung und bewegt sich kaum
+                var ping = (data?["last_ping"] ?? data?["average_ping"]).Int();
+                // Das Ereignis kommt alle paar Sekunden, gleicher Wert -> nicht neu zeichnen
+                if (st != _connState || ping != _ping) { _connState = st; _ping = ping; _s.RaiseChanged(); }
                 break;
         }
     }
