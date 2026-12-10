@@ -41,7 +41,7 @@
       </div>
       <div class="preview" id="preview"></div>
       <p class="hint">Ziehen verschiebt, die Ecke unten rechts ändert die Größe, Rechtsklick zeigt mehr.
-        <span class="more" tabindex="0" title="Alt gedrückt: ohne Einrasten · Pfeiltasten: ein Feld · Umschalt+Pfeil: 1 px · Entf: entfernen. Auf dem Edge wechselst du die Seiten mit einer Wischgeste nach links oder rechts.">Tastatur &amp; Gesten</span></p>
+        <span class="more" tabindex="0" title="Alt gedrückt: ohne Einrasten · Tab: Element wählen · Pfeiltasten: ein Feld · Umschalt+Pfeil: 1 px · Entf: entfernen · Strg+Z: rückgängig · Menütaste: mehr. Auf dem Edge wechselst du die Seiten mit einer Wischgeste nach links oder rechts.">Tastatur &amp; Gesten</span></p>
     </section>
 
     <div class="split">
@@ -53,9 +53,14 @@
       <section class="card inspector-card">
         <div class="card-head">
           <h2 id="inspTitle">Eigenschaften</h2>
-          <button class="btn icon danger" id="btnRemove" title="Element entfernen" aria-label="Entfernen" hidden>
+          <span class="head-actions">
+          <button class="btn icon" id="btnDup" title="Duplizieren" aria-label="Duplizieren" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <button class="btn icon danger" id="btnRemove" title="Entfernen (Entf)" aria-label="Entfernen" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
+          </span>
         </div>
         <div id="inspector"></div>
       </section>
@@ -70,6 +75,7 @@
   <script src="model.js"></script>
   <script src="integrations.js"></script>
   <script src="general.js"></script>
+  <script src="undo.js"></script>
   <script src="preview.js"></script>
   <script src="inspector.js"></script>
   <script src="settings.js"></script>

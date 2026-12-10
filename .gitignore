@@ -485,3 +485,6 @@ $RECYCLE.BIN/
 .idea/
 publish/
 *.tmp
+
+# Impeccable: lokaler Zwischenspeicher des Design-Hooks
+.impeccable/hook.cache.json

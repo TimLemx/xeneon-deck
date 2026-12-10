@@ -1,6 +1,7 @@
 /* Spotify. Grundlage: /shared/widget.css, Regeln: docs/DESIGN.md */
 :root {
   --acc: var(--dyn-accent, var(--accent-color));
+  --on-acc: oklch(from var(--acc) clamp(.16, (.66 - l) * 100, .98) .02 h);   /* wie --deck-on-accent, fuer den Akzent aus dem Cover */
   --pad: 6vmin;
   --gap: 5vmin;
   --art-max: 44vw;
@@ -35,11 +36,6 @@
     linear-gradient(90deg, color-mix(in srgb, var(--bg-color) 15%, transparent), color-mix(in srgb, var(--bg-color) 55%, transparent));
 }
 body.no-bgart .bg-art { display: none; }
-body.no-bgart .deck-bg {
-  background:
-    radial-gradient(90% 120% at 10% 50%, color-mix(in srgb, var(--acc) 22%, transparent), transparent 70%),
-    var(--bg-color);
-}
 
 /* ---------- Layout (Standard: Zeile) ---------- */
 .layout {
@@ -58,15 +54,6 @@ body.no-bgart .deck-bg {
   flex: none;
   width: min(calc(100vh - 2 * var(--pad)), var(--art-max));
   aspect-ratio: 1;
-}
-.art-glow {
-  position: absolute;
-  inset: 10%;
-  border-radius: 50%;
-  background: var(--acc);
-  filter: blur(9vmin);
-  opacity: .42;
-  transition: background 1.2s ease;
 }
 .disc {
   position: absolute;
@@ -210,7 +197,6 @@ body.playing .eq i { animation: eq 1s ease-in-out infinite; }
   width: 0;
   border-radius: inherit;
   background: var(--acc);
-  box-shadow: 0 0 2.4vmin color-mix(in srgb, var(--acc) 55%, transparent);
   transition: background 1s ease;
 }
 .knob {
@@ -234,19 +220,20 @@ body.playing .eq i { animation: eq 1s ease-in-out infinite; }
   margin-top: 1.8vmin;
   font-size: max(var(--deck-fs-min), min(2.7vmin, 3.6cqw));
   font-variant-numeric: tabular-nums;
-  opacity: .62;
+  color: var(--deck-muted);
 }
 
 /* Steuerung */
 .controls { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 92vmin; }
+.volume { max-width: 92vmin; }   /* so breit wie die Tasten; vor den Media-Queries, damit sie es aufheben koennen */
 .ctl {
   appearance: none;
   position: relative;
   display: grid;
   place-items: center;
   flex: none;
-  width: min(14vmin, 17cqw);
-  height: min(14vmin, 17cqw);
+  width: max(var(--deck-touch), min(14vmin, 17cqw));
+  height: max(var(--deck-touch), min(14vmin, 17cqw));
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -258,9 +245,9 @@ body.playing .eq i { animation: eq 1s ease-in-out infinite; }
 .ctl svg { width: 56%; height: 56%; fill: currentColor; }
 .ctl svg.stroke { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .ctl:active { transform: scale(.88); background: var(--deck-surface-strong); }
-.ctl.small { width: min(11.5vmin, 13cqw); height: min(11.5vmin, 13cqw); opacity: .6; }
+.ctl.small { width: max(var(--deck-touch), min(11.5vmin, 13cqw)); height: max(var(--deck-touch), min(11.5vmin, 13cqw)); opacity: .6; }
 .ctl.small svg { width: 50%; height: 50%; }
-.ctl.side { width: min(11vmin, 13cqw); height: min(11vmin, 13cqw); opacity: .75; }
+.ctl.side { width: max(var(--deck-touch), min(11vmin, 13cqw)); height: max(var(--deck-touch), min(11vmin, 13cqw)); opacity: .75; }
 .ctl.side svg { width: 52%; height: 52%; }
 
 /* Titelzeile mit Herz rechts, Playlist-Button oben rechts */
@@ -297,7 +284,7 @@ body.playing .eq i { animation: eq 1s ease-in-out infinite; }
   height: min(20vmin, 24cqw);
   background: var(--text-color);
   color: var(--bg-color);
-  box-shadow: 0 1.5vmin 4vmin rgba(0, 0, 0, .35), 0 0 5vmin color-mix(in srgb, var(--acc) 30%, transparent);
+  box-shadow: 0 1.5vmin 4vmin rgba(0, 0, 0, .35);
 }
 .ctl.play:active { background: var(--text-color); }
 .ctl.play svg { width: 46%; height: 46%; }
@@ -340,7 +327,7 @@ body.drawer-open .panel { transform: none; opacity: 1; pointer-events: auto; }
   letter-spacing: .16em;
   text-transform: uppercase;
 }
-.panel-head .ctl { width: 8vmin; height: 8vmin; opacity: .8; }
+.panel-head .ctl { width: max(var(--deck-touch), 8vmin); height: max(var(--deck-touch), 8vmin); opacity: .8; }
 .list {
   flex: 1;
   min-height: 0;
@@ -427,7 +414,7 @@ body.drawer-open .panel { transform: none; opacity: 1; pointer-events: auto; }
   .layout { flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 0; }
 
   .art { position: absolute; inset: 0; width: auto; aspect-ratio: auto; z-index: 0; pointer-events: none; }
-  .art-glow, .sheen { display: none !important; }
+  .sheen { display: none !important; }
   .disc { border-radius: 0; box-shadow: none; background: transparent; }
   .art-placeholder { display: none; }
   .cover-wrap {
@@ -454,30 +441,24 @@ body.drawer-open .panel { transform: none; opacity: 1; pointer-events: auto; }
   .player { position: relative; z-index: 1; flex: none; height: auto; width: 100%; max-width: none; gap: 3.6vmin; }
   .meta { text-shadow: 0 .3vmin 2vmin rgba(0, 0, 0, .55); }
   .controls { max-width: none; margin-top: .5vmin; }
-  .ctl { width: min(15.5vmin, 18cqw); height: min(15.5vmin, 18cqw); }
-  .ctl.small { width: min(12.5vmin, 14cqw); height: min(12.5vmin, 14cqw); }
-  .ctl.side { width: min(12vmin, 14cqw); height: min(12vmin, 14cqw); }
+  .ctl { width: max(var(--deck-touch), min(15.5vmin, 18cqw)); height: max(var(--deck-touch), min(15.5vmin, 18cqw)); }
+  .ctl.small { width: max(var(--deck-touch), min(12.5vmin, 14cqw)); height: max(var(--deck-touch), min(12.5vmin, 14cqw)); }
+  .ctl.side { width: max(var(--deck-touch), min(12vmin, 14cqw)); height: max(var(--deck-touch), min(12vmin, 14cqw)); }
   .ctl.play { width: min(22vmin, 26cqw); height: min(22vmin, 26cqw); }
   .bar { height: 1.7vmin; }
   .knob { width: 4.2vmin; height: 4.2vmin; }
 }
 
-/* Klein (S-H, S-V): nicht unterstuetzt -> Hinweis */
-.size-hint { display: none; }
+/* Klein und breit (S-H): Cover weglassen, der Player bekommt die ganze Breite (das Cover bleibt verwischt im Hintergrund) */
 @media (max-width: 1000px) and (min-aspect-ratio: 3/2) {
-  .layout { visibility: hidden; }
-  .size-hint {
-    position: absolute;
-    inset: 0;
-    z-index: 20;
-    display: grid;
-    place-items: center;
-    padding: 6vmin;
-    text-align: center;
-    font-size: max(var(--deck-fs-value), 6vmin);
-    line-height: 1.4;
-  }
-  .size-hint b { color: var(--acc); }
+  :root { --pad: max(16px, 5vmin); }
+  .art { display: none; }
+  .player { max-width: none; gap: max(8px, 3vmin); }
+  .controls, .volume { max-width: none; }
+}
+/* Sehr wenig Hoehe: Lautstaerke weglassen, die Tasten des Geraets regeln sie auch */
+@media (max-height: 420px) {
+  .volume { display: none; }
 }
 
 /* Breit mit fester Playlist-Spalte (L-H 1688x696, XL-H 2536x696) */
@@ -582,7 +563,7 @@ body.drawer-open .panel { transform: none; opacity: 1; pointer-events: auto; }
 .pill svg { width: 4vmin; height: 4vmin; fill: currentColor; }
 .pill svg.stroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pill:active { transform: scale(.94); }
-.pill.primary { background: var(--acc); color: var(--bg-color); }
+.pill.primary { background: var(--acc); color: var(--on-acc); }
 
 .tracks {
   flex: 1;
@@ -629,10 +610,9 @@ body.drawer-open .panel { transform: none; opacity: 1; pointer-events: auto; }
   align-items: center;
   gap: 2.2vmin;
   width: 100%;
-  max-width: 92vmin;
   touch-action: none;
 }
-.ctl.vol-btn { width: min(9vmin, 11cqw); height: min(9vmin, 11cqw); opacity: .8; }
+.ctl.vol-btn { width: max(var(--deck-touch), min(9vmin, 11cqw)); height: max(var(--deck-touch), min(9vmin, 11cqw)); opacity: .8; }
 .ctl.vol-btn svg { width: 62%; height: 62%; }
 .vol-btn .vx { display: none; }
 .volume.muted .vol-btn .vx { display: inline; }
@@ -678,7 +658,7 @@ body.drawer-open .panel { transform: none; opacity: 1; pointer-events: auto; }
   text-align: right;
   font-size: max(var(--deck-fs-min), min(2.7vmin, 3.6cqw));
   font-variant-numeric: tabular-nums;
-  opacity: .62;
+  color: var(--deck-muted);
 }
 body.no-conn .volume { visibility: hidden; }
 body.idle .volume, body.no-volume .volume { opacity: .25; pointer-events: none; }
@@ -686,7 +666,7 @@ body.idle .volume, body.no-volume .volume { opacity: .25; pointer-events: none; 
 /* In M etwas groesser, passend zu den grossen Bedienelementen */
 @media (max-width: 1000px) and (min-aspect-ratio: 3/5) and (max-aspect-ratio: 3/2) {
   .volume { max-width: none; margin-top: -.5vmin; }
-  .ctl.vol-btn { width: min(10vmin, 12cqw); height: min(10vmin, 12cqw); }
+  .ctl.vol-btn { width: max(var(--deck-touch), min(10vmin, 12cqw)); height: max(var(--deck-touch), min(10vmin, 12cqw)); }
   .vbar { height: 1.5vmin; }
   .vknob { width: 3.8vmin; height: 3.8vmin; }
 }

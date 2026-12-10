@@ -23,8 +23,10 @@
   api.updateItemList = updateItemList;
   api.updateGeo = function (it) { inspector.updateGeo(it); };
   api.render = function () { inspector.render(); };   // Inspektor neu zeichnen (integrations.js)
+  api.renderAll = renderAll;
 
   var preview = window.DeckSettingsPreview(api);
+  var undo = window.DeckSettingsUndo(api);
   var inspector = window.DeckSettingsInspector(api);
   var general = window.DeckSettingsGeneral(api);
 
@@ -43,7 +45,7 @@
     if (!list.length) { box.innerHTML = '<div class="empty">Noch leer. Oben über „+ Widget“ hinzufügen.</div>'; return; }
     function row(w, member) {
       var ico = iconUrl(w.type) ? '<img alt="" src="' + esc(iconUrl(w.type)) + '">' : '<div class="no-ico"></div>';
-      return '<div class="item' + (S.sel === w.id ? ' selected' : '') + (member ? ' member' : '') + '" data-id="' + esc(w.id) + '"' +
+      return '<div class="item' + (S.sel === w.id ? ' selected' : '') + (member ? ' member' : '') + '" data-id="' + esc(w.id) + '" tabindex="0"' +
         (member ? ' title="Im Stapel von ' + esc(itemName(stackAnchor(w))) + '"' : '') + '>' + ico +
         '<div class="item-text"><span class="item-t">' + esc(itemName(w)) + '</span>' +
         (member ? '' : '<span class="item-s">' + w.w + '×' + w.h + '</span>') + '</div></div>';
@@ -53,24 +55,39 @@
     for (var p = 0; p < pages; p++) {
       var onPage = list.filter(function (w) { return pageOf(w) === p && !stackAnchor(w); });
       if (pages > 1) h += '<div class="page-head">Seite ' + (p + 1) + '</div>';
-      if (!onPage.length && pages > 1) h += '<div class="empty" style="padding:2px 8px 6px;font-size:12.5px">Leer</div>';
+      if (!onPage.length && pages > 1) h += '<div class="empty compact">Leer</div>';
       onPage.forEach(function (w) {
         h += row(w, false);
         stackMembers(w).forEach(function (m) { h += row(m, true); });
       });
     }
+    // Tastaturfokus ueber das Neuzeichnen retten, aber nur auf dem gewaehlten Element:
+    // der Fokus waehlt aus (focusin) und wuerde sonst eine neue Auswahl in der Vorschau zuruecknehmen
+    var focused = document.activeElement && document.activeElement.closest && document.activeElement.closest('#items .item');
+    var focusId = focused && focused.dataset.id;
     box.innerHTML = h;
+    if (focusId && focusId === S.sel) {
+      var again = box.querySelector('.item[data-id="' + CSS.escape(focusId) + '"]');
+      if (again) again.focus({ preventScroll: true });
+    }
   }
   $('items').addEventListener('click', function (e) {
     var el = e.target.closest('.item');
     if (el) select(el.dataset.id);
   });
+  // Tastatur: Fokus waehlt aus (Tab/Umschalt+Tab), Pfeile bewegen danach das Element (preview.js)
+  $('items').addEventListener('focusin', function (e) {
+    var el = e.target.closest('.item');
+    if (el && S.sel !== el.dataset.id) select(el.dataset.id);
+  });
 
   /** Widget waehlen (Id oder null) und seine Seite zeigen. */
   function select(id) {
+    var changed = S.sel !== id;
     S.sel = id;
     var it = id && find(id);
     if (it && pageOf(it) !== S.page) showPage(pageOf(it));
+    if (it && changed) send({ type: 'highlight', widgetId: id });   // auf dem Edge kurz markieren
     renderPreview();
     updateItemList();
     renderInspector();
@@ -90,12 +107,15 @@
     e.preventDefault();
     var el = e.target.closest('.pv-item, .item');
     if (!el) { closeCtx(); return; }
+    // Kontextmenue-Taste / Umschalt+F10: ohne Mausposition am Element oeffnen
+    var px = e.clientX, py = e.clientY;
+    if (!px && !py) { var r = el.getBoundingClientRect(); px = r.left + 12; py = r.top + Math.min(r.height, 28); }
     select(el.dataset.id);
     var it = selected();
     if (!it) { closeCtx(); return; }
     // Kompakt: lange Listen (Stapelziele, Seiten) stehen in Untermenues
     function sub(label, items) {
-      return '<div class="sub"><button class="sub-open">' + label + '<span class="chev">›</span></button><div class="menu sub-menu">' + items + '</div></div>';
+      return '<div class="sub"><button class="sub-open">' + label + '<span class="chev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button><div class="menu sub-menu">' + items + '</div></div>';
     }
     var stackHtml = '';
     if (canStack(it)) {
@@ -121,8 +141,8 @@
       '<hr><button data-act="remove" class="danger-item">Entfernen</button>';
     ctx.style.display = 'block';
     // Am Rand: Menue nach innen schieben, Untermenues nach links aufklappen
-    var x = Math.max(4, Math.min(e.clientX, window.innerWidth - ctx.offsetWidth - 4));
-    var y = Math.max(4, Math.min(e.clientY, window.innerHeight - ctx.offsetHeight - 4));
+    var x = Math.max(4, Math.min(px, window.innerWidth - ctx.offsetWidth - 4));
+    var y = Math.max(4, Math.min(py, window.innerHeight - ctx.offsetHeight - 4));
     ctx.classList.toggle('flip', x + ctx.offsetWidth + 220 > window.innerWidth);
     ctx.style.left = x + 'px';
     ctx.style.top = y + 'px';
@@ -140,7 +160,7 @@
     var it = selected();
     if (!it) return;
     var act = b.dataset.act;
-    if (act === 'remove') { removeSelected(true); return; }
+    if (act === 'remove') { removeSelected(); return; }
     if (act === 'stack' || act === 'unstack' || act === 'stackfront' || act === 'dissolve') {
       if (act === 'dissolve') dissolveStack(it); else
       if (act === 'stack') { var target = find(b.dataset.target); if (target) stackOnto(it, target); }
@@ -159,17 +179,7 @@
       renderPreview(); updateItemList();
       return;
     }
-    if (act === 'dup') {
-      var copy = JSON.parse(JSON.stringify(it));
-      copy.id = uid(it.type);
-      var spot = freeSpot(it.w, it.h);
-      copy.x = spot.x; copy.y = spot.y; copy.page = S.page;
-      widgets().push(copy);
-      normalize(copy);
-      select(copy.id);
-      save(0);
-      return;
-    }
+    if (act === 'dup') { duplicateSelected(); return; }
     // Reihenfolge = Ueberlagerung, wenn sich Elemente ueberschneiden
     var list = widgets();
     list.splice(list.indexOf(it), 1);
@@ -192,12 +202,26 @@
     save(0);
   }
 
-  function removeSelected(skipConfirm) {
+  function duplicateSelected() {
+    var it = selected();
+    if (!it) return;
+    var copy = JSON.parse(JSON.stringify(it));
+    copy.id = uid(it.type);
+    var spot = freeSpot(it.w, it.h);
+    copy.x = spot.x; copy.y = spot.y; copy.page = S.page;
+    widgets().push(copy);
+    normalize(copy);
+    select(copy.id);
+    save(0);
+  }
+
+  /** Gewaehltes Widget entfernen. Ohne Rueckfrage, dafuer mit Rueckgaengig; quiet: ohne (z. B. Widget-Typ deinstalliert). */
+  function removeSelected(quiet) {
     if (!S.sel) return;
     var list = widgets();
     var i = list.findIndex(function (x) { return x.id === S.sel; });
     if (i < 0) return;
-    if (skipConfirm !== true && !confirm('„' + itemName(list[i]) + '“ entfernen?')) return;
+    var before = undo.snapshot(), name = itemName(list[i]);
     // Wird der Anker eines Stapels entfernt, uebernimmt das naechste Widget im Stapel seinen Platz
     syncStacks();
     var members = stackMembers(list[i]);
@@ -209,6 +233,7 @@
     list.splice(i, 1);
     select(null);
     save(0);
+    if (quiet !== true) undo.offer('„' + name + '“ entfernt', before);
   }
 
   var addMenu = $('addMenu');
@@ -239,7 +264,8 @@
     save(0);
   });
   $('btnReload').addEventListener('click', function () { send({ type: 'reloadEdge' }); });
-  $('btnRemove').addEventListener('click', function () { removeSelected(false); });
+  $('btnRemove').addEventListener('click', function () { removeSelected(); });
+  $('btnDup').addEventListener('click', duplicateSelected);
 
   // ------------------------------------------------------------ Ansichten (Reiter oben)
 
@@ -272,7 +298,7 @@
     if (S.page > n - 1) S.page = n - 1;
     for (var i = 0; i < n; i++) {
       h += '<button class="page-tab' + (i === S.page ? ' on' : '') + '" data-page="' + i + '">Seite ' + (i + 1) +
-        (n > 1 && i === S.page ? '<span class="x" data-del="' + i + '" title="Seite löschen">×</span>' : '') + '</button>';
+        (n > 1 && i === S.page ? '<span class="x" data-del="' + i + '" title="Seite löschen" aria-label="Seite löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' : '') + '</button>';
     }
     if (n < 12) h += '<button class="page-tab add" data-add="1" title="Neue Seite">+ Seite</button>';
     $('pages').innerHTML = h;
@@ -283,7 +309,7 @@
     if (del) {
       var p = Number(del.dataset.del);
       var onPage = widgets().filter(function (w) { return pageOf(w) === p; });
-      if (onPage.length && !confirm('Seite ' + (p + 1) + ' mit ' + onPage.length + ' Widget(s) löschen?')) return;
+      var before = undo.snapshot();
       S.config.widgets = widgets().filter(function (w) { return pageOf(w) !== p; });
       widgets().forEach(function (w) { if (pageOf(w) > p) w.page = pageOf(w) - 1; });
       S.config.pages = pageCount() - 1;
@@ -291,6 +317,7 @@
       save(0);
       showPage(Math.min(p, pageCount() - 1));
       renderAll();
+      undo.offer('Seite ' + (p + 1) + (onPage.length ? ' mit ' + onPage.length + (onPage.length === 1 ? ' Widget' : ' Widgets') : '') + ' gelöscht', before);
       return;
     }
     var b = e.target.closest('.page-tab');
@@ -308,7 +335,7 @@
     // Ruhig, solange alles passt; Warnungen sind Knoepfe und fuehren zur passenden Karte unter "Allgemein"
     var np = S.widgetProblems.length, html = '';
     if (np) html += '<button class="pill warn" data-goto="cardOwn" title="Details unter „Allgemein → Eigene Widgets“"><i></i>' + np + (np === 1 ? ' Widget' : ' Widgets') + ' nicht geladen</button>';
-    if (S.update && S.update.latest && !S.update.busy) html += '<button class="pill" data-goto="cardUpdate"><i></i>Version ' + esc(S.update.latest) + ' verfügbar</button>';
+    if (S.update && S.update.latest && !S.update.busy) html += '<button class="pill new" data-goto="cardUpdate"><i></i>Version ' + esc(S.update.latest) + ' verfügbar</button>';
     if (S.devMode) html += '<span class="pill" title="Änderungen in web/ werden sofort geladen"><i></i>Entwicklermodus</span>';
     html += edge
       ? '<span class="pill ok" title="' + esc(edge.id.replace(/^\\\\\.\\/, '')) + ' · ' + edge.w + '×' + edge.h + '"><i></i>Edge verbunden · ' +

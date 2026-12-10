@@ -13,7 +13,7 @@ export function renderPicker(s) {
   if (gk !== lastGuilds && !drag) {   // waehrend des Verschiebens nicht neu aufbauen
     lastGuilds = gk;
     $('guilds').innerHTML = guilds.map(function (g) {
-      return '<button class="gd' + (g.id === br.guildId ? ' on' : '') + (g.id === curGuild ? ' here' : '') + '" data-g="' + esc(g.id) + '" title="' + esc(g.name) + '">' +
+      return '<button class="gd' + (g.id === br.guildId ? ' on' : '') + (g.id === curGuild ? ' here' : '') + (g.id === picked ? ' picked' : '') + '" data-g="' + esc(g.id) + '" title="' + esc(g.name) + '">' +
         (g.icon ? '<img alt="" src="' + esc(g.icon) + '">' : esc(initials(g.name))) + '</button>';
     }).join('');
   }
@@ -96,25 +96,31 @@ export function sortGuilds(list) {
 // Windows haelt bei stillstehendem Finger alle Bewegungen zurueck ("Gedrueckt halten = Rechtsklick")
 // und bricht nach ~2 s ab. Darum: langes Druecken schaltet nur den Sortiermodus ein; darin wird
 // sofort gezogen (ohne Halten), dann kommen die Bewegungen normal an.
-var drag = null, press = null, sortMode = false;
+// Gezogen wird nur der gewaehlte Server (antippen waehlt); auf allen anderen scrollt der Finger die Leiste.
+var drag = null, press = null, sortMode = false, picked = null;
 var box = $('guilds');
 var LONG = 450;
 
 function setSortMode(on) {
   sortMode = !!on;
+  if (!sortMode) pick(null);
   box.classList.toggle('sortmode', sortMode);
   document.body.classList.toggle('sorting-guilds', sortMode);
+}
+function pick(id) {
+  picked = id;
+  box.querySelectorAll('.gd').forEach(function (n) { n.classList.toggle('picked', n.dataset.g === id); });
 }
 $('sortDone').addEventListener('click', function () { setSortMode(false); });
 
 box.addEventListener('pointerdown', function (e) {
   var el = e.target.closest('.gd');
   if (!el || !e.isPrimary || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
-  box.setPointerCapture(e.pointerId);
+  try { box.setPointerCapture(e.pointerId); } catch (x) { }   // unbekannter Zeiger (z. B. synthetisch): ohne Capture weiter
   press = { el: el, pid: e.pointerId, x: e.clientX, y: e.clientY, scroll: box.scrollTop, moved: false };
-  if (sortMode) return;   // im Sortiermodus startet die erste Bewegung das Ziehen
+  if (sortMode) return;   // im Sortiermodus startet die erste Bewegung auf dem gewaehlten Server das Ziehen
   press.timer = setTimeout(function () {
-    if (press && !press.moved) { setSortMode(true); press.el.classList.add('picked'); }
+    if (press && !press.moved) { setSortMode(true); pick(press.el.dataset.g); }
   }, LONG);
 });
 box.addEventListener('pointermove', function (e) {
@@ -123,7 +129,7 @@ box.addEventListener('pointermove', function (e) {
   if (!press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) {
     press.moved = true;
     clearTimeout(press.timer);
-    if (sortMode) { startDrag(press, e.clientY); return; }
+    if (sortMode && press.el.dataset.g === picked) { startDrag(press, e.clientY); return; }
   }
   if (press.moved) box.scrollTop = press.scroll - (e.clientY - press.y);   // normal: Leiste scrollen
 });
@@ -132,12 +138,12 @@ function up(e) {
   if (!press || e.pointerId !== press.pid) return;
   clearTimeout(press.timer);
   var p = press; press = null;
-  p.el.classList.remove('picked');
-  if (!p.moved && !sortMode && e.type === 'pointerup') cmd('browse', { guildId: p.el.dataset.g });   // kurz antippen
+  if (p.moved || e.type !== 'pointerup') return;
+  if (sortMode) pick(p.el.dataset.g);               // im Sortiermodus: antippen waehlt den Server zum Ziehen
+  else cmd('browse', { guildId: p.el.dataset.g });   // kurz antippen
 }
 box.addEventListener('pointerup', up);
 box.addEventListener('pointercancel', up);
-box.addEventListener('contextmenu', function (e) { e.preventDefault(); });   // langes Druecken: kein Kontextmenue
 
 // Waehrend des Ziehens bleibt die Reihenfolge im DOM unveraendert; eine Linie zeigt die Zielstelle.
 function startDrag(p, y) {

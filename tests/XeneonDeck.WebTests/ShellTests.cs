@@ -27,6 +27,12 @@ internal static class ShellTests
         var dom = await Eval(core, "(() => { try { return String(document.querySelector('#stage iframe').contentDocument); } catch (e) { return e.name; } })()");
         Check(dom is "SecurityError" or "null", "Shell kommt nicht an das DOM eines Widgets", dom);
 
+        // In den Einstellungen gewaehlte Kachel wird auf dem Edge kurz umrandet; unbekannte Ids aendern nichts
+        core.PostWebMessageAsJson("""{ "type": "highlight", "widgetId": "clock-1" }""");
+        core.PostWebMessageAsJson("""{ "type": "highlight", "widgetId": "__proto__" }""");
+        await Task.Delay(200);
+        Check(await Eval(core, "String(document.querySelectorAll('.slot.hl').length)") == "1", "Shell: gewählte Kachel wird kurz markiert");
+
         await t.FindFramesAsync();
 
         foreach (var type in new[] { "youtube", "clock", "spotify", "zz-eigen" })

@@ -187,7 +187,7 @@ export async function command(method, path, data, opts) {
     schedulePoll(opts.pollIn || 450);
     return !!(r && r.ok);
   } catch (e) {
-    toast(e.auth ? 'Verbindung abgelaufen' : 'Keine Verbindung zu Spotify');
+    toast(e.auth ? 'Verbindung abgelaufen – in den Einstellungen neu verbinden' : 'Keine Verbindung zu Spotify');
     schedulePoll(2000);
     return false;
   }

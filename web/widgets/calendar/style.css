@@ -49,16 +49,16 @@ body.paged .main, body.paged #pgMonth { padding-right: calc(var(--pad) + 14px); 
   font: inherit; color: inherit; cursor: pointer; background: var(--soft);
   box-shadow: inset 4px 0 0 var(--c);
 }
-.ev:active { background: color-mix(in srgb, var(--text-color) 14%, transparent); }
+.ev:active { background: var(--deck-pressed); }
 .ev.running { background: color-mix(in srgb, var(--c) 20%, transparent); }
 .ev .t { flex: none; width: 5.2em; padding-left: 16px; display: flex; flex-direction: column; font-size: max(var(--deck-fs-min), 2.9cqmin); font-variant-numeric: tabular-nums; }
-.ev .t b { font-weight: 600; }
+.ev .t b { font-weight: 600; font-size: max(var(--deck-fs-value), 1em); }
 .ev .t small { color: var(--muted); font-size: 1em; }
 .ev .x { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .ev .x b { font-size: max(var(--deck-fs-value), 3.6cqmin); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .ev .x small { flex-basis: 100%; color: var(--muted); font-size: max(var(--deck-fs-min), 2.8cqmin); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag { font-size: var(--deck-fs-min); padding: 1px 8px; border-radius: 99px; background: color-mix(in srgb, var(--accent-color) 25%, transparent); white-space: nowrap; }
-.tag.now { background: var(--accent-color); color: var(--bg-color); font-weight: 700; }
+.tag.now { background: var(--accent-color); color: var(--deck-on-accent); font-weight: 700; }
 
 /* ---------- Monat ---------- */
 .month { display: flex; flex-direction: column; min-width: 0; min-height: 0; container: month / size; }
@@ -81,8 +81,8 @@ body.wide .month { flex: 0 0 min(52%, 120cqh); border-right: 1px solid var(--lin
 }
 .m-grid .d:active { background: var(--soft); }
 .m-grid .d span { font-size: max(var(--deck-fs-min), 5.2cqmin); font-variant-numeric: tabular-nums; line-height: 1; }
-.m-grid .d.out { opacity: .38; }
-.m-grid .d.today span { color: var(--bg-color); background: var(--accent-color); border-radius: 99px; padding: .2em .4em; font-weight: 700; }
+.m-grid .d.out { color: var(--deck-muted); }
+.m-grid .d.today span { color: var(--deck-on-accent); background: var(--accent-color); border-radius: 99px; padding: .2em .4em; font-weight: 700; }
 .m-grid .d em { display: flex; gap: 3px; height: 6px; }
 .m-grid .d em i { width: 6px; height: 6px; border-radius: 50%; }
 

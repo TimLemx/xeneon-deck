@@ -11,7 +11,7 @@ header {
   padding: var(--pad) var(--pad) calc(var(--pad) * .6);
 }
 header h1 { margin: 0; font-size: clamp(18px, 3.6vmin, 30px); font-weight: 650; letter-spacing: -.01em; }
-.live-dot { width: .55em; height: .55em; border-radius: 50%; background: var(--deck-danger); box-shadow: 0 0 10px var(--deck-danger); font-size: clamp(18px, 3.6vmin, 30px); }
+.live-dot { width: .55em; height: .55em; border-radius: 50%; background: var(--deck-attention); font-size: clamp(18px, 3.6vmin, 30px); }
 .count { color: var(--deck-muted); font-size: max(var(--deck-fs-min), 2.4vmin); }
 .spacer { flex: 1; }
 .icon-btn {
@@ -39,10 +39,6 @@ header h1 { margin: 0; font-size: clamp(18px, 3.6vmin, 30px); font-weight: 650; 
   background: var(--deck-surface);
 }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.badge {
-  position: absolute; top: 8px; left: 8px; padding: 2px 7px; border-radius: 5px;
-  background: var(--deck-danger); color: var(--text-color); font-size: var(--deck-fs-min); font-weight: 700; letter-spacing: .04em;
-}
 .viewers {
   position: absolute; bottom: 8px; left: 8px; padding: 2px 8px; border-radius: 5px;
   background: rgba(0, 0, 0, .7); font-size: var(--deck-fs-min); font-variant-numeric: tabular-nums;
@@ -87,7 +83,7 @@ body.with-chat #chat { display: block; }
 }
 .cbtn:active { transform: scale(.92); background: var(--deck-pressed); }
 .cbtn svg { width: 46%; height: 46%; fill: currentColor; }
-.cbtn.main { background: var(--accent-color); }
+.cbtn.main { background: var(--accent-color); color: var(--deck-on-accent); }
 .vol { flex: 1; min-height: 80px; width: var(--btn); position: relative; touch-action: none; cursor: pointer; }
 .vol .track { position: absolute; top: 0; bottom: 0; left: 50%; width: 14px; margin-left: -7px; border-radius: 7px; background: var(--deck-surface-strong); overflow: hidden; }
 .vol .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent-color); }

@@ -2,7 +2,9 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var data = null, geo = null, refreshTimer = null, geoTimer = null, lastLocation = null, lastUnits = null;
+  var data = null, geo = null, refreshTimer = null, geoTimer = null, lastLocation = null, lastUnits = null, loadedAt = 0;
+  // Nach zwei verpassten Aktualisierungen (je 10 min) zeigt das Widget, von wann die Daten sind
+  var STALE_MS = 25 * 60 * 1000;
 
   // ---------------------------------------------------------------- Symbole
   var CLOUD = 'M17 48h29a10 10 0 0 0 1.5-19.9A14 14 0 0 0 20.6 25 10 10 0 0 0 17 48z';
@@ -105,7 +107,7 @@
       var r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=de&format=json&name=' + encodeURIComponent(name));
       var j = await r.json();
       var g = j.results && j.results[0];
-      if (!g) { geo = null; showMsg('Ort „' + name + '“ nicht gefunden.'); return; }
+      if (!g) { geo = null; showMsg('Ort „' + name + '“ nicht gefunden. Schreibweise prüfen oder eine größere Stadt in der Nähe eintragen.'); return; }
       geo = { lat: g.latitude, lon: g.longitude, name: g.name, region: g.admin1 || g.country || '' };
       localStorage.setItem(key, JSON.stringify(geo));
     } catch (e) {
@@ -127,9 +129,11 @@
       var r = await fetch(url);
       if (!r.ok) throw new Error(r.status);
       data = await r.json();
+      loadedAt = Date.now();
       render();
     } catch (e) {
       if (!data) showMsg('Wetterdienst nicht erreichbar – neuer Versuch in Kürze.');
+      else render();   // zeigt "Stand …", sobald die Daten zu alt sind
       clearTimeout(refreshTimer);
       refreshTimer = setTimeout(fetchWeather, 60 * 1000);
     }
@@ -186,6 +190,8 @@
     var w = wmo(c.weather_code);
 
     $('place').textContent = geo ? geo.name : '';
+    var stale = loadedAt && Date.now() - loadedAt > STALE_MS;
+    $('stale').textContent = stale ? 'Stand ' + new Date(loadedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
     $('nowIco').innerHTML = icon(w[1], c.is_day === 1);
     $('nowTemp').innerHTML = Math.round(c.temperature_2m) + '<sup>°</sup>';
     $('nowDesc').textContent = w[0];
@@ -210,9 +216,9 @@
       // Eigene Seite: so gross, wie die Seitenhoehe erlaubt; wird es eng, faellt die Kurve weg
       var ah = hs.clientHeight, cw = hw0 / n * .21;
       hfs = Math.min(cw, ah / 14.6, 30);
-      if (hfs < 12) { chart = false; hfs = Math.min(cw, ah / 10.6, 30); }
-      hfs = Math.max(10, hfs);
-    } else hfs = Math.max(11, Math.min(hw0 / n * .21, window.innerHeight * .045, 30));
+      if (hfs < 16) { chart = false; hfs = Math.min(cw, ah / 10.6, 30); }
+      hfs = Math.max(16, hfs);   // nie unter --deck-fs-min
+    } else hfs = Math.max(16, Math.min(hw0 / n * .21, window.innerHeight * .045, 30));
     hs.classList.toggle('nochart', !chart);
     hs.style.setProperty('--hfs', hfs + 'px');
     var temps = [], html = '';
@@ -233,8 +239,8 @@
       // Eigene Seite: alle 7 Tage; reicht die Hoehe nicht, wird die Seite laenger und laesst sich weiterscrollen
       var pcs = getComputedStyle($('pgDays'));
       var ph = pager.clientHeight - parseFloat(pcs.paddingTop) - parseFloat(pcs.paddingBottom);
-      db.style.setProperty('--dfs', Math.max(11, Math.min(ph / (7 * 3.3), db.clientWidth / 17, 30)) + 'px');
-    } else if (db.clientHeight) db.style.setProperty('--dfs', Math.max(11, Math.min(db.clientHeight / (7 * 2.6), db.clientWidth / 17, 30)) + 'px');
+      db.style.setProperty('--dfs', Math.max(16, Math.min(ph / (7 * 3.3), db.clientWidth / 17, 30)) + 'px');
+    } else if (db.clientHeight) db.style.setProperty('--dfs', Math.max(16, Math.min(db.clientHeight / (7 * 2.6), db.clientWidth / 17, 30)) + 'px');
     var lo = Math.min.apply(null, d.temperature_2m_min), hi = Math.max.apply(null, d.temperature_2m_max), span = Math.max(1, hi - lo);
     $('days').innerHTML = d.time.map(function (t, i) {
       var dw = wmo(d.weather_code[i]), p = d.precipitation_probability_max[i];
@@ -268,7 +274,7 @@
       if (f > fs + .5) { fs = f; cols = k; }
     }
     g.style.setProperty('--cols', cols);
-    g.style.setProperty('--xfs', Math.max(11, fs) + 'px');
+    g.style.setProperty('--xfs', Math.max(16, fs) + 'px');   // nie unter --deck-fs-min
     g.innerHTML = items.map(function (it) {
       return '<div class="x"><span class="l muted">' + it[0] + it[1] + '</span><span class="v">' + it[2] + '</span></div>';
     }).join('');

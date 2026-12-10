@@ -44,7 +44,7 @@ function setConnection(code) {
   S.playlists = []; S.playlistsAt = 0; S.likeApi = null;
   clearTimeout(S.pollTimer);
   if (!S.conn) {
-    setUiState('no-conn', code ? 'Verbindungscode ungueltig' : 'Spotify verbinden',
+    setUiState('no-conn', code ? 'Verbindungscode ungültig' : 'Spotify verbinden',
       code ? 'Bitte in den Einstellungen neu mit Spotify verbinden' : 'In den Xeneon-Deck-Einstellungen mit Spotify verbinden');
     renderList();
     return;

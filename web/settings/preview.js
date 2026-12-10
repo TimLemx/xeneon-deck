@@ -16,9 +16,23 @@
     var preview = $('preview');
     var pvEls = {};
 
+    /** Eigenschaft eines Widgets, sonst ihr Standard aus widget.json. */
+    function prop(w, key, fallback) {
+      var v = w.settings ? w.settings[key] : undefined;
+      if (v === undefined || v === null || v === '') {
+        var m = api.manifest(w.type), p = m && (m.properties || []).filter(function (x) { return x.key === key; })[0];
+        v = p ? p.default : undefined;
+      }
+      return v === undefined || v === null || v === '' ? fallback : v;
+    }
+
     function renderPreview() {
       var W = S.canvas.width, H = S.canvas.height;
       preview.style.aspectRatio = W + ' / ' + H;
+      // Wie auf dem Edge: Hintergrundfarbe (beim Windows-Hintergrund dunkel), Ecken im Massstab der Vorschau
+      var cfg = S.config || {};
+      preview.style.setProperty('--pv-bg', cfg.backgroundMode === 'color' ? (cfg.background || '#000000') : '');
+      preview.style.setProperty('--pv-r', ((Number(cfg.radius) || 0) * (preview.clientWidth || W) / W) + 'px');
       var g = gridSize();
       preview.style.setProperty('--gx', (g / W * 100) + '%');
       preview.style.setProperty('--gy', (g / H * 100) + '%');
@@ -32,6 +46,7 @@
         if (!el) {
           el = document.createElement('div');
           el.dataset.id = w.id;
+          el.tabIndex = 0;   // per Tab erreichbar, Fokus waehlt aus (siehe focusin unten)
           preview.appendChild(el);
           pvEls[w.id] = el;
         }
@@ -45,9 +60,13 @@
         var sig = label + '|' + w.type;
         if (el.dataset.sig !== sig) {
           el.dataset.sig = sig;
+          el.setAttribute('aria-label', label);
           var ico = iconUrl(w.type) ? '<img alt="" src="' + esc(iconUrl(w.type)) + '">' : '';
           el.innerHTML = ico + '<div class="pv-name">' + esc(label) + '</div><div class="pv-size"></div><div class="pv-handle"></div>';
         }
+        // Kachel in ihren eigenen Farben (Hintergrund mit Deckkraft), wie sie auf dem Edge erscheint
+        var op = Math.max(0, Math.min(100, Number(prop(w, 'transparency', 100))));
+        el.style.setProperty('--tile-bg', 'color-mix(in srgb, ' + prop(w, 'backgroundColor', '#0b1526') + ' ' + Math.max(op, 35) + '%, transparent)');
         placePv(el, w);
       });
       Object.keys(pvEls).forEach(function (k) { if (!seen[k]) { pvEls[k].remove(); delete pvEls[k]; } });
@@ -147,6 +166,10 @@
       drag = null;
       save(0);
     }
+    preview.addEventListener('focusin', function (e) {
+      var el = e.target.closest('.pv-item');
+      if (el && S.sel !== el.dataset.id) api.select(el.dataset.id);
+    });
     preview.addEventListener('pointerup', endDrag);
     preview.addEventListener('pointercancel', endDrag);
 
@@ -161,7 +184,7 @@
       var step = e.shiftKey ? 1 : gridSize(), dx = 0, dy = 0;
       if (e.key === 'ArrowLeft') dx = -step; else if (e.key === 'ArrowRight') dx = step;
       else if (e.key === 'ArrowUp') dy = -step; else if (e.key === 'ArrowDown') dy = step;
-      else if (e.key === 'Delete') { api.removeSelected(false); return; }
+      else if (e.key === 'Delete') { api.removeSelected(); return; }
       else return;
       e.preventDefault();
       it.x += dx; it.y += dy;

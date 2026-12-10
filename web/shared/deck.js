@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   /** Version der Widget-API. Muss zu WidgetCatalog.ApiVersion (C#) passen. */
-  var API_VERSION = 2;
+  var API_VERSION = 3;
   // Nur mit der echten Shell sprechen: oberstes Fenster auf deck.xeneon.example. Bettet eine andere Seite
   // (z. B. ein fremdes Widget) dieses Widget ein, verhaelt es sich wie ohne App (Standardwerte, keine Anfragen).
   var SHELL_ORIGIN = 'https://deck.xeneon.example';
@@ -53,7 +53,7 @@
       '.deck-pager>*{scroll-snap-align:start;scroll-snap-stop:always}' +
       // Punkte am rechten Rand; die Trefferflaeche ist breiter als der Punkt
       '.deck-dots{position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:5;display:none;flex-direction:column;align-items:center}' +
-      '.deck-dots.on{display:flex}.deck-dots i{display:block;padding:3px 6px;cursor:pointer}' +
+      '.deck-dots.on{display:flex}.deck-dots i{display:block;padding:8px 12px;cursor:pointer}' +
       '.deck-dots i::before{content:"";display:block;width:6px;height:6px;border-radius:3px;pointer-events:none;' +
       'background:color-mix(in srgb,var(--text-color,#fff) 35%,transparent);transition:height .25s ease,background .25s ease}' +
       '.deck-dots i.on::before{height:16px;background:var(--accent-color,#7c9cff)}';
@@ -192,6 +192,12 @@
       return list;
     }
   };
+
+  // Langes Druecken auf dem Touchscreen oeffnet sonst das Rechtsklickmenue von WebView2 (Textfelder behalten es)
+  document.addEventListener('contextmenu', function (e) {
+    var t = e.target;
+    if (!(t && t.closest && t.closest('input, textarea, [contenteditable]'))) e.preventDefault();
+  });
 
   window.addEventListener('message', function (e) {
     if (!inShell || e.origin !== SHELL_ORIGIN || e.source !== window.parent) return;

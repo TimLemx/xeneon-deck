@@ -91,7 +91,7 @@ export function errMsg(r) {
   var m = r && r.data && r.data.error && (r.data.error.message || r.data.error);
   if (r && r.status === 403) {
     if (/premium/i.test(m || '')) return 'Spotify Premium erforderlich';
-    if (/restrict/i.test(m || '')) return 'Gerade nicht moeglich';
+    if (/restrict/i.test(m || '')) return 'Gerade nicht möglich';
     return 'Nicht erlaubt' + (m ? ': ' + m : '');
   }
   if (r && r.status === 429) return 'Zu viele Anfragen – kurz warten';

@@ -147,8 +147,9 @@ One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.E
 |---|---|
 | `shell/index.html`, `shell.css`, `shell.js` | UI on the Edge: creates the widgets as iframes, pages, stacks, gestures |
 | `settings/model.js` | Settings state (`S`), connection to the host, helpers for widgets, pages and stacks; creates the `api` object all other parts share (`DeckSettingsModel()`) |
-| `settings/settings.js` | Connects the parts; tab „Layout“: item list, context menu, add/remove, pages, status line, messages from the host |
-| `settings/preview.js` | Preview of the Edge: drag, resize, snap, arrow keys (`DeckSettingsPreview(api)`) |
+| `settings/settings.js` | Connects the parts; tab „Layout“: item list (keyboard focusable), context menu (also Menu key / Shift+F10), add/duplicate/remove, pages, status line, messages from the host |
+| `settings/preview.js` | Preview of the Edge in the tiles' own colours: drag, resize, snap, keyboard focus, arrow keys (`DeckSettingsPreview(api)`) |
+| `settings/undo.js` | Undo bar after removing a widget or page, also Ctrl+Z; removing asks no question (`DeckSettingsUndo(api)`) |
 | `settings/inspector.js` | Properties of the selected widget: position, stack, properties from `widget.json`, tile (`DeckSettingsInspector(api)`) |
 | `settings/general.js` | Tab „Allgemein“ (General): cards for screen, mouse, background, tiles, widgets (`DeckSettingsGeneral(api)`) |
 | `settings/integrations.js` | Custom property types with their own UI (sign-in boxes for Spotify, Twitch, Discord), registered in `DeckSettingsTypes` |
@@ -233,10 +234,11 @@ Other files: `twitch.json`, `discord.json` and `calendar.json` (all fully DPAPI-
 | | `native` | State per widget id: `{ <integration name>: … }` from `IHostIntegration.StateFor` (e.g. `streamdeck`, `window`, `discord`) |
 | | `swipe`, `vswipe`, `tap` | Gestures detected by `RawTouch` |
 | | `showPage` | Show a page (chosen in the settings) |
+| | `highlight` | `widgetId`: outline that tile briefly (selected in the settings) |
 
 ### Settings ↔ host
 
-Settings → host: `ready`, `saveConfig`, `setAutostart`, `setTaskbarAllDisplays`, `updateCheck`, `updateInstall`, `reloadEdge`, `devtools`, `showPage`, `webLogin`, `openExtension`, `openWidgetFolder`, `installWidget` (file picker in the host), `removeWidget` (`widgetType`), `spotifyConnect`/`spotifyCancel`, `twitchConnect`/`twitchWebLogin`/`twitchCancel`/`twitchDisconnect`, `discordConnect`/`discordDisconnect`, `calendarAdd` (`kind`, `name`, `url`, `user`, `password`)/`calendarRemove` (`account`)/`calendarRefresh`.
+Settings → host: `ready`, `saveConfig`, `setAutostart`, `setTaskbarAllDisplays`, `updateCheck`, `updateInstall`, `reloadEdge`, `devtools`, `showPage`, `highlight` (`widgetId`), `webLogin`, `openExtension`, `openWidgetFolder`, `installWidget` (file picker in the host), `removeWidget` (`widgetType`), `spotifyConnect`/`spotifyCancel`, `twitchConnect`/`twitchWebLogin`/`twitchCancel`/`twitchDisconnect`, `discordConnect`/`discordDisconnect`, `calendarAdd` (`kind`, `name`, `url`, `user`, `password`)/`calendarRemove` (`account`)/`calendarRefresh`.
 
 `saveConfig` carries `config` with the `rev` the page last received; if the host changed the configuration in between, the host discards it and sends `state` again.
 

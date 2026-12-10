@@ -35,8 +35,8 @@
       return '<div class="plist" data-list="' + esc(p.key) + '">' + rows.map(function (o) {
         return '<div class="pl-row" data-val="' + esc(o.value) + '">' + switchHtml('data-list-on', on.indexOf(String(o.value)) >= 0) +
           '<span class="pl-name">' + esc(o.label) + '</span>' +
-          '<button class="btn icon" data-list-move="-1" title="Nach oben" aria-label="Nach oben">▲</button>' +
-          '<button class="btn icon" data-list-move="1" title="Nach unten" aria-label="Nach unten">▼</button></div>';
+          '<button class="btn icon" data-list-move="-1" title="Nach oben" aria-label="Nach oben"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+          '<button class="btn icon" data-list-move="1" title="Nach unten" aria-label="Nach unten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
       }).join('') + '</div>';
     }
 
@@ -74,7 +74,7 @@
           return '<div class="row">' + label + '<span class="slider"><input type="range" ' + a + ' min="' + lo + '" max="' + hi +
             '" step="' + (p.step || 1) + '" value="' + esc(shown) + '"><output>' + esc(shown) + esc(p.unit || '') + '</output></span></div>';
         case 'number':
-          return '<div class="row">' + label + '<input type="number" style="width:120px" ' + a + ' value="' + esc(value) + '"></div>';
+          return '<div class="row">' + label + '<input type="number" ' + a + ' value="' + esc(value) + '"></div>';
         case 'weblogin':
           return '<div class="row">' + label + '<button class="btn" data-weblogin="' + esc(p.url) + '" data-title="' + esc(p.title || p.label) + '">' + esc(p.button || 'Anmelden') + '</button></div>';
         default:
@@ -105,7 +105,7 @@
           '<div class="sp-msg">In der Elgato Stream Deck App ein <b>Virtual Stream Deck</b> anlegen und anzeigen. Xeneon Deck holt es automatisch in diese Kachel.</div>';
         var wins = st.windows || [];
         if (wins.length) {
-          html += '<div class="sp-msg">Sichtbare Fenster der Stream-Deck-App – zum Übernehmen antippen:</div><div class="sp-actions">' +
+          html += '<div class="sp-msg">Sichtbare Fenster der Stream-Deck-App – zum Übernehmen anklicken:</div><div class="sp-actions">' +
             wins.map(function (w) { return '<button class="btn small" data-pick-window="' + esc(w) + '">' + esc(w) + '</button>'; }).join('') + '</div>';
         }
       }
@@ -121,6 +121,7 @@
       var box = $('inspector');
       var it = selected();
       $('btnRemove').hidden = !it;
+      $('btnDup').hidden = !it;
       if (!it) {
         $('inspTitle').textContent = 'Eigenschaften';
         box.innerHTML = '<div class="empty">Wähle ein Element in der Vorschau oder in der Liste.</div>';
@@ -136,7 +137,7 @@
           '<button class="btn small" data-stack-act="unstack">Aus Stapel lösen</button></div>');
       } else {
         var geo = geoHtml(it);
-        if (sm.length) geo += '<div class="note" style="margin-top:10px">Im Stapel darunter: ' + sm.map(function (m) { return '<b>' + esc(itemName(m)) + '</b>'; }).join(', ') +
+        if (sm.length) geo += '<div class="note spaced">Im Stapel darunter: ' + sm.map(function (m) { return '<b>' + esc(itemName(m)) + '</b>'; }).join(', ') +
           '. Auf dem Edge senkrecht wischen, um zu wechseln.</div>' +
           '<div class="actions"><button class="btn small" data-stack-act="dissolve">Stapel auflösen</button></div>';
         else if (canStack(it)) geo += '<p class="tip">Rechtsklick → „Stapeln auf …“ legt mehrere Widgets übereinander.</p>';

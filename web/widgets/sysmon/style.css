@@ -23,12 +23,14 @@ body.paged .grid { padding-right: calc(var(--gap) + 16px); }   /* Platz fuer die
 
 .wait { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-size: clamp(var(--deck-fs-value), 5vmin, 28px); }
 body.ready .wait { display: none; }
+body.ready.stale .wait { display: grid; z-index: 2; }
+body.stale .grid { opacity: .3; }
 
 .panel {
   position: relative; overflow: hidden; min-width: 0; min-height: 0;
   container: panel / size;
   border-radius: clamp(8px, 2.5vmin, 20px);
-  background: color-mix(in srgb, var(--text-color) 5%, transparent);
+  background: var(--deck-surface);
   padding: clamp(10px, 5cqmin, 28px);
   display: flex; flex-direction: column; gap: 3cqmin;
 }

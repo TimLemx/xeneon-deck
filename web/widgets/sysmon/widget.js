@@ -112,7 +112,7 @@
     for (const el of pager.querySelectorAll('.panel')) {
       const k = el.dataset.k;
       if (k === 'cpu') cpu(el, warnLoad);
-      else if (k === 'gpu') gpu(el, warnLoad);
+      else if (k === 'gpu') gpu(el);
       else if (k === 'ram') ram(el, warnLoad);
       else if (k === 'net') net(el);
       else if (k === 'disks') disks(el);
@@ -168,16 +168,18 @@
     graph(el, hist.cpu, 100);
   }
 
-  function gpu(el, warnLoad) {
+  // Volle GPU-Last ist beim Spielen der Normalfall, keine Warnung (docs/DESIGN.md: Rot nur, wenn etwas nicht stimmt).
+  // Gewarnt wird bei Hitze und vollem Grafikspeicher.
+  function gpu(el) {
     const g = data.gpu;
     if (!g) return;
     el.querySelector('.name').textContent = shortName(g.name);
-    gauge(el, g.load, warnLoad);
+    gauge(el, g.load, Infinity);
     const warnTemp = Deck.num('warnTemp', 83, 60, 95);
     facts(el, [
       ['Temperatur', g.temp != null ? g.temp + ' °C' : null, g.temp >= warnTemp],
       ['Leistung', g.power != null ? g.power + ' W' : null],
-      ['Speicher', g.memUsed != null ? gb(g.memUsed) + (g.memTotal ? ' / ' + gb(g.memTotal) : '') + ' GB' : null],
+      ['Speicher', g.memUsed != null ? gb(g.memUsed) + (g.memTotal ? ' / ' + gb(g.memTotal) : '') + ' GB' : null, g.memTotal > 0 && g.memUsed / g.memTotal >= .95],
       ['Takt', g.mhz != null ? nf0.format(g.mhz) + ' MHz' : null],
       ['Lüfter', g.fan != null ? g.fan + ' %' : null],
     ]);
@@ -282,9 +284,19 @@
     render();
   });
 
+  // Bleiben die Messwerte aus (sonst jede Sekunde), nicht stillschweigend alte Zahlen zeigen
+  let lastAt = 0;
+  setInterval(() => {
+    const stale = !!lastAt && Date.now() - lastAt > 5000;
+    if (stale === document.body.classList.contains('stale')) return;
+    document.body.classList.toggle('stale', stale);
+    document.getElementById('wait').textContent = stale ? 'Keine neuen Messwerte' : 'Messe …';
+  }, 1000);
+
   Deck.onHost((d) => {
     if (!d || !d.sysmon || d.sysmon.starting) return;
     data = d.sysmon;
+    lastAt = Date.now();
     push(hist.cpu, data.cpu?.load);
     push(hist.gpu, data.gpu?.load);
     push(hist.ram, data.ram?.total ? data.ram.used / data.ram.total * 100 : null);

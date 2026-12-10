@@ -16,7 +16,7 @@
     { "group": "Anzeige", "key": "netUnit", "label": "Netzwerk in", "type": "select", "default": "bit",
       "options": [ { "value": "bit", "label": "Mbit/s" }, { "value": "byte", "label": "MB/s" } ] },
 
-    { "group": "Grenzwerte", "key": "warnLoad", "label": "Last-Warnung ab", "type": "slider", "default": 90, "min": 50, "max": 100, "step": 5, "unit": "%" },
+    { "group": "Grenzwerte", "key": "warnLoad", "label": "Last-Warnung ab (CPU, RAM)", "help": "Volle GPU-Last ist beim Spielen normal, dort warnen Temperatur und voller Grafikspeicher", "type": "slider", "default": 90, "min": 50, "max": 100, "step": 5, "unit": "%" },
     { "group": "Grenzwerte", "key": "warnTemp", "label": "GPU-Temperatur-Warnung ab", "help": "Temperaturen gibt es bei NVIDIA-Karten", "type": "slider", "default": 83, "min": 60, "max": 95, "step": 1, "unit": " °C" },
     { "group": "Grenzwerte", "key": "warnColor", "label": "Warnfarbe", "type": "color", "default": "#ff5d5d" },
 

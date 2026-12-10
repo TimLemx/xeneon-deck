@@ -142,7 +142,7 @@
         // Kacheln des entfernten Widgets mit entfernen (Stapel ruecken nach wie beim normalen Entfernen)
         widgets().filter(function (w) { return w.type === d.widgetType; }).forEach(function (w) {
           api.select(w.id);
-          api.removeSelected(true);
+          api.removeSelected(true);   // still: der Widget-Typ selbst ist weg
         });
       }
       renderGeneral();

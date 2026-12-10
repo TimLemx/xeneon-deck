@@ -34,6 +34,34 @@ internal static class SettingsTests
         await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"layout\"]').click()");
         Check(await Eval(core, "String(!document.getElementById('viewLayout').hidden)") == "true", "Reiter zurück zu „Layout“");
 
+        // Tastatur: Fokus auf ein Element der Liste waehlt es aus und bleibt dort; Menue-Taste oeffnet das Kontextmenue am Element
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.querySelector('#items [data-id=clock-1]').focus()");
+        await Task.Delay(200);
+        Check(settingsMessages.Any(m => m["type"]?.ToString() == "highlight" && m["widgetId"]?.ToString() == "clock-1"),
+            "Einstellungen: Auswahl markiert die Kachel auf dem Edge (highlight)");
+        Check(await Eval(core, "document.querySelector('#items .item.selected')?.dataset.id + '|' + document.activeElement?.dataset?.id") == "clock-1|clock-1",
+            "Einstellungen: Tab-Fokus wählt das Element aus, der Fokus bleibt");
+        await core.ExecuteScriptAsync("document.activeElement.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))");
+        Check(await Eval(core, "(() => { const m = document.querySelector('.menu.ctx'), r = document.querySelector('#items [data-id=clock-1]').getBoundingClientRect(); " +
+              "return m.style.display + '|' + (Math.abs(parseFloat(m.style.top) - r.top) < 60); })()") == "block|true",
+            "Einstellungen: Kontextmenü per Tastatur öffnet am Element");
+        await core.ExecuteScriptAsync("document.body.click()");
+
+        // Entfernen ohne Rueckfrage, dafuer Rueckgaengig
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("document.getElementById('btnRemove').click()");
+        await Task.Delay(300);
+        static string[] SavedIds(JsonNode? m) => m?["config"]?["widgets"]?.AsArray().Select(w => w!["id"]!.ToString()).ToArray() ?? [];
+        var afterRemove = SavedIds(settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig"));
+        Check(afterRemove.Length > 0 && !afterRemove.Contains("clock-1") && await Eval(core, "String(!document.querySelector('.undo').hidden)") == "true",
+            "Einstellungen: Entfernen ohne Rückfrage, Leiste „Rückgängig“ erscheint", string.Join(",", afterRemove));
+        await core.ExecuteScriptAsync("document.querySelector('.undo button').click()");
+        await Task.Delay(300);
+        var afterUndo = SavedIds(settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig"));
+        Check(afterUndo.Contains("clock-1") && await Eval(core, "String(document.querySelector('.undo').hidden)") == "true",
+            "Einstellungen: „Rückgängig“ holt das Widget zurück", string.Join(",", afterUndo));
+
         // Feste Angaben der Integrationen (IHostIntegration.AddSettingsInfo) kommen in den Einstellungen an
         await core.ExecuteScriptAsync("document.querySelector('#items [data-id=sp-1]')?.click()");
         await Task.Delay(300);
@@ -96,6 +124,18 @@ internal static class SettingsTests
         core.PostWebMessageAsJson("""{ "type": "widgetResult", "ok": false, "text": "Die Datei ist keine gültige ZIP-Datei." }""");
         await Task.Delay(300);
         Check((await Eval(core, "(document.querySelector('.widget-msg.err') || {}).textContent || ''")).Contains("keine gültige ZIP"), "Fehler bei der Installation wird angezeigt");
+
+        // Echter Mausklick auf ein Widget einer anderen Seite: Einstellungen und Edge springen auf dessen Seite
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=layout]').click(); document.querySelector('#pages [data-page=\"0\"]').click(); document.querySelector('#items [data-id=dc-1]').scrollIntoView()");
+        await Task.Delay(200);
+        settingsMessages.Clear();
+        var pt = (await Eval(core, "(() => { const r = document.querySelector('#items [data-id=dc-1]').getBoundingClientRect(); return Math.round(r.left + 20) + ',' + Math.round(r.top + r.height / 2); })()")).Split(',');
+        foreach (var ev in new[] { "mousePressed", "mouseReleased" })
+            await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", $$"""{ "type": "{{ev}}", "x": {{pt[0]}}, "y": {{pt[1]}}, "button": "left", "clickCount": 1 }""");
+        await Task.Delay(300);
+        Check(settingsMessages.Any(m => m["type"]?.ToString() == "showPage" && m["index"]?.ToString() == "2")
+              && await Eval(core, "document.querySelector('#pages .page-tab.on')?.dataset.page + '|' + document.querySelector('#items .item.selected')?.dataset.id") == "2|dc-1",
+            "Einstellungen: Mausklick auf ein Widget springt auf seine Seite", string.Join(",", settingsMessages.Select(m => m["type"] + "" + m["index"])));
 
         // Kalender-Konten: Haken je Widget, Verbinden schickt die Daten einmal, Formular vergisst das Passwort
         core.PostWebMessageAsJson(new JsonObject { ["type"] = "native", ["native"] = new JsonObject { ["cal-1"] = new JsonObject { ["calendar"] = JsonNode.Parse("""

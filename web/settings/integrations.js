@@ -17,7 +17,6 @@
 (function () {
   'use strict';
   var T = window.DeckSettingsTypes = window.DeckSettingsTypes || {};
-  var HELP = 'color:var(--muted);font-size:12.5px;line-height:1.6';
 
   function msgClass(st) { return st.err ? ' err' : (st.ok ? ' ok' : ''); }
 
@@ -60,16 +59,20 @@
         '<div class="sp-actions">' +
           (sp.busy
             ? '<button class="btn" id="spCancel">Abbrechen</button>'
-            : '<button class="btn spotify" id="spConnect">' + (conn ? 'Neu verbinden' : 'Mit Spotify verbinden') + '</button>') +
+            : '<button class="btn primary" id="spConnect">' + (conn ? 'Neu verbinden' : 'Mit Spotify verbinden') + '</button>') +
           (conn && !sp.busy ? '<button class="btn danger small" id="spDisconnect">Trennen</button>' : '') +
           '<span class="sp-msg' + msgClass(sp) + '">' + esc(sp.msg) + '</span>' +
         '</div>' +
-        '<details><summary>Hilfe &amp; vorhandenen Code einfügen</summary>' +
-          '<div class="sub" style="' + HELP + '">' +
-          'Du brauchst eine eigene App im <a href="https://developer.spotify.com/dashboard" target="_blank">Spotify Developer Dashboard</a> ' +
-          '(Web API, Spotify Premium). Als Redirect URI dort genau <code>' + esc((api.S.integrations.spotify || {}).redirectUri || '') + '</code> eintragen. ' +
-          'Hast du schon einen Verbindungscode (<code>SPW1.…</code>) aus dem alten Setup-Skript, kannst du ihn hier einfügen:</div>' +
-          '<input type="text" id="spCode" placeholder="SPW1.…" spellcheck="false" style="margin-top:8px" value="">' +
+        (conn ? '' : '<div class="sp-msg">Braucht Spotify Premium und eine eigene App im Spotify Developer Dashboard (einmalig, etwa 5 Minuten).</div>') +
+        '<details><summary>So legst du die Spotify-App an</summary>' +
+          '<div class="help">' +
+          'Im <a href="https://developer.spotify.com/dashboard" target="_blank">Spotify Developer Dashboard</a> eine App anlegen ' +
+          '(Web API anhaken). Als Redirect URI dort genau <code>' + esc((api.S.integrations.spotify || {}).redirectUri || '') + '</code> eintragen. ' +
+          'Danach Client ID und Client Secret oben einfügen.</div>' +
+        '</details>' +
+        '<details><summary>Verbindungscode einfügen</summary>' +
+          '<div class="help">Einen Verbindungscode (<code>SPW1.…</code>) aus einem anderen Spotify-Widget übernehmen:</div>' +
+          '<input type="text" id="spCode" placeholder="SPW1.…" spellcheck="false" value="">' +
         '</details>' +
       '</div>';
     },
@@ -122,18 +125,18 @@
       }
       h += '<div class="sp-actions">' +
         (tw.busy ? '<button class="btn" id="twCancel">Abbrechen</button>'
-          : (st.connected ? '<button class="btn twitch" id="twWebLogin">Im Player anmelden (Abo, ohne Werbung)</button><button class="btn danger small" id="twDisconnect">Trennen</button>' : '<button class="btn twitch" id="twConnect">Mit Twitch verbinden</button>')) +
+          : (st.connected ? '<button class="btn" id="twWebLogin">Im Player anmelden (Abo, ohne Werbung)</button><button class="btn danger small" id="twDisconnect">Trennen</button>' : '<button class="btn primary" id="twConnect">Mit Twitch verbinden</button>')) +
         '<span class="sp-msg' + msgClass(tw) + '">' + esc(tw.msg) + '</span></div>';
       if (tw.busy && tw.code) {
         h += '<div class="code-box">Im Browser ist <a href="' + esc(tw.uri) + '" target="_blank">' + esc(tw.uri) + '</a> offen. Dort anmelden und diesen Code bestätigen:<br>' +
           '<b class="code">' + esc(tw.code) + '</b></div>';
       }
       if (!st.connected) {
-        h += '<details><summary>Hilfe: Client ID besorgen</summary><div class="sub" style="' + HELP + '">' +
+        h += '<details><summary>Hilfe: Client ID besorgen</summary><div class="help">' +
           '1. In der <a href="https://dev.twitch.tv/console/apps" target="_blank">Twitch Developer Console</a> „Anwendung registrieren“.<br>' +
           '2. Name beliebig, OAuth-Redirect-URL <code>http://localhost</code>, Kategorie „Application Integration“.<br>' +
           '3. Client-Typ <b>Öffentlich</b> wählen (wichtig – dann braucht es kein Secret).<br>' +
-          '4. Client ID hier einfügen und auf „Mit Twitch verbinden“ tippen.</div></details>';
+          '4. Client ID hier einfügen und auf „Mit Twitch verbinden“ klicken.</div></details>';
       }
       return h + '</div>';
     },
@@ -191,10 +194,10 @@
       h += '<div class="sp-actions">' +
         (dc.busy ? '<span class="sp-msg">In Discord auf „Autorisieren“ klicken …</span>'
           : st.configured ? '<button class="btn danger small" id="dcDisconnect">Trennen</button>'
-          : '<button class="btn" id="dcConnect" style="background:#5865f2;color:#fff;border-color:transparent">Mit Discord verbinden</button>') +
+          : '<button class="btn primary" id="dcConnect">Mit Discord verbinden</button>') +
         '<span class="sp-msg' + msgClass(dc) + '">' + esc(dc.msg) + '</span></div>';
       if (!st.configured) {
-        h += '<details><summary>Hilfe: Discord-App anlegen</summary><div class="sub" style="' + HELP + '">' +
+        h += '<details><summary>Hilfe: Discord-App anlegen</summary><div class="help">' +
           '1. Im <a href="https://discord.com/developers/applications" target="_blank">Discord Developer Portal</a> „New Application“ anlegen (Name beliebig).<br>' +
           '2. Links „OAuth2“: unter Redirects <code>http://localhost</code> eintragen und speichern.<br>' +
           '3. Dort <b>Client ID</b> und <b>Client Secret</b> (Reset Secret) kopieren und hier einfügen.<br>' +
@@ -315,7 +318,7 @@
         if (pv.fields.indexOf('url') >= 0) h += '<label class="wide">' + esc(pv.urlLabel) + '<input type="password" id="calUrl" autocomplete="off" spellcheck="false" value="' + esc(cal.url) + '"></label>';
         if (pv.fields.indexOf('user') >= 0) h += '<label>' + esc(pv.user) + '<input type="text" id="calUser" autocomplete="off" spellcheck="false" value="' + esc(cal.user) + '"></label>';
         if (pv.fields.indexOf('password') >= 0) h += '<label>' + esc(pv.password) + '<input type="password" id="calPass" autocomplete="off" spellcheck="false" value="' + esc(cal.password) + '"></label>';
-        h += '</div><div class="sub" style="' + HELP + '">' + pv.help + '</div>';
+        h += '</div><div class="help">' + pv.help + '</div>';
       }
 
       h += '<div class="sp-actions">' +
@@ -324,7 +327,7 @@
           : '<button class="btn" id="calAdd">+ Kalender verbinden</button>' +
             (accounts.length ? '<button class="btn small" id="calSync"' + (st.syncing ? ' disabled' : '') + '>' + (st.syncing ? 'Gleiche ab …' : 'Jetzt abgleichen') + '</button>' : '')) +
         '<span class="sp-msg' + msgClass(cal) + '">' + esc(cal.msg) + '</span></div>';
-      if (accounts.length) h += '<div class="sub" style="' + HELP + '">Konten gelten für alle Kalender-Widgets. Die Haken bestimmen, was dieses Widget zeigt.</div>';
+      if (accounts.length) h += '<div class="help">Konten gelten für alle Kalender-Widgets. Die Haken bestimmen, was dieses Widget zeigt.</div>';
       return h + '</div>';
     },
     input: function (e, api) {

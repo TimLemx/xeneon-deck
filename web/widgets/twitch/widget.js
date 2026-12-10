@@ -99,7 +99,6 @@
       var av = avatars[s.user_id];
       return '<div class="card" data-i="' + i + '">' +
         '<div class="thumb"><img loading="lazy" alt="" src="' + esc(thumb) + '">' +
-          '<span class="badge">LIVE</span>' +
           '<span class="viewers">' + fmtNum.format(s.viewer_count || 0) + ' Zuschauer</span>' +
           '<span class="viewers uptime">' + uptime(s.started_at) + '</span></div>' +
         '<div class="meta">' + (av ? '<img class="avatar" alt="" src="' + esc(av) + '">' : '<div class="avatar"></div>') +

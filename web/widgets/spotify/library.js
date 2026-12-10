@@ -39,7 +39,7 @@ export async function loadPlaylists(force) {
     if (S.pb) el.ctx.textContent = contextLabel(S.pb);
     if (!S.pb && body.classList.contains('idle') && !S.authFailed) el.artist.textContent = 'Wähle eine Playlist';
   } catch (e) {
-    if (!S.playlists.length) renderList(e && e.auth ? 'Verbindung abgelaufen' : 'Playlists konnten nicht geladen werden. Tippe zum erneuten Versuch.');
+    if (!S.playlists.length) renderList(e && e.auth ? 'Verbindung abgelaufen. In den Einstellungen neu mit Spotify verbinden.' : 'Playlists konnten nicht geladen werden. Tippe zum erneuten Versuch.');
   } finally {
     S.loadingLists = false;
   }

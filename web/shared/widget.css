@@ -21,7 +21,7 @@
 
   /* Mindestgroessen auf dem Edge (183 ppi, ca. 60 cm Abstand). Begruendung: docs/DESIGN.md */
   --deck-fs-min: 16px;    /* kleinste Schrift: Beschriftungen, Einheiten */
-  --deck-fs-value: 22px;  /* Werte, Listeneintraege */
+  --deck-fs-value: 24px;  /* alles, was man nur kurz anschaut: Werte, Termine, Listeneintraege */
   --deck-touch: 56px;     /* kleinste Touch-Flaeche */
 
   /* Abgeleitete Farben: nur aus dem Theme, keine eigenen Farbwerte */
@@ -32,6 +32,10 @@
   --deck-pressed: color-mix(in srgb, var(--text-color) 24%, transparent);   /* :active */
   --deck-danger: #ff5d5d;   /* Warnungen und Fehler, nur wenn wirklich etwas nicht stimmt */
   --deck-danger-fill: #d9363b;   /* Flaeche roter Knoepfe (Auflegen, Mikro aus), Symbol in --text-color darauf */
+  /* Schrift auf Akzentflaechen: dunkel auf hellem Akzent, hell auf dunklem (aus der Helligkeit des Akzents berechnet) */
+  --deck-on-accent: oklch(from var(--accent-color) clamp(.16, (.66 - l) * 100, .98) .02 h);
+  /* Hinweise, die kein Fehler sind (ungelesen, Erwaehnung, LIVE): Akzent statt Rot, damit Rot "Problem" bleibt */
+  --deck-attention: var(--accent-color);
   --deck-shadow: 0 2px 10px rgba(0, 0, 0, .45);
 
   /* Abstaende und Ecken, wachsen mit der Kachel */
@@ -92,5 +96,15 @@ body {
 }
 .deck-btn:active { transform: scale(.94); background: var(--deck-pressed); }
 .deck-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.deck-btn.accent, .deck-btn.on { background: var(--accent-color); }
+.deck-btn.accent, .deck-btn.on { background: var(--accent-color); color: var(--deck-on-accent); }
 
+
+/* Windows "Animationseffekte" aus: keine Bewegung, Zustaende springen (docs/DESIGN.md#motion) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

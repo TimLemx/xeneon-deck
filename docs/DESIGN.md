@@ -10,9 +10,11 @@ The minimum sizes are CSS variables in `/shared/widget.css` and apply to every w
 
 | Variable | Value | Used for |
 |---|---|---|
-| `--deck-fs-min` | 16 px | smallest text: labels, units, secondary info |
-| `--deck-fs-value` | 22 px | readings, list entries, anything you want to read at a glance |
+| `--deck-fs-min` | 16 px | text you read on purpose: labels, units, secondary info, chat, details |
+| `--deck-fs-value` | 24 px | anything you only glance at: readings, event titles and times, list entries |
 | `--deck-touch` | 56 px | smallest touch target (buttons, tappable rows) |
+
+Why two floors: the Edge is mostly seen from the corner of the eye while a game runs. 16 px is 2.2 mm, about 13 arcminutes at 60 cm, which is fine when you turn to read, but too small for a glance; guidance for glance displays (e.g. in cars) asks for about 20 arcminutes. 24 px gets there.
 
 Text scales with the tile (`cqmin`, `vmin`) but never below these values: `font-size: max(var(--deck-fs-min), 5cqmin)`. Values set from JavaScript (e.g. a computed font size) follow the same floor.
 
@@ -27,6 +29,8 @@ Every bundled widget links `/shared/widget.css` and builds on its variables inst
 | `--deck-line` | Dividers, outlines |
 | `--deck-surface`, `--deck-surface-strong`, `--deck-pressed` | Rows and cards; buttons and selected items; `:active` |
 | `--deck-danger` | Warnings and errors |
+| `--deck-attention` | Notices that are not a problem: unread, mention, LIVE (the accent colour) |
+| `--deck-on-accent` | Text and icons on an accent fill; dark on a light accent, light on a dark one (computed) |
 | `--deck-danger-fill` | Background of red buttons (hang up, muted), icon in `--text-color` on top |
 | `--deck-shadow` | Shadow of raised elements (knobs, popups) |
 | `--deck-gap`, `--deck-pad`, `--deck-radius` | Spacing and corners that grow with the tile |
@@ -55,7 +59,7 @@ If a widget has several equal sections, the user decides which ones are shown an
 Pages inside a widget are stacked **vertically**. Horizontal swipes belong to the app (page change on the Edge). Implemented with `Deck.pager` ([WIDGETS.md](WIDGETS.md#pages-inside-a-widget)):
 
 - Swipe vertically, with snapping. Once the last page is reached, the next swipe changes the widget stack.
-- Dots on the right edge show the current page and can be tapped. With a single page there are no dots.
+- Dots on the right edge show the current page. Tapping one jumps there (a shortcut with a hit area of about 30×22 px; the swipe is the main way). With a single page there are no dots. A stack shows its own dots on the left edge of the tile, so pages and stack never look alike. Both flash briefly at start-up and after a change, so you notice there is more.
 - After 45 s without input the widget returns to the first page, so a glance at the Edge always shows the most important part.
 - The first page holds what matters most. The following pages are extras.
 - No widget builds its own paging (`scroll-snap-type: y` in widget CSS); `tools/check-web.js` reports it. A widget may only change when it returns to the first page (`idleMs`), e.g. the clock stays on a running timer.
@@ -70,8 +74,17 @@ Examples: the weather widget moves details, hours and 7 days to pages of their o
 - The default background colour is the same for every widget, the one of the clock: `backgroundColor` `#0b1526` (RGB 11, 21, 38). A newly added widget then looks consistent next to the others. Transparency may differ per widget. A unit test checks the colour for the bundled widgets and the template.
 - `html` and `body` stay transparent; the widget's own background is the `<div class="deck-bg">` layer. That lets the Windows wallpaper show through and the shell's glass effect work.
 - One accent colour for what matters (readings, active elements). It is always called `accentColor`, so the shared accent colour from "Allgemein" applies ([WIDGETS.md](WIDGETS.md#theme)). Secondary info in `--deck-muted`, no extra colours. Brand colours of a service (Twitch purple, Discord blurple, Spotify green) are only the **default** of `accentColor`, never fixed in CSS.
-- Warnings use `--deck-danger` (or an adjustable warning colour property that defaults to it), only when something is actually wrong. A status that is fine is not green, it is simply muted.
+- Warnings use `--deck-danger` (or an adjustable warning colour property that defaults to it), only when something is actually wrong. A status that is fine is not green, it is simply muted. Something that wants attention but is not wrong (unread, mention, LIVE) uses `--deck-attention`, so red keeps meaning "problem". Defaults follow the same rule: full GPU load while gaming is normal and not a warning.
 - Fixed colours are allowed only for pictures of real things, e.g. the weather icons or the grooves of a record, and only with an exception comment (below).
+
+## Motion and decoration
+
+The Edge sits in the corner of the eye, and peripheral vision reacts to movement far more than to colour. So:
+
+- **Still by default.** Nothing moves forever just to look alive: weather icons stand still, placeholders pulse a few times at most.
+- **Motion means a state change**: a page sliding in, a pressed button, a value that changed. Continuous motion only while something is actually running and the motion shows it (a spinner while loading, the record turning while music plays, the speaking ring in Discord) or as an alarm that needs a tap (the finished timer).
+- **No glow or gradient text.** Coloured halos (`box-shadow` without offset), glowing `drop-shadow`s and text with `background-clip: text` add accent area without information. Emphasis comes from size, weight and the accent colour itself. The real effect of the Edge is the glass over the wallpaper.
+- Windows "animation effects" off (`prefers-reduced-motion`) stops all animations; `widget.css` handles that for every widget.
 
 ## Interaction
 
@@ -86,7 +99,8 @@ Examples: the weather widget moves details, hours and 7 days to pages of their o
 
 - `index.html` without `/shared/widget.css`, without `data-deck-theme` on `<html>` or without a `deck-bg` element;
 - `widget.json` without the four standard properties;
-- in `.css` files and `<style>` blocks: a `font-size` below 16 px or without a floor (`vmin`, `cq*`, `calc()` and `min()` need `max(var(--deck-fs-min), …)` or `clamp(var(--deck-fs-min), …)`), a `font` shorthand with a size, a `font-family` other than `inherit` or `monospace`, and any fixed colour (hex, named, `rgb()`/`hsl()`; only black `rgba(0, 0, 0, …)` for shadows and scrims is allowed).
+- in `.css` files and `<style>` blocks: a `font-size` below 16 px or without a floor (`vmin`, `cq*`, `calc()` and `min()` need `max(var(--deck-fs-min), …)` or `clamp(var(--deck-fs-min), …)`), a relative size below the parent's (`.8em`, `75%`) without such a floor, a `font` shorthand with a size, a `font-family` other than `inherit` or `monospace`, and any fixed colour (hex, named, `rgb()`/`hsl()`; only black `rgba(0, 0, 0, …)` for shadows and scrims is allowed).
+- in `.css` files and `<style>` blocks: a `font-size` taken from an own variable (`var(--x)`) without the floor around it, a coloured glow (shadow without offset, black is allowed) and text with `background-clip: text`.
 - in `.css` files: own vertical paging (`scroll-snap-type: y`), use `Deck.pager` instead.
 
 A justified exception carries the comment `/* design-ausnahme: <reason> */` on the same line. Use it rarely; a missing token is better added to `widget.css`. Touch sizes, paging and layout are not checked automatically; the checklist in [WIDGETS.md](WIDGETS.md#checklist-before-publishing) covers them.
@@ -96,7 +110,11 @@ A justified exception carries the comment `/* design-ausnahme: <reason> */` on t
 The settings run on the main monitor with mouse and keyboard. They should feel calm even though they can do a lot.
 
 - Two views via the tabs at the top: **Layout** (preview, item list, inspector) and **Allgemein**/General (cards for screen, background, own widgets etc.).
-- One accent colour. Short help texts: one line as `sub`, anything longer as a `title` tooltip.
+- Same family as the Edge: surfaces derived from the widgets' navy (`#0b1526`), one accent colour, also for sign-in buttons (no Spotify green, Twitch purple or Discord blurple). A status that is fine is calm, not green. Body text 14 px, nothing below 12 px (`--fs`, `--fs-small`, `--fs-tiny`).
+- The preview shows each tile in its own background colour and the configured corner radius, so it looks like the Edge.
+- Nothing destructive asks first; removing a widget or a page offers **Rückgängig** for 8 s (also Ctrl+Z). Only things that cannot be undone (deleting an own widget's files, disconnecting an account) still confirm.
+- Everything works with the keyboard: Tab selects tiles and list items, arrows move, Delete removes, the Menu key opens the context menu. Duplicate and remove are also buttons in the inspector header.
+- Short help texts: one line as `sub`, anything longer as a `title` tooltip.
 - In the inspector, properties form groups (`group` in the manifest, `grp()` in `inspector.js`). With enough width the groups sit in two columns.
 - Warnings (e.g. "1 widget not loaded") appear as a clickable pill in the status bar and lead to the matching card (`data-goto`).
 - Look at the UI before and after changes: `dotnet run --project tests/XeneonDeck.WebTests -c Release -- --screenshots <folder>` creates images at several window sizes, including the system monitor at several tile sizes.

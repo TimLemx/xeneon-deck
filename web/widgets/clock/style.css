@@ -18,13 +18,6 @@ body { -webkit-font-smoothing: antialiased; }
 
 /* ---------- Hintergrund (.deck-bg aus widget.css, nur dieser wird transparent) ---------- */
 .deck-bg { transition: opacity .25s ease; }
-.glow {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(60% 90% at 18% 40%, color-mix(in srgb, var(--accent-color) 22%, transparent), transparent 70%),
-    radial-gradient(50% 80% at 92% 110%, color-mix(in srgb, var(--accent-color) 12%, transparent), transparent 70%);
-}
 
 .main-content {
   position: relative;
@@ -47,11 +40,11 @@ body { -webkit-font-smoothing: antialiased; }
   overflow: visible;
 }
 .dial-face {
-  fill: color-mix(in srgb, var(--text-color) 5%, transparent);
+  fill: var(--deck-surface);
 }
 .dial-track {
   fill: none;
-  stroke: color-mix(in srgb, var(--text-color) 9%, transparent);
+  stroke: var(--deck-line);
   stroke-width: 3.2;
 }
 .dial-progress {
@@ -61,7 +54,6 @@ body { -webkit-font-smoothing: antialiased; }
   stroke-linecap: round;
   stroke-dasharray: 100 200;
   stroke-dashoffset: 100;
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent-color) 80%, transparent));
 }
 .dot       { fill: color-mix(in srgb, var(--text-color) 30%, transparent); }
 .dot.major { fill: var(--text-color); }
@@ -81,7 +73,7 @@ body { -webkit-font-smoothing: antialiased; }
 .time {
   display: flex;
   align-items: center;
-  font-size: var(--fs);
+  font-size: max(var(--deck-fs-min), var(--fs));
   line-height: .86;
   letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
@@ -92,10 +84,7 @@ body { -webkit-font-smoothing: antialiased; }
 }
 .mm {
   font-weight: 250;
-  background: linear-gradient(160deg, var(--accent-color) 10%, color-mix(in srgb, var(--accent-color) 45%, var(--text-color)) 95%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--accent-color);
 }
 /* Doppelpunkt als zwei Punkte */
 .sep {
@@ -121,7 +110,7 @@ body { -webkit-font-smoothing: antialiased; }
   gap: .3em;
   margin-left: .22em;
   padding: .08em 0;
-  font-size: .19em;
+  font-size: max(var(--deck-fs-min), .19em);
   letter-spacing: .04em;
 }
 .pill {
@@ -141,8 +130,8 @@ body { -webkit-font-smoothing: antialiased; }
 .pill-ampm {
   font-weight: 600;
   letter-spacing: .12em;
-  color: color-mix(in srgb, var(--text-color) 70%, transparent);
-  background: color-mix(in srgb, var(--text-color) 9%, transparent);
+  color: var(--deck-muted);
+  background: var(--deck-surface);
   visibility: hidden;
 }
 .h12 .pill-ampm { visibility: visible; }
@@ -158,7 +147,7 @@ body { -webkit-font-smoothing: antialiased; }
   white-space: nowrap;
 }
 .weekday { font-weight: 600; }
-.day     { font-weight: 400; opacity: .6; }
+.day     { font-weight: 400; color: var(--deck-muted); }
 .date-dot {
   width: .32em;
   height: .32em;
@@ -186,10 +175,6 @@ body { -webkit-font-smoothing: antialiased; }
   .digital { align-items: center; }
   .mode-digital { --fs: min(30vh, 23vw); }
   .mode-analog { --dial: min(86vh, 86vw); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
 }
 
 /* ================================================================
@@ -250,16 +235,16 @@ body { -webkit-font-smoothing: antialiased; }
   gap: 4cqmin;
   /* hoch/quadratisch: Ring oben, Bedienung darunter */
   --td: min(46cqh, 78cqw);
-  --cf: clamp(10px, min(4.6cqw, 3.4cqh), 30px);
+  --cf: clamp(var(--deck-fs-min), min(4.6cqw, 3.4cqh), 30px);
 }
-.tctrl { width: min(100%, 26em); }
+.tctrl { width: min(100%, 26em); container: tctrl / inline-size; }
 
 @container (min-aspect-ratio: 6/5) {
   .tin {
     flex-direction: row;
     gap: 6cqmin;
     --td: min(84cqh, 44cqw);
-    --cf: clamp(10px, min(2.3cqw, 6.4cqh), 30px);
+    --cf: clamp(var(--deck-fs-min), min(2.3cqw, 6.4cqh), 30px);
   }
   .tctrl { width: min(44cqw, 26em); }
 }
@@ -272,8 +257,8 @@ body { -webkit-font-smoothing: antialiased; }
   height: var(--td);
 }
 .tdial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.t-face  { fill: color-mix(in srgb, var(--text-color) 5%, transparent); }
-.t-track { fill: none; stroke: color-mix(in srgb, var(--text-color) 9%, transparent); stroke-width: 4; }
+.t-face  { fill: var(--deck-surface); }
+.t-track { fill: none; stroke: var(--deck-line); stroke-width: 4; }
 .t-prog {
   fill: none;
   stroke: var(--accent-color);
@@ -281,7 +266,6 @@ body { -webkit-font-smoothing: antialiased; }
   stroke-linecap: round;
   stroke-dasharray: 100 200;
   stroke-dashoffset: 0;
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent-color) 80%, transparent));
   transition: stroke-dashoffset .3s ease;
 }
 .t-active .t-prog { transition: none; }
@@ -327,7 +311,7 @@ body { -webkit-font-smoothing: antialiased; }
   display: flex;
   flex-direction: column;
   gap: .7em;
-  font-size: var(--cf);
+  font-size: max(var(--deck-fs-min), var(--cf));
 }
 .tadj, .tpre, .tact { display: grid; gap: .5em; }
 .tadj { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -341,6 +325,7 @@ body { -webkit-font-smoothing: antialiased; }
   justify-content: center;
   gap: .45em;
   min-width: 0;
+  min-height: var(--deck-touch);
   padding: .62em .3em;
   border: 0;
   border-radius: 99px;
@@ -349,13 +334,13 @@ body { -webkit-font-smoothing: antialiased; }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--text-color);
-  background: color-mix(in srgb, var(--text-color) 10%, transparent);
+  background: var(--deck-surface-strong);
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   transition: background .15s ease, transform .1s ease, opacity .2s ease;
 }
-.tbtn:active { transform: scale(.94); background: color-mix(in srgb, var(--text-color) 20%, transparent); }
+.tbtn:active { transform: scale(.94); background: var(--deck-pressed); }
 .tpre .tbtn {
   color: var(--accent-color);
   background: color-mix(in srgb, var(--accent-color) 13%, transparent);
@@ -363,9 +348,8 @@ body { -webkit-font-smoothing: antialiased; }
 }
 .tact .tbtn { padding: .8em .6em; }
 .tbtn.primary {
-  color: var(--bg-color);
+  color: var(--deck-on-accent);
   background: var(--accent-color);
-  box-shadow: 0 0 1.2em color-mix(in srgb, var(--accent-color) 35%, transparent);
 }
 .tbtn.primary:active { background: color-mix(in srgb, var(--accent-color) 80%, var(--text-color)); }
 .tbtn:disabled { opacity: .3; pointer-events: none; }
@@ -385,15 +369,25 @@ body { -webkit-font-smoothing: antialiased; }
 .t-active:not(.t-done) .tpre { opacity: .35; pointer-events: none; }
 .locked .tadj { opacity: .3; pointer-events: none; }
 
-/* Wenig Hoehe: Schnellwahl weglassen */
+/* Wenig Platz: zuerst die Schnellwahl weglassen, dann die 10-s-Schritte, zuletzt die Feinjustierung */
 @container (max-height: 300px) {
   .tpre { display: none; }
 }
+@container (max-height: 460px) and (max-aspect-ratio: 6/5) {
+  .tpre { display: none; }
+}
+@container tctrl (max-width: 300px) {
+  .tadj { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tadj [data-add="-10"], .tadj [data-add="10"] { display: none; }
+}
+@container (max-height: 200px) {
+  .tadj { display: none; }
+}
 @container (max-height: 300px) and (max-aspect-ratio: 6/5) {
-  .tin { --td: min(40cqh, 78cqw); --cf: clamp(9px, min(4.6cqw, 5cqh), 30px); }
+  .tin { --td: min(40cqh, 78cqw); --cf: clamp(var(--deck-fs-min), min(4.6cqw, 5cqh), 30px); }
 }
 
 @keyframes tblink { 50% { opacity: .35; } }
 @keyframes tpulse {
-  50% { stroke: color-mix(in srgb, var(--accent-color) 40%, var(--text-color)); filter: drop-shadow(0 0 8px var(--accent-color)); }
+  50% { stroke: color-mix(in srgb, var(--accent-color) 40%, var(--text-color)); }
 }

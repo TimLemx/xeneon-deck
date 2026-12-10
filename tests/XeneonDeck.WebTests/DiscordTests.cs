@@ -171,6 +171,26 @@ internal static class DiscordTests
             await Task.Delay(300);
             Check(widgetRequests.LastOrDefault()?["request"]?["channelId"]?.ToString() == "v1" && await Eval(dc, "String(document.getElementById('who').hidden)") == "true",
                 "Discord-Startseite: „Beitreten“ in der Teilnehmerliste tritt bei");
+
+            // Server sortieren: lange druecken waehlt den Server; Ziehen auf einem anderen scrollt nur, nur der gewaehlte wird gezogen
+            await dc.ExecuteScriptAsync("document.querySelector('.tab[data-view=channels]').click()");
+            await Task.Delay(300);
+            static string Gd(string g, string type, int dy = 0) => $"(() => {{ const b = document.querySelector('#guilds .gd[data-g=\"{g}\"]'), r = b.getBoundingClientRect(); " +
+                $"b.dispatchEvent(new PointerEvent('{type}', {{ bubbles: true, isPrimary: true, pointerId: 9, pointerType: 'touch', clientX: r.x + 10, clientY: r.y + 10 + {dy} }})); }})()";
+            await dc.ExecuteScriptAsync(Gd("900", "pointerdown"));
+            await Task.Delay(1500);
+            await dc.ExecuteScriptAsync(Gd("900", "pointerup"));
+            const string sortState = "[document.getElementById('guilds').classList.contains('sortmode'), document.querySelector('#guilds .gd.picked')?.dataset.g, !!document.querySelector('#guilds .gd.drag')].join('|')";
+            Check(await Eval(dc, sortState) == "true|900|false", "Discord: langes Drücken startet das Sortieren und wählt den Server", await Eval(dc, sortState));
+            await dc.ExecuteScriptAsync(Gd("901", "pointerdown") + ";" + Gd("901", "pointermove", 30));
+            var whileScroll = await Eval(dc, sortState);
+            await dc.ExecuteScriptAsync(Gd("901", "pointerup", 30));
+            Check(whileScroll == "true|900|false", "Discord: Ziehen auf einem nicht gewählten Server scrollt nur", whileScroll);
+            await dc.ExecuteScriptAsync(Gd("901", "pointerdown") + ";" + Gd("901", "pointerup"));
+            await dc.ExecuteScriptAsync(Gd("901", "pointerdown") + ";" + Gd("901", "pointermove", 30));
+            var whileDrag = await Eval(dc, sortState);
+            await dc.ExecuteScriptAsync(Gd("901", "pointerup", 30) + "; document.getElementById('sortDone').click()");
+            Check(whileDrag == "true|901|true", "Discord: antippen wählt einen anderen Server, der dann gezogen wird", whileDrag);
             await dc.ExecuteScriptAsync("document.querySelector('.tab[data-view=home]').click()");
             await Task.Delay(300);
 
@@ -179,6 +199,14 @@ internal static class DiscordTests
             await Task.Delay(300);
             Check(widgetRequests.LastOrDefault()?["request"]?["channelId"]?.ToString() == "v2" && await Eval(dc, "document.querySelector('.tab.on').dataset.view") == "voice",
                 "Discord-Startseite: Kanal antippen tritt bei");
+
+            // Auflegen: ein normaler Tipp, ohne Halten
+            widgetRequests.Clear();
+            await dc.ExecuteScriptAsync("document.getElementById('btnLeave').click()");
+            await Task.Delay(300);
+            Check(widgetRequests.Any(r => r["request"]?["cmd"]?.ToString() == "leave"), "Discord: Tipp auf Auflegen legt auf");
+            Check(await Eval(dc, "String(!document.getElementById('btnLeave').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))") == "true",
+                "Widgets: langes Drücken öffnet kein Rechtsklickmenü (deck.js)");
             core.PostWebMessageAsJson("""{ "type": "native", "native": { "dc-1": { "discord": { "configured": true, "connected": true, "home": { "voice": [] } } } } }""");
             await dc.ExecuteScriptAsync("document.querySelector('.tab[data-view=home]').click()");
             await Task.Delay(400);

@@ -151,8 +151,13 @@ function cssSources(dir) {
 /** Schriftgroesse ohne Untergrenze oder unter --deck-fs-min? Liefert die Fehlermeldung oder null. */
 function fontSizeProblem(v) {
   if (/var\(--deck-fs-/.test(v)) return null;
+  // Groesse aus einer eigenen Variablen: deren Wert prueft niemand, also hier die Untergrenze verlangen
+  if (/var\(--/.test(v)) return 'Schrift aus einer Variablen ohne Untergrenze, z. B. max(var(--deck-fs-min), var(--x))';
   var px = (v.match(/(\d*\.?\d+)px/g) || []).map(parseFloat);
   if (px.some(function (n) { return n < 16; })) return 'Schrift unter 16 px, Untergrenze ist var(--deck-fs-min)';
+  // Relativ verkleinert (.8em, 75 %, .9rem): kann je nach Eltern-Schrift unter die Untergrenze fallen
+  var shrunk = (v.match(/\d*\.?\d+(r?em|%)/g) || []).some(function (m) { return parseFloat(m) < (/%$/.test(m) ? 100 : 1); });
+  if (shrunk && !/^(clamp|max)\(\s*\d/.test(v.trim())) return 'Schrift relativ verkleinert ohne Untergrenze, z. B. max(var(--deck-fs-min), .8em)';
   var floating = /(vmin|vmax|vw|vh|cq[a-z]+)\b/.test(v) || /calc\(|min\(/.test(v);
   var floored = /^(clamp|max)\(\s*\d/.test(v.trim()) && px.length > 0;
   if (floating && !floored) return 'Schrift ohne Untergrenze, z. B. max(var(--deck-fs-min), 3vmin)';
@@ -167,6 +172,14 @@ function colorProblem(v) {
   if (bad.length) return 'feste Farbe ' + bad[0] + ', nur Schwarz fuer Schatten ist erlaubt';
   if (/\b(white|black|red|green|blue|gray|grey)\b/i.test(v) && !/var\(/.test(v)) return 'feste Farbe "' + v.trim() + '"';
   return null;
+}
+
+/** Farbiges Leuchten: ein Schatten ohne Versatz mit Unschaerfe, nicht schwarz. Ringe (Unschaerfe 0) sind erlaubt. */
+function glowProblem(v) {
+  return v.split(/,(?![^(]*\))/).some(function (s) {
+    var n = s.trim().match(/^(inset\s+)?0(px)?\s+0(px)?\s+([\d.]+)/);
+    return n && parseFloat(n[4]) > 0 && !/rgba?\(\s*0\s*,\s*0\s*,\s*0/.test(s) && !/\bblack\b/.test(s);
+  });
 }
 
 function checkDesign(dir) {
@@ -198,6 +211,9 @@ function checkDesign(dir) {
       else if (prop === 'font-family' && !/monospace|^\s*inherit\s*$/.test(v)) p = 'eigene Schriftart, widget.css legt sie fest';
       else if (prop === 'font' && /\d/.test(v)) p = 'Kurzform font mit Groesse, font-size einzeln setzen';
       else if (prop === 'scroll-snap-type' && /\by\b|block|both/.test(v)) p = 'eigenes senkrechtes Blaettern, dafuer Deck.pager nehmen (docs/DESIGN.md#paging)';
+      else if (/^(-webkit-)?background-clip$/.test(prop) && /\btext\b/.test(v)) p = 'Schrift mit Farbverlauf ist Deko, eine Farbe nehmen (docs/DESIGN.md#motion-and-decoration)';
+      else if (/shadow$/.test(prop) && glowProblem(v)) p = 'Leuchten (Schatten ohne Versatz in Farbe) ist Deko (docs/DESIGN.md#motion-and-decoration)';
+      else if (/^(background|border)/.test(prop) && /color-mix\(\s*in \w+\s*,\s*var\(--text-color\)\s*\d/.test(v)) p = 'eigene Mischung aus der Textfarbe, dafuer --deck-surface/-surface-strong/-pressed/-line nehmen (docs/DESIGN.md#tokens)';
       if (!p && /color|background|border|shadow|fill|stroke|outline/.test(prop)) p = colorProblem(v);
       if (p) errors.push(path.relative(repo, where) + ': ' + prop + ': ' + p);
     }

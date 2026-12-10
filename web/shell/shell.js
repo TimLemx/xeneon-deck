@@ -20,7 +20,7 @@
   var bgDim = document.getElementById('bgDim');
   var tiles = {};
   var dotsEl = document.getElementById('dots');
-  var page = 0, dotsTimer = null;
+  var page = 0, dotsTimer = null, dotsShown = false;
 
   function pageCount() { return Math.max(1, Math.min(12, Number(state.config && state.config.pages) || 1)); }
 
@@ -62,7 +62,7 @@
         dotsEl.classList.remove('show');
         // Ganz entfernen, damit nichts ueber Videos liegt
         dotsTimer = setTimeout(function () { dotsEl.classList.add('gone'); }, 400);
-      }, 1600);
+      }, 2200);
     }
   }
 
@@ -179,7 +179,12 @@
     var t = { id: w.id, wrap: wrap, frame: null, type: w.type, settings: {}, settingsJson: '', sent: null, host: null };
     if (!state.manifests[w.type]) {
       wrap.classList.add('missing');
-      wrap.textContent = 'Widget „' + w.type + '“ nicht gefunden';
+      var b = document.createElement('b'), sub = document.createElement('span');
+      b.textContent = 'Widget „' + w.type + '“ fehlt';
+      sub.textContent = 'Entfernt oder umbenannt? In den Einstellungen ersetzen oder entfernen.';
+      var box = document.createElement('div');
+      box.append(b, sub);
+      wrap.appendChild(box);
     } else {
       var f = document.createElement('iframe');
       f.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; clipboard-read; clipboard-write; picture-in-picture');
@@ -228,8 +233,20 @@
     if (flash && n > 1) {
       s.dots.classList.add('show');
       clearTimeout(s.dotsTimer);
-      s.dotsTimer = setTimeout(function () { s.dots.classList.remove('show'); }, 1400);
+      s.dotsTimer = setTimeout(function () { s.dots.classList.remove('show'); }, 2200);
     }
+  }
+
+  /** In den Einstellungen gewaehlte Kachel kurz umranden (die Rahmenfarbe ist die Akzentfarbe der Einstellungen). */
+  function highlight(id) {
+    var t = Object.prototype.hasOwnProperty.call(tiles, id) ? tiles[id] : null;
+    var slot = t && t.wrap.parentNode;
+    if (!slot || !slot.classList || !slot.classList.contains('slot')) return;
+    slot.classList.remove('hl');
+    void slot.offsetWidth;
+    slot.classList.add('hl');
+    clearTimeout(slot.hlTimer);
+    slot.hlTimer = setTimeout(function () { slot.classList.remove('hl'); }, 1600);
   }
 
   function switchStack(aid, dir) {
@@ -348,7 +365,8 @@
       if (s.sig === sig) { layoutSlot(s, false); return; }
       s.sig = sig;
       s.el.classList.add('no-anim');
-      layoutSlot(s, false);
+      // Neuer oder geaenderter Stapel (auch beim Start): Punkte kurz zeigen, damit man ihn ueberhaupt bemerkt
+      layoutSlot(s, true);
       void s.el.offsetWidth;
       s.el.classList.remove('no-anim');
     });
@@ -356,7 +374,9 @@
     if (page > pageCount() - 1) goTo(pageCount() - 1, false);
     else { stage.classList.add('no-anim'); stage.style.transform = 'translateX(' + (-page * window.innerWidth) + 'px)'; void stage.offsetWidth; stage.classList.remove('no-anim'); }
     syncBrowsers();
-    renderDots(false);
+    // Beim ersten Aufbau die Seitenpunkte zeigen: sonst erfaehrt niemand, dass es weitere Seiten gibt
+    renderDots(!dotsShown);
+    dotsShown = true;
   }
 
   // ---------------------------------------------------------------- Browser-Widgets
@@ -453,6 +473,8 @@
         if (va) switchStack(va, d.dir > 0 ? 1 : -1);
       } else if (d.type === 'showPage') {
         goTo(Number(d.index) || 0);
+      } else if (d.type === 'highlight') {
+        highlight(String(d.widgetId || ''));
       }
     });
     hostPost({ type: 'ready' });

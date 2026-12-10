@@ -21,6 +21,18 @@ internal static class HostDataTests
         Check(await Eval(clock, "String(document.querySelectorAll('.deck-dots.on > i').length)") == "2",
             "Uhr: Punkte zeigen zwei Seiten (Uhr und Timer)", await Eval(clock, "document.getElementById('pdots').outerHTML"));
 
+        // Schrift auf Akzentflaechen (--deck-on-accent): dunkel auf hellem Akzent, hell auf dunklem
+        const string onAccent = """
+            (accent => { const r = document.documentElement.style, old = r.getPropertyValue('--accent-color');
+              r.setProperty('--accent-color', accent);
+              const d = document.createElement('div'); d.style.color = 'var(--deck-on-accent)'; document.body.append(d);
+              const c = getComputedStyle(d).color; d.remove(); r.setProperty('--accent-color', old);
+              const l = parseFloat((c.match(/oklch\(([\d.]+)/) || [])[1]);
+              return isNaN(l) ? c : (l < .5 ? 'dunkel' : 'hell'); })
+            """;
+        Check(await Eval(clock, onAccent + "('#7c9cff') + '/' + " + onAccent + "('#5865f2')") == "dunkel/hell",
+            "Schrift auf Akzent: dunkel auf hellem, hell auf dunklem Akzent", await Eval(clock, onAccent + "('#7c9cff')"));
+
         // YouTube: die Leiste passt in jeder Breite ab minSize, Knoepfe bleiben gross genug, breit fehlt nichts
         if (Frame("youtube") is { } yt)
         {

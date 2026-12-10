@@ -227,6 +227,11 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
                 // In den Einstellungen gewaehlte Seite auch auf dem Edge zeigen
                 _display.Window.Post(new JsonObject { ["type"] = "showPage", ["index"] = msg["index"].Int() });
                 return true;
+            case "highlight":
+                // In den Einstellungen gewaehlte Kachel auf dem Edge kurz markieren (welche ist welche?)
+                if (msg["widgetId"].Str() is { Length: > 0 and < 100 } hid)
+                    _display.Window.Post(new JsonObject { ["type"] = "highlight", ["widgetId"] = hid });
+                return true;
             case "webLogin":
                 OpenWebLogin(msg["url"].Str() ?? "", msg["title"].Str() ?? "Anmelden");
                 return true;

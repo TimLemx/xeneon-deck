@@ -193,7 +193,7 @@ internal sealed class ConfigStore
         }
     }
 
-    /// <summary>Startlayout fuer 2560x720: Uhr links, Spotify in der Mitte, rechts das Virtual Stream Deck.</summary>
+    /// <summary>Startlayout fuer 2560x720: nur Widgets, die ohne Konto und ohne Zusatzgeraet sofort etwas zeigen.</summary>
     private static JsonObject Defaults() => Normalize((JsonObject)JsonNode.Parse("""
     {
       "display": "auto",
@@ -206,9 +206,9 @@ internal sealed class ConfigStore
       "gap": 12,
       "radius": 20,
       "widgets": [
-        { "id": "clock-1",      "type": "clock",      "x": 0,    "y": 0, "w": 760,  "h": 720 },
-        { "id": "spotify-1",    "type": "spotify",    "x": 760,  "y": 0, "w": 1200, "h": 720 },
-        { "id": "streamdeck-1", "type": "streamdeck", "x": 1960, "y": 0, "w": 600,  "h": 720 }
+        { "id": "clock-1",   "type": "clock",   "x": 0,    "y": 0, "w": 760,  "h": 720 },
+        { "id": "weather-1", "type": "weather", "x": 760,  "y": 0, "w": 1040, "h": 720 },
+        { "id": "sysmon-1",  "type": "sysmon",  "x": 1800, "y": 0, "w": 760,  "h": 720 }
       ]
     }
     """)!);

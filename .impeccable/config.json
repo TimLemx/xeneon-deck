@@ -1,0 +1,71 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "web/widgets/discord/style.css"
+        ],
+        "createdAt": "2026-12-10T14:09:45.858Z",
+        "reason": "Claude decided: .cm .emb reproduces Discord's own embed formatting (coloured left bar), a picture of the real thing"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "web/widgets/discord/index.html"
+        ],
+        "createdAt": "2026-12-10T14:59:55.839Z",
+        "reason": "img src wird per JS gesetzt (Avatar, Bildansicht)"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "web/widgets/calendar/style.css"
+        ],
+        "createdAt": "2026-12-10T15:16:03.091Z",
+        "reason": "Balken in der Farbe des Kalenders zeigt, zu welchem Kalender der Termin gehoert"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "web/widgets/spotify/index.html"
+        ],
+        "createdAt": "2026-12-10T15:19:13.319Z",
+        "reason": "Cover-src setzt das Widget per JS"
+      },
+      {
+        "rule": "buried-raster",
+        "value": "*",
+        "files": [
+          "web/widgets/spotify/index.html"
+        ],
+        "createdAt": "2026-12-10T15:19:13.392Z",
+        "reason": "zwei Cover fuer Ueberblendung, eines ist jeweils unsichtbar"
+      },
+      {
+        "rule": "tight-leading",
+        "value": "*",
+        "files": [
+          "web/widgets/spotify/index.html"
+        ],
+        "createdAt": "2026-12-10T15:19:13.467Z",
+        "reason": "einzeilig (nowrap), Zeile auf Touch-Hoehe gestreckt"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "web/widgets/clock/index.html"
+        ],
+        "createdAt": "2026-12-10T15:19:13.539Z",
+        "reason": "Hintergrund kommt zur Laufzeit aus dem Theme (dunkles Navy), der Detektor misst gegen Weiss"
+      }
+    ]
+  }
+}

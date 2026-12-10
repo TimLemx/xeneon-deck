@@ -50,9 +50,9 @@ html, body {
   transition: transform .38s cubic-bezier(.2, .8, .2, 1);
 }
 .slot.no-anim .tile { transition: none; }
-/* Stapel-Anzeige: Punkte am rechten Rand, blenden nach dem Wechseln kurz ein */
+/* Stapel-Anzeige: Punkte am linken Rand (rechts liegen die Seitenpunkte der Widgets), blenden nach dem Wechseln kurz ein */
 .sdots {
-  position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 5;
+  position: absolute; left: 8px; top: 50%; transform: translateY(-50%); z-index: 5;
   display: flex; flex-direction: column; gap: 8px; padding: 9px 6px; border-radius: 99px;
   background: rgba(0, 0, 0, .35); backdrop-filter: blur(8px);
   opacity: 0; transition: opacity .35s ease; pointer-events: none;
@@ -71,13 +71,16 @@ html, body {
 .tile.missing {
   display: grid;
   place-items: center;
-  background: rgba(21, 22, 26, .85);
-  color: #9aa0ad;
-  font-size: 22px;
+  background: rgba(11, 21, 38, .85);   /* Standard-Hintergrund der Widgets (#0b1526) */
+  color: #fff;
+  font-size: 24px;
+  line-height: 1.4;
   text-align: center;
-  padding: 20px;
+  padding: 24px;
   box-sizing: border-box;
 }
+.tile.missing b { display: block; font-weight: 600; }
+.tile.missing span { display: block; margin-top: 6px; font-size: 16px; color: rgba(255, 255, 255, .58); }
 #empty {
   position: absolute;
   inset: 0;
@@ -91,3 +94,10 @@ html, body {
 }
 body.is-empty #empty { display: grid; }
 #empty .sub { font-size: 22px; opacity: .75; }
+/* In den Einstellungen gewaehlt: kurzer Rahmen, damit man sieht, welche Kachel gemeint ist */
+.slot.hl::after {
+  content: ""; position: absolute; inset: 0; z-index: 6; pointer-events: none;
+  border: 3px solid #7c9cff; border-radius: inherit;
+  animation: hl 1.6s ease-out forwards;
+}
+@keyframes hl { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }

@@ -71,7 +71,6 @@ function cancelPress() {
 }
 box.addEventListener('pointerup', cancelPress);
 box.addEventListener('pointercancel', cancelPress);   // auch beim Scrollen der Liste
-box.addEventListener('contextmenu', function (e) { e.preventDefault(); });   // langes Druecken: kein Kontextmenue
 box.addEventListener('click', function (e) {
   if (longPressed || Date.now() < suppressUntil) return;
   var c = e.target.closest('[data-c]');
