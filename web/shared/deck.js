@@ -247,7 +247,8 @@
     }
 
     document.addEventListener('pointerdown', function (e) {
-      if (!e.isPrimary) return;
+      // Zweiter Finger (z. B. Zusammenziehen fuer die Seitenuebersicht): keine Wischgeste
+      if (!e.isPrimary) { sw = null; return; }
       var noswipe = e.target && e.target.closest && e.target.closest('[data-noswipe], input, textarea, select');
       sw = noswipe ? null : { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, captured: false,
         vNext: canLeave(e.target, 1), vPrev: canLeave(e.target, -1) };

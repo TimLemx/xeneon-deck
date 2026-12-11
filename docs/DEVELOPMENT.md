@@ -40,6 +40,7 @@ Things the automated checks cannot cover:
 - [ ] Tapping during a game: the game keeps focus.
 - [ ] Win+D: the Edge window comes back within about 1.5 s.
 - [ ] Spotify: connect, playlists, volume.
+- [ ] Pinch with two fingers (on one widget, across two widgets, over a docked window): the page overview opens without changing the page first; tapping a page goes there, spreading two fingers closes it. Docked windows and YouTube are hidden meanwhile and come back. One-finger swipes and taps still work.
 
 ## Publishing a release
 

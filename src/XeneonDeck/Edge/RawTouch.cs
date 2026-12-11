@@ -4,28 +4,31 @@ namespace XeneonDeck.Edge;
 
 /// <summary>
 /// Liest den Touchscreen systemweit ueber Raw Input mit (nur lesen, Eingaben gehen unveraendert weiter).
-/// So lassen sich Wischgesten auch ueber fremden Fenstern erkennen, die die Beruehrung selbst
-/// verarbeiten (Virtual Stream Deck, Twitch-Player) und von denen die Oberflaeche nichts mitbekommt.
+/// So lassen sich Gesten auch ueber fremden Fenstern erkennen, die die Beruehrung selbst verarbeiten
+/// (Virtual Stream Deck, Twitch-Player) und von denen die Oberflaeche nichts mitbekommt. Liest jeden
+/// Finger eines Berichts; welche Geste das ist, entscheidet <see cref="Gestures"/>.
 /// </summary>
 internal sealed class RawTouch : NativeWindow, IDisposable
 {
-    /// <summary>Waagerechte Wischgeste: Startpunkt (Bildschirmpixel) und Richtung (+1 = naechste Seite).</summary>
-    public event Action<Point, int>? Swipe;
-
-    /// <summary>Senkrechte Wischgeste: Startpunkt (Bildschirmpixel) und Richtung (+1 = nach oben gewischt = naechstes Widget im Stapel).</summary>
-    public event Action<Point, int>? VSwipe;
-
-    /// <summary>Kurzes Antippen ohne Bewegung (Bildschirmpixel).</summary>
-    public event Action<Point>? Tap;
+    /// <summary>Erkannte Gesten (Wischen, Antippen, Zusammenziehen).</summary>
+    public TouchGestures Gestures { get; } = new();
 
     /// <summary>Bildschirm, auf den der Touchscreen abbildet (das Edge).</summary>
     public Rectangle Screen { get; set; }
 
     private readonly Dictionary<IntPtr, Device?> _devices = new();
-    private Contact? _contact;
 
-    private sealed record Device(IntPtr Preparsed, ushort LinkCollection, int MinX, int MaxX, int MinY, int MaxY, bool HasCount);
-    private sealed class Contact { public Point Start; public Point Last; public long T0; public bool Multi; }
+    /// <summary>Ein Finger-Eintrag im Bericht: eigene Link Collection mit X/Y, Spitzenschalter und evtl. Kontakt-Nummer.</summary>
+    private sealed record Slot(ushort LinkCollection, int MinX, int MaxX, int MinY, int MaxY, bool HasId);
+
+    private sealed class Device(IntPtr preparsed, Slot[] slots, bool hasCount)
+    {
+        public IntPtr Preparsed { get; } = preparsed;
+        public Slot[] Slots { get; } = slots;
+        public bool HasCount { get; } = hasCount;
+        /// <summary>Hybrid-Modus: Finger, die noch in Folgeberichten (mit Anzahl 0) kommen.</summary>
+        public int Pending { get; set; }
+    }
 
     public RawTouch()
     {
@@ -75,45 +78,39 @@ internal sealed class RawTouch : NativeWindow, IDisposable
         }
     }
 
-    /// <summary>Wertet den ersten Kontakt (erster Finger) eines HID-Berichts aus.</summary>
+    /// <summary>Gibt jeden gueltigen Finger eines HID-Berichts an <see cref="Gestures"/> weiter.</summary>
     private void OnReport(Device d, IntPtr report, uint len)
     {
-        // Mehr als ein Finger -> keine Wischgeste
-        if (d.HasCount && HidP_GetUsageValue(HidP_Input, 0x0D, 0, 0x54, out var cnt, d.Preparsed, report, len) == HIDP_STATUS_SUCCESS
-            && cnt > 1 && _contact != null) _contact.Multi = true;
-
-        var usages = new ushort[16];
-        uint n = (uint)usages.Length;
-        bool tip = HidP_GetUsages(HidP_Input, 0x0D, d.LinkCollection, usages, ref n, d.Preparsed, report, len) == HIDP_STATUS_SUCCESS
-                   && usages.Take((int)n).Contains((ushort)0x42);
-        if (HidP_GetUsageValue(HidP_Input, 0x01, d.LinkCollection, 0x30, out var rx, d.Preparsed, report, len) != HIDP_STATUS_SUCCESS) return;
-        if (HidP_GetUsageValue(HidP_Input, 0x01, d.LinkCollection, 0x31, out var ry, d.Preparsed, report, len) != HIDP_STATUS_SUCCESS) return;
-
         var s = Screen;
-        if (s.IsEmpty || d.MaxX <= d.MinX || d.MaxY <= d.MinY) return;
-        var p = new Point(
-            s.Left + (int)((long)((int)rx - d.MinX) * s.Width / (d.MaxX - d.MinX)),
-            s.Top + (int)((long)((int)ry - d.MinY) * s.Height / (d.MaxY - d.MinY)));
-
-        if (tip)
+        if (s.IsEmpty) return;
+        // Wie viele Eintraege gelten: Die Anzahl steht im ersten Bericht eines Durchgangs, im Hybrid-Modus kommen
+        // die uebrigen Finger in Folgeberichten mit Anzahl 0. Unbenutzte Eintraege enthalten Reste und zaehlen nicht.
+        // Ohne Anzahl gilt wie bisher nur der erste Eintrag.
+        int valid = 1;
+        if (d.HasCount && HidP_GetUsageValue(HidP_Input, 0x0D, 0, 0x54, out var cnt, d.Preparsed, report, len) == HIDP_STATUS_SUCCESS)
         {
-            if (_contact == null) _contact = new Contact { Start = p, Last = p, T0 = Environment.TickCount64 };
-            else _contact.Last = p;
-            return;
+            int total = cnt > 0 ? (int)Math.Min(cnt, 32) : Math.Max(d.Pending, 1);
+            valid = Math.Min(total, d.Slots.Length);
+            d.Pending = total - valid;
         }
-
-        // Finger hoch: Geste auswerten
-        var c = _contact;
-        _contact = null;
-        if (c == null || c.Multi) return;
-        int dx = c.Last.X - c.Start.X, dy = c.Last.Y - c.Start.Y;
-        long dt = Environment.TickCount64 - c.T0;
-        if (dt < 700 && Math.Abs(dx) < 25 && Math.Abs(dy) < 25) { Tap?.Invoke(c.Start); return; }
-        if (dt > 900) return;
-        if (Math.Abs(dx) > 150 && Math.Abs(dx) > 2 * Math.Abs(dy))
-            Swipe?.Invoke(c.Start, dx < 0 ? 1 : -1);
-        else if (Math.Abs(dy) > 120 && Math.Abs(dy) > 2 * Math.Abs(dx))
-            VSwipe?.Invoke(c.Start, dy < 0 ? 1 : -1);
+        long now = Environment.TickCount64;
+        var usages = new ushort[16];
+        for (int i = 0; i < valid; i++)
+        {
+            var slot = d.Slots[i];
+            uint n = (uint)usages.Length;
+            bool tip = HidP_GetUsages(HidP_Input, 0x0D, slot.LinkCollection, usages, ref n, d.Preparsed, report, len) == HIDP_STATUS_SUCCESS
+                       && usages.Take((int)n).Contains((ushort)0x42);
+            if (HidP_GetUsageValue(HidP_Input, 0x01, slot.LinkCollection, 0x30, out var rx, d.Preparsed, report, len) != HIDP_STATUS_SUCCESS) continue;
+            if (HidP_GetUsageValue(HidP_Input, 0x01, slot.LinkCollection, 0x31, out var ry, d.Preparsed, report, len) != HIDP_STATUS_SUCCESS) continue;
+            // Kontakt-Nummer, damit ein Finger ueber mehrere Berichte derselbe bleibt (ohne: die Position im Bericht)
+            int id = slot.HasId && HidP_GetUsageValue(HidP_Input, 0x0D, slot.LinkCollection, 0x51, out var cid, d.Preparsed, report, len) == HIDP_STATUS_SUCCESS
+                ? (int)cid : i;
+            var p = new Point(
+                s.Left + (int)((long)((int)rx - slot.MinX) * s.Width / (slot.MaxX - slot.MinX)),
+                s.Top + (int)((long)((int)ry - slot.MinY) * s.Height / (slot.MaxY - slot.MinY)));
+            Gestures.Report(id, tip, p, now);
+        }
     }
 
     private Device? GetDevice(IntPtr hDevice)
@@ -133,14 +130,21 @@ internal sealed class RawTouch : NativeWindow, IDisposable
                     var vc = new HIDP_VALUE_CAPS[caps.NumberInputValueCaps];
                     ushort vn = caps.NumberInputValueCaps;
                     HidP_GetValueCaps(HidP_Input, vc, ref vn, pre);
-                    var xs = vc.Take(vn).Where(v => v.UsagePage == 0x01 && v.Usage == 0x30).OrderBy(v => v.LinkCollection).ToList();
-                    if (xs.Count > 0)
+                    var all = vc.Take(vn).ToList();
+                    // Ein Eintrag je Link Collection mit X und Y (bei Mehrfinger-Geraeten einer je Finger)
+                    var slots = all.Where(v => v.UsagePage == 0x01 && v.Usage == 0x30).OrderBy(v => v.LinkCollection)
+                        .Select(x => (x, y: all.FirstOrDefault(v => v.UsagePage == 0x01 && v.Usage == 0x31 && v.LinkCollection == x.LinkCollection)))
+                        .Where(p => p.x.LogicalMax > p.x.LogicalMin && p.y.LogicalMax > p.y.LogicalMin)
+                        .Select(p => new Slot(p.x.LinkCollection, p.x.LogicalMin, p.x.LogicalMax, p.y.LogicalMin, p.y.LogicalMax,
+                            all.Any(v => v.UsagePage == 0x0D && v.Usage == 0x51 && v.LinkCollection == p.x.LinkCollection)))
+                        .ToArray();
+                    if (slots.Length > 0)
                     {
-                        var x = xs[0];
-                        var y = vc.Take(vn).FirstOrDefault(v => v.UsagePage == 0x01 && v.Usage == 0x31 && v.LinkCollection == x.LinkCollection);
-                        bool hasCount = vc.Take(vn).Any(v => v.UsagePage == 0x0D && v.Usage == 0x54);
-                        d = new Device(pre, x.LinkCollection, x.LogicalMin, x.LogicalMax, y.LogicalMin, y.LogicalMax, hasCount);
-                        Log.Write($"Touchscreen erkannt (X {x.LogicalMin}..{x.LogicalMax}, Y {y.LogicalMin}..{y.LogicalMax}).");
+                        bool hasCount = all.Any(v => v.UsagePage == 0x0D && v.Usage == 0x54);
+                        // Ohne Fingeranzahl ist unklar, welche Eintraege gelten: dann nur der erste (ein Finger)
+                        d = new Device(pre, hasCount ? slots : slots[..1], hasCount);
+                        var f = slots[0];
+                        Log.Write($"Touchscreen erkannt (X {f.MinX}..{f.MaxX}, Y {f.MinY}..{f.MaxY}, {d.Slots.Length} Finger je Bericht).");
                     }
                 }
                 if (d == null) Marshal.FreeHGlobal(pre);

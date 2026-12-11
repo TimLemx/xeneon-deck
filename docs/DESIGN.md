@@ -90,7 +90,7 @@ The Edge sits in the corner of the eye, and peripheral vision reacts to movement
 
 - **Touch only.** Buttons at least `--deck-touch`. Hover must never be the only way to use something. `user-select: none`.
 - **No keyboard.** The Edge window never gets focus. Text input belongs in the settings (`widget.json`), sign-ins in a separate window (`weblogin`).
-- **Gestures belong to the app.** Horizontal = page, vertical = stack or the widget's own pages. How a widget excludes its own drag areas: [WIDGETS.md](WIDGETS.md#rules-for-the-edge).
+- **Gestures belong to the app.** Horizontal = page, vertical = stack or the widget's own pages, two fingers together = page overview. How a widget excludes its own drag areas: [WIDGETS.md](WIDGETS.md#rules-for-the-edge).
 - **Don't keep focus.** Don't leave focus on buttons after a tap, otherwise the browser may later scroll hidden areas into view.
 
 ## Checked automatically

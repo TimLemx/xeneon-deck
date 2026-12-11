@@ -27,13 +27,14 @@ internal sealed class EdgeDisplay : IDisposable
         _config = config;
         _guard.Start();
         _mouseButton.Toggled += () => MouseButtonToggled?.Invoke();
-        // Wischgesten ueber fremden Fenstern (Stream Deck, Twitch-Video) systemweit erkennen
+        // Gesten ueber fremden Fenstern (Stream Deck, Twitch-Video) und ueber mehrere Widgets hinweg systemweit erkennen
         try
         {
             _touch = new RawTouch();
-            _touch.Swipe += OnSwipe;
-            _touch.VSwipe += OnVSwipe;
-            _touch.Tap += OnTap;
+            _touch.Gestures.Swipe += OnSwipe;
+            _touch.Gestures.VSwipe += OnVSwipe;
+            _touch.Gestures.Tap += OnTap;
+            _touch.Gestures.Pinch += OnPinch;
         }
         catch (Exception ex) { Log.Write("RawTouch nicht verfuegbar: " + ex.Message); }
         // Diashow & Co.: Hintergrund regelmaessig pruefen
@@ -51,6 +52,9 @@ internal sealed class EdgeDisplay : IDisposable
     public Size Canvas => Screen?.Bounds.Size ?? new Size(2560, 720);
 
     public int Page { get; private set; }
+
+    /// <summary>Die Shell zeigt die Seitenuebersicht: keine Seite ist in voller Groesse zu sehen.</summary>
+    public bool Overview { get; private set; }
     public JsonObject? Wallpaper { get; private set; }
 
     /// <summary>Mausknopf in der Ecke angetippt.</summary>
@@ -114,10 +118,11 @@ internal sealed class EdgeDisplay : IDisposable
         _mouseButton.Place(_config.MouseButton ? b : Rectangle.Empty, !_config.BlockMouse, Window.DeviceDpi, _config.MouseButtonCorner);
     }
 
-    /// <summary>Seite auf dem Edge gewechselt: angedockte Fenster parken bzw. holen.</summary>
-    public void ShowPage(int index)
+    /// <summary>Seite auf dem Edge gewechselt oder Uebersicht auf/zu: angedockte Fenster parken bzw. holen.</summary>
+    public void ShowPage(int index, bool overview)
     {
         Page = index;
+        Overview = overview;
         PlaceIntegrations();
     }
 
@@ -130,7 +135,7 @@ internal sealed class EdgeDisplay : IDisposable
         var tiles = _config.Widgets
             .Where(w => w["id"].Str() != null && manifests[w["type"].Str() ?? ""] is JsonObject)
             .Select(w => new EdgeTile(w["id"].Str()!, w, (JsonObject)manifests[w["type"].Str()!]!, w.Rect(),
-                _config.TileOf(w, screen.Size), w["page"].Int() == Page))
+                _config.TileOf(w, screen.Size), !Overview && w["page"].Int() == Page))
             .ToList();
         var layout = new EdgeLayout(screen, Page, _config.BlockMouse, _config.Gap, _config.Grid, tiles);
         foreach (var i in _integrations) i.Place(layout);
@@ -193,6 +198,12 @@ internal sealed class EdgeDisplay : IDisposable
     {
         foreach (var z in _tapZones)
             if (z.Rect.Contains(p)) { Window.Post(new JsonObject { ["type"] = "tap", ["widgetId"] = z.WidgetId, ["id"] = z.Id }); return; }
+    }
+
+    /// <summary>Zwei Finger zusammen- oder auseinandergezogen, egal wo auf dem Edge -> Shell zeigt bzw. schliesst die Seitenuebersicht.</summary>
+    private void OnPinch(int dir)
+    {
+        if (Screen != null) Window.Post(new JsonObject { ["type"] = "pinch", ["dir"] = dir });
     }
 
     public void Dispose()

@@ -20,6 +20,8 @@ internal sealed class TestHost
     public List<string> HostMessages { get; } = [];
     public List<JsonObject> WidgetRequests { get; } = [];
     public List<JsonObject> SettingsMessages { get; } = [];
+    /// <summary>Alles, was die Shell an den Host schickt (ausser im Einstellungs-Modus).</summary>
+    public List<JsonObject> ShellMessages { get; } = [];
     public List<CoreWebView2Frame> Frames { get; } = [];
     /// <summary>Ab jetzt laeuft die Einstellungsseite statt der Shell (andere Antworten auf "ready").</summary>
     public bool SettingsMode { get; set; }
@@ -69,6 +71,7 @@ internal sealed class TestHost
             if (type == "ready") Core.PostWebMessageAsJson(SettingsState(Config, Manifests).ToJsonString());
             return;
         }
+        ShellMessages.Add(msg);
         if (type == "ready")
             Core.PostWebMessageAsJson(new JsonObject
             {

@@ -161,7 +161,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
                 PushToEdge();
                 return true;
             case "page":
-                _display.ShowPage(msg["index"].Int());
+                _display.ShowPage(msg["index"].Int(), msg["overview"].Bool());
                 return true;
             case "widgetRequest" when msg["request"] is JsonObject req && msg["widgetId"].Str() is { } widgetId:
                 HandleWidgetRequest(widgetId, req);

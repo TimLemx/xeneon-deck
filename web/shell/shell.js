@@ -1,6 +1,7 @@
 /*
  * Xeneon Deck – Oberflaeche auf dem Edge: Seiten, Kacheln (ein iframe je Widget), Stapel, Gesten,
- * Hintergrund, Browser-Overlays. Aufbau und Nachrichten: docs/ARCHITECTURE.md
+ * Browser-Overlays. Hintergrund in background.js, Seitenuebersicht in overview.js.
+ * Aufbau und Nachrichten: docs/ARCHITECTURE.md
  */
 (function () {
   'use strict';
@@ -16,17 +17,28 @@
     var el = e.target === document ? document.scrollingElement : e.target;
     if (el && (el.scrollLeft || el.scrollTop)) { el.scrollLeft = 0; el.scrollTop = 0; }
   }, true);
-  var bgImg = document.getElementById('bgImg');
-  var bgDim = document.getElementById('bgDim');
   var tiles = {};
+  var slots = {};   // Rahmen je Kachel bzw. Stapel, nach Id des Ankers (siehe Stapel)
   var dotsEl = document.getElementById('dots');
   var page = 0, dotsTimer = null, dotsShown = false;
+  var state = { config: null, manifests: {}, canvas: { width: 2560, height: 720 }, wallpaper: null, native: {} };
 
   function pageCount() { return Math.max(1, Math.min(12, Number(state.config && state.config.pages) || 1)); }
+  function scale() { return window.innerWidth / (state.canvas.width || window.innerWidth); }
+
+  // Gemeinsam mit background.js und overview.js
+  var api = {
+    state: state, stage: stage, slots: slots, scale: scale, pageCount: pageCount, hostPost: hostPost,
+    page: function () { return page; }, goTo: goTo, syncBrowsers: syncBrowsers
+  };
+  var background = window.DeckShellBackground(api);
+  var overview = window.DeckShellOverview(api);
 
   // ---------------------------------------------------------------- Seiten
 
   function goTo(i, animate) {
+    // In der Uebersicht wechselt nur das Antippen einer Seite (overview.js schliesst vorher)
+    if (overview.isOpen()) return;
     var n = pageCount();
     var target = Math.max(0, Math.min(n - 1, i));
     var changed = target !== page;
@@ -69,7 +81,8 @@
   // Wischen auf freien Flaechen der Shell (Abstaende, Hintergrund)
   var sw = null;
   document.addEventListener('pointerdown', function (e) {
-    if (e.isPrimary) sw = { x: e.clientX, y: e.clientY, t: Date.now() };
+    // Ein zweiter Finger (Zusammenziehen) macht daraus keine Wischgeste mehr
+    sw = e.isPrimary ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
   });
   document.addEventListener('pointerup', function (e) {
     if (!sw) return;
@@ -78,77 +91,6 @@
     if (dt < 900 && Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) goTo(page + (dx < 0 ? 1 : -1));
   });
   document.addEventListener('pointercancel', function () { sw = null; });
-  var state = { config: null, manifests: {}, canvas: { width: 2560, height: 720 }, wallpaper: null, native: {} };
-
-  function scale() { return window.innerWidth / (state.canvas.width || window.innerWidth); }
-
-  // ---------------------------------------------------------------- Hintergrund
-
-  var loadedUrl = null;
-
-  function renderBackground() {
-    var cfg = state.config, wp = state.wallpaper;
-    var mode = cfg.backgroundMode || 'wallpaper';
-    var color = cfg.background || '#000000';
-    var useImage = mode === 'wallpaper' && wp && wp.url;
-
-    document.body.style.background = mode === 'wallpaper' && wp ? (wp.color || color) : color;
-    bgDim.style.opacity = String(Math.max(0, Math.min(90, Number(cfg.backgroundDim) || 0)) / 100);
-
-    if (!useImage) { bgImg.classList.remove('show'); return; }
-
-    var blur = Math.max(0, Number(cfg.backgroundBlur) || 0);
-    bgImg.style.filter = blur ? 'blur(' + blur + 'px)' : '';
-    bgImg.style.inset = blur ? (-blur * 2) + 'px' : '0';
-    layoutWallpaper(wp, blur * 2);
-
-    if (loadedUrl !== wp.url) {
-      // Erst zeigen, wenn das Bild geladen ist (kein Aufblitzen)
-      var url = wp.url, probe = new Image();
-      probe.onload = function () {
-        if (state.wallpaper && state.wallpaper.url === url) {
-          loadedUrl = url;
-          bgImg.style.backgroundImage = 'url("' + url + '")';
-          bgImg.classList.add('show');
-        }
-      };
-      probe.onerror = function () { bgImg.classList.remove('show'); };
-      probe.src = url;
-    } else {
-      bgImg.classList.add('show');
-    }
-  }
-
-  // Windows-Anordnungen nachbilden: Füllen, Anpassen, Strecken, Kacheln, Zentriert, Über mehrere Bildschirme.
-  function layoutWallpaper(wp, pad) {
-    var st = bgImg.style, k = scale();
-    var W = window.innerWidth, H = window.innerHeight;
-    st.backgroundRepeat = 'no-repeat';
-    st.backgroundPosition = 'center';
-    switch (wp.position) {
-      case 'fit': st.backgroundSize = 'contain'; break;
-      case 'stretch': st.backgroundSize = '100% 100%'; break;
-      case 'center': st.backgroundSize = (wp.imgW * k) + 'px ' + (wp.imgH * k) + 'px'; break;
-      case 'tile':
-        st.backgroundSize = (wp.imgW * k) + 'px ' + (wp.imgH * k) + 'px';
-        st.backgroundRepeat = 'repeat';
-        st.backgroundPosition = pad + 'px ' + pad + 'px';
-        break;
-      case 'span':
-        if (wp.imgW && wp.imgH && wp.virtual && wp.edge) {
-          var V = wp.virtual, E = wp.edge;
-          var s = Math.max(V.w / wp.imgW, V.h / wp.imgH);
-          var dw = wp.imgW * s, dh = wp.imgH * s;
-          var ox = (V.w - dw) / 2 - (E.x - V.x), oy = (V.h - dh) / 2 - (E.y - V.y);
-          st.backgroundSize = (dw * k) + 'px ' + (dh * k) + 'px';
-          st.backgroundPosition = (ox * k + pad) + 'px ' + (oy * k + pad) + 'px';
-          break;
-        }
-        st.backgroundSize = 'cover';
-        break;
-      default: st.backgroundSize = 'cover';
-    }
-  }
 
   // ---------------------------------------------------------------- Kacheln
 
@@ -198,7 +140,6 @@
   // ---------------------------------------------------------------- Stapel
   // Ein Widget mit "stack": "<id>" liegt im Stapel des Widgets <id> (Anker). Position, Groesse und Seite
   // kommen vom Anker; senkrechtes Wischen wechselt das sichtbare Widget.
-  var slots = {};
 
   function isNative(w) { var m = state.manifests[w.type]; return !!(m && m.native); }
 
@@ -251,7 +192,7 @@
 
   function switchStack(aid, dir) {
     var s = slots[aid];
-    if (!s || s.ids.length < 2) return;
+    if (!s || s.ids.length < 2 || overview.isOpen()) return;
     var now = Date.now();
     if (now - s.last < 350) return;
     s.last = now;
@@ -287,7 +228,7 @@
     var k = scale();
     var gap = Math.max(0, Number(cfg.gap) || 0);
     var radius = Math.max(0, Number(cfg.radius) || 0);
-    renderBackground();
+    background.render();
 
     var seen = {};
     var widgets = (cfg.widgets || []).filter(function (w) { return w && w.id && w.type; });
@@ -303,7 +244,7 @@
     order.forEach(function (aid) {
       var a = byId[aid], s = slots[aid] || (slots[aid] = createSlot());
       var ss = s.el.style;
-      var pg = Math.max(0, Math.min(pageCount() - 1, Number(a.page) || 0));
+      var pg = s.page = Math.max(0, Math.min(pageCount() - 1, Number(a.page) || 0));
       ss.left = (pg * window.innerWidth + ((a.x || 0) + gap / 2) * k) + 'px';
       ss.top = ((a.y || 0) + gap / 2) * k + 'px';
       ss.width = Math.max(0, (a.w || 0) - gap) * k + 'px';
@@ -371,7 +312,8 @@
       s.el.classList.remove('no-anim');
     });
     document.body.classList.toggle('is-empty', widgets.length === 0);
-    if (page > pageCount() - 1) goTo(pageCount() - 1, false);
+    if (overview.isOpen()) overview.layout();
+    else if (page > pageCount() - 1) goTo(pageCount() - 1, false);
     else { stage.classList.add('no-anim'); stage.style.transform = 'translateX(' + (-page * window.innerWidth) + 'px)'; void stage.offsetWidth; stage.classList.remove('no-anim'); }
     syncBrowsers();
     // Beim ersten Aufbau die Seitenpunkte zeigen: sonst erfaehrt niemand, dass es weitere Seiten gibt
@@ -385,9 +327,11 @@
   var browserTimer = null;
   // Bereiche, in denen der Host (Raw Input) Wischgesten erkennen soll – z. B. ein laufendes
   // Twitch-Video, dessen Beruehrungen nur beim fremden Player ankommen.
+  // In der Uebersicht liegt keine Kachel in voller Groesse: dann keine Bereiche.
   function syncZones() {
-    var zones = [];
+    var zones = [], off = overview.isOpen();
     Object.keys(tiles).forEach(function (id) {
+      if (off) return;
       var z = tiles[id].swipeZone;
       if (!z) return;
       var tr = tiles[id].wrap.getBoundingClientRect();
@@ -399,7 +343,7 @@
     var taps = [];
     Object.keys(tiles).forEach(function (id) {
       var list = tiles[id].tapZones;
-      if (!list || !list.length) return;
+      if (off || !list || !list.length) return;
       var tr = tiles[id].wrap.getBoundingClientRect();
       if (tiles[id].inactive || tr.left < -2 || tr.right > window.innerWidth + 2) return;
       list.forEach(function (z) {
@@ -410,7 +354,10 @@
   }
 
   function syncBrowsers(hideAll) {
-    if (!hideAll) syncZones();
+    // Uebersicht: Browserfenster bleiben aus, die Bereiche werden abgemeldet
+    var ov = overview.isOpen();
+    if (ov || !hideAll) syncZones();
+    hideAll = hideAll || ov;
     Object.keys(tiles).forEach(function (id) {
       var t = tiles[id], b = t.browser;
       if (!b || !b.rect) return;
@@ -458,7 +405,7 @@
         state.native = d.native || {};
         render();
         // Host immer ueber die aktuelle Seite informieren (z. B. nach Neuladen wieder Seite 1)
-        hostPost({ type: 'page', index: page });
+        hostPost({ type: 'page', index: page, overview: overview.isOpen() });
       } else if (d.type === 'native') {
         state.native = d.native || {};
         render();
@@ -471,8 +418,11 @@
         // Vom Host erkannt (z. B. ueber dem Twitch-Video, das die Beruehrung selbst schluckt)
         var va = slotAt(Number(d.x) || 0, Number(d.y) || 0);
         if (va) switchStack(va, d.dir > 0 ? 1 : -1);
+      } else if (d.type === 'pinch') {
+        // Zwei Finger zusammengezogen: Uebersicht aller Seiten; auseinander: zurueck (vom Host erkannt, RawTouch)
+        if (d.dir < 0) overview.show(); else overview.hide();
       } else if (d.type === 'showPage') {
-        goTo(Number(d.index) || 0);
+        if (overview.isOpen()) overview.hide(Number(d.index) || 0); else goTo(Number(d.index) || 0);
       } else if (d.type === 'highlight') {
         highlight(String(d.widgetId || ''));
       }

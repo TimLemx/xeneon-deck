@@ -66,7 +66,7 @@ Everything else (manifest, property types, widget API, rules for touch and trans
 
 ## Pages
 
-Above the preview in the layout editor there is one tab per page and a tab to add a page. New widgets go to the selected page. Right-click an item to move it to another page. On the Edge, swipe left or right to change pages; dots appear briefly at the bottom. If the Virtual Stream Deck is on another page, it is moved out of sight.
+Above the preview in the layout editor there is one tab per page and a tab to add a page. New widgets go to the selected page. Right-click an item to move it to another page. On the Edge, swipe left or right to change pages; dots appear briefly at the bottom. Pull two fingers together anywhere on the Edge (like zooming out on a phone) to see all pages side by side, then tap one to go there. Tapping beside the pages or spreading two fingers closes the overview. If the Virtual Stream Deck is on another page, it is moved out of sight.
 
 ## Twitch
 

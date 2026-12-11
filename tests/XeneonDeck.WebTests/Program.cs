@@ -69,6 +69,7 @@ internal static class Program
         var t = await TestHost.CreateAsync(web, temp);
         Check(t.Manifests.ContainsKey("zz-eigen"), "Eigenes Widget aus dem Benutzerordner wird gefunden");
         if (!await ShellTests.RunAsync(t)) return;
+        await OverviewTests.RunAsync(t);
         await HostDataTests.RunAsync(t);
         await DiscordTests.RunAsync(t);
         await IsolationTests.RunAsync(t);

@@ -101,3 +101,28 @@ body.is-empty #empty { display: grid; }
   animation: hl 1.6s ease-out forwards;
 }
 @keyframes hl { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Seitenuebersicht (overview.js): Kacheln aller Seiten verkleinert in Karten, Antippen waehlt eine Seite.
+   Die Kacheln selbst werden nur verschoben und skaliert; Karten und Abdunkeln liegen darunter, die Knoepfe darueber. */
+.slot { transform-origin: 0 0; transition: transform .42s cubic-bezier(.2, .8, .2, 1); }
+#ovBack {
+  position: absolute; inset: 0; pointer-events: none;
+  background: rgba(0, 0, 0, .55); opacity: 0; transition: opacity .3s ease;
+}
+body.overview #ovBack { opacity: 1; }
+#ovBack i { position: absolute; border-radius: 14px; background: rgba(255, 255, 255, .06); }
+#overview { position: absolute; inset: 0; z-index: 40; display: none; }
+body.overview #overview { display: block; }
+body.overview #dots { display: none; }
+.ov-page {
+  position: absolute; margin: 0; padding: 0; box-sizing: border-box;
+  border: 2px solid rgba(255, 255, 255, .22); border-radius: 14px;
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.ov-page:active { background: rgba(255, 255, 255, .08); }
+.ov-page.on { border: 3px solid var(--ov-accent, #7c9cff); }
+.ov-page span {
+  position: absolute; left: 0; right: 0; top: 100%; margin-top: 10px;
+  font-size: 24px; line-height: 1.2; text-align: center; color: rgba(255, 255, 255, .7);
+}
+.ov-page.on span { color: #fff; font-weight: 600; }
