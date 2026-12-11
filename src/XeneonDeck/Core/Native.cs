@@ -19,6 +19,7 @@ internal static class Native
 
     public const int WS_EX_TOOLWINDOW = 0x00000080;
     public const int WS_EX_NOACTIVATE = 0x08000000;
+    public const int WS_EX_TOPMOST = 0x00000008;
 
     public const uint LLMHF_INJECTED = 0x00000001;
 
@@ -33,6 +34,7 @@ internal static class Native
 
     public static readonly IntPtr HWND_TOPMOST = new(-1);
     public static readonly IntPtr HWND_NOTOPMOST = new(-2);
+    public static readonly IntPtr HWND_BOTTOM = new(1);
     public static readonly IntPtr HWND_BROADCAST = new(0xFFFF);
 
     public const uint MONITOR_DEFAULTTONULL = 0;
@@ -158,6 +160,9 @@ internal static class Native
 
     [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr childAfter, string cls, string? title);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int index);

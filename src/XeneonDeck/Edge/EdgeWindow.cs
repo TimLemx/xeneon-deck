@@ -143,6 +143,28 @@ internal sealed class EdgeWindow : Form
         {
             ApplyBounds();
         }
+        LowerTaskbars();
+    }
+
+    /// <summary>
+    /// Ist "Taskleiste auf allen Anzeigen" an, liegt die Taskleiste des Edge als TopMost-Fenster ueber dem Deck.
+    /// Windows schiebt sie erst bei einem Fensterwechsel unter Vollbildfenster, beim Start also oft nicht.
+    /// Dann selbst nach unten legen, wie Windows es bei Vollbild-Apps tut.
+    /// </summary>
+    private void LowerTaskbars()
+    {
+        var h = IntPtr.Zero;
+        while ((h = FindWindowEx(IntPtr.Zero, h, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero) LowerIfOnEdge(h);
+        LowerIfOnEdge(FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null));   // Edge als Hauptbildschirm
+    }
+
+    private void LowerIfOnEdge(IntPtr tray)
+    {
+        if (tray == IntPtr.Zero || !IsWindowVisible(tray)) return;
+        if ((GetWindowLongPtr(tray, GWL_EXSTYLE).ToInt64() & WS_EX_TOPMOST) == 0) return;
+        GetWindowRect(tray, out var r);
+        if (!_target.IntersectsWith(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom))) return;
+        SetWindowPos(tray, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
     public void Post(JsonObject msg) => WebHost.Post(_web, msg);

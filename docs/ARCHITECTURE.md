@@ -98,7 +98,7 @@ One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.E
 | `SecureStore.cs` | DPAPI encryption for tokens and secret settings |
 | **`Edge/`** | Everything on the Edge screen |
 | `EdgeDisplay.cs` | Finds the Edge screen and aligns everything on it: Edge window, mouse lock, mouse button, `RawTouch` gestures and their zones, wallpaper, current page, `EdgeLayout` for the integrations |
-| `EdgeWindow.cs` | Borderless window on the Edge: never activates, watchdog against Win+D |
+| `EdgeWindow.cs` | Borderless window on the Edge: never activates, watchdog against Win+D and against a taskbar on the Edge lying on top |
 | `BrowserOverlay.cs` | Separate WebView2 on top of a tile (for YouTube) |
 | `MouseGuard.cs` | Low-level mouse hook: keeps the mouse off the Edge, touch passes through |
 | `MouseButton.cs` | Round button in a corner: allow/lock the mouse |
