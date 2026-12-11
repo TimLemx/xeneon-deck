@@ -19,6 +19,7 @@ internal sealed class DiscordService : IDisposable
     private readonly ChannelBrowser _browser;
     private readonly Notifications _notes;
     private readonly VoiceChat _chat;
+    private readonly SemaphoreSlim _ownLock = new(1, 1);   // ein Abgleich des eigenen Kanals zur Zeit
     private bool _running;
     private volatile bool _reauth;   // Freigabe wird gerade neu eingeholt -> Verbindungsschleife haelt still
     private string _status = "Nicht verbunden";
@@ -28,7 +29,7 @@ internal sealed class DiscordService : IDisposable
         _s = new DiscordSession(ui);
         _voice = new VoiceChannel(_s);
         _text = new TextChannels(_s);
-        _browser = new ChannelBrowser(_s, _voice, _text);
+        _browser = new ChannelBrowser(_s, _voice, _text, SyncOwnChannel);
         _notes = new Notifications(_s, _text, _browser);
         _chat = new VoiceChat(_s, _voice, AuthorizeExtra);
         _s.Ipc.Event += OnEvent;
@@ -283,6 +284,30 @@ internal sealed class DiscordService : IDisposable
         await _chat.Sync();
     }
 
+    /// <summary>
+    /// Eigenen Kanal mit Discord abgleichen: gleich geblieben -> Teilnehmer neu; gewechselt (selbst oder von
+    /// jemand anderem verschoben) -> umstellen. Verschieben meldet Discord nicht immer per VOICE_CHANNEL_SELECT,
+    /// darum kommt das auch nach Beitreten/Verlassen (ChannelBrowser).
+    /// </summary>
+    private async Task SyncOwnChannel()
+    {
+        bool switched;
+        await _ownLock.WaitAsync(_s.Life);
+        try
+        {
+            var channel = await _voice.FetchSelected();
+            switched = !_voice.Refresh(channel);
+            if (switched) await SwitchChannel(channel);
+        }
+        finally { _ownLock.Release(); }
+        if (!switched) return;
+        var follow = _browser.FollowChannelSwitch();
+        // Direkt nach dem Wechsel fehlen in Discords Antwort oft noch Teilnehmer -> kurz danach nochmal
+        await Task.Delay(1500, _s.Life);
+        if (_s.Authenticated) await SyncOwnChannel();
+        await follow;
+    }
+
     // ------------------------------------------------------------------ Ereignisse
 
     private void OnEvent(string evt, JsonObject? data)
@@ -291,11 +316,8 @@ internal sealed class DiscordService : IDisposable
         {
             _ = Task.Run(async () =>
             {
-                try
-                {
-                    await SwitchChannel(await _voice.FetchSelected());
-                    await _browser.FollowChannelSwitch();
-                }
+                try { await SyncOwnChannel(); }
+                catch (OperationCanceledException) { }
                 catch (Exception ex) { Log.Write("Discord: Kanalwechsel – " + ex.Message); }
             });
             return;

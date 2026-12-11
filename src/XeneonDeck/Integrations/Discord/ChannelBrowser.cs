@@ -17,6 +17,7 @@ internal sealed class ChannelBrowser
     private readonly DiscordSession _s;
     private readonly VoiceChannel _voice;
     private readonly TextChannels _text;
+    private readonly Func<Task> _syncOwn;
     private readonly SemaphoreSlim _scanLimit = new(8, 8);   // GET_CHANNEL kostet ca. 0,3 s; nicht alle auf einmal
     private readonly HashSet<string> _presenceSubs = new();
 
@@ -32,11 +33,13 @@ internal sealed class ChannelBrowser
     private DateTime _homeAt;
     private bool _refreshPending, _presenceWarned;
 
-    public ChannelBrowser(DiscordSession session, VoiceChannel voice, TextChannels text)
+    /// <param name="syncOwn">Eigenen Sprachkanal mit Discord abgleichen (Teilnehmer neu, bei Wechsel umstellen).</param>
+    public ChannelBrowser(DiscordSession session, VoiceChannel voice, TextChannels text, Func<Task> syncOwn)
     {
         _s = session;
         _voice = voice;
         _text = text;
+        _syncOwn = syncOwn;
     }
 
     /// <summary>Anteil am Widget-Zustand. Aufruf unter Gate.</summary>
@@ -311,7 +314,8 @@ internal sealed class ChannelBrowser
                 if (!_s.Authenticated) return;
                 string? ch, bg;
                 lock (_s.Gate) { ch = _voice.ChannelId; bg = _browseGuildId; }
-                if (ch != null) await _voice.Refresh();
+                // Auch wenn man selbst verschoben wurde: Dann kommt nur VOICE_STATE_DELETE aus dem alten Kanal
+                if (ch != null) await _syncOwn();
                 if (bg != null) await Browse(bg);
             }
             catch (OperationCanceledException) { }

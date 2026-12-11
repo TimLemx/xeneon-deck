@@ -93,18 +93,22 @@ internal sealed class VoiceChannel
         }
     }
 
-    /// <summary>Teilnehmer neu uebernehmen (nach Beitreten/Verlassen), falls das noch der eigene Kanal ist.</summary>
-    public async Task Refresh()
+    /// <summary>
+    /// Teilnehmer aus <paramref name="channel"/> (von <see cref="FetchSelected"/>) neu uebernehmen. false: Das ist
+    /// nicht mehr der eigene Kanal, der Aufrufer muss per <see cref="Switch"/> umstellen.
+    /// </summary>
+    public bool Refresh(JsonObject? channel)
     {
-        var channel = await FetchSelected();
         lock (_s.Gate)
         {
-            if (channel == null || ChannelId != channel["id"].Str() || channel["voice_states"] is not JsonArray states) return;
+            if (ChannelId != channel?["id"].Str()) return false;
+            if (channel?["voice_states"] is not JsonArray states) return true;
             _members.Clear();
             foreach (var st in states.OfType<JsonObject>()) UpsertMember(st);
             _speaking.IntersectWith(_members.Keys);
         }
         _s.RaiseChanged();
+        return true;
     }
 
     // ------------------------------------------------------------------ Befehle
