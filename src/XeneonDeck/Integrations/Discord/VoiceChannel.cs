@@ -44,6 +44,18 @@ internal sealed class VoiceChannel
         state["conn"] = ChannelId == null || _connState == null ? null : new JsonObject { ["state"] = _connState, ["ping"] = _ping };
     }
 
+    /// <summary>
+    /// Den Kanal holen, in dem man gerade ist (null: keiner). Nicht per GET_CHANNEL: Das lehnt Discord fuer Kanaele
+    /// ab, die man nicht selbst betreten darf (z. B. hineingeschoben worden), und die Teilnehmer fehlten.
+    /// </summary>
+    public async Task<JsonObject?> FetchSelected()
+    {
+        var res = await _s.Send("GET_SELECTED_VOICE_CHANNEL", "{}");
+        if (res["evt"].Str() == "ERROR")
+            throw new InvalidOperationException(DiscordIpc.ErrorText(res) ?? "eigener Sprachkanal nicht abrufbar");
+        return res["data"] as JsonObject;
+    }
+
     /// <summary>Auf einen anderen (oder keinen) Sprachkanal umstellen: Abos, Teilnehmer, Servername.</summary>
     public async Task Switch(JsonObject? channel)
     {
@@ -66,7 +78,10 @@ internal sealed class VoiceChannel
         }
         if (newId == null) return;
         foreach (var evt in ChannelEvents)
-            await _s.Send("SUBSCRIBE", $"{{\"channel_id\":\"{newId}\"}}", evt: evt);
+        {
+            var r = await _s.Send("SUBSCRIBE", $"{{\"channel_id\":\"{newId}\"}}", evt: evt);
+            if (r["evt"].Str() == "ERROR") Log.Write($"Discord: Abo {evt} – " + DiscordIpc.ErrorText(r));
+        }
         if (GuildId is { } gid)
         {
             try
@@ -79,11 +94,12 @@ internal sealed class VoiceChannel
     }
 
     /// <summary>Teilnehmer neu uebernehmen (nach Beitreten/Verlassen), falls das noch der eigene Kanal ist.</summary>
-    public void Refresh(string channelId, JsonObject channel)
+    public async Task Refresh()
     {
+        var channel = await FetchSelected();
         lock (_s.Gate)
         {
-            if (ChannelId != channelId || channel["voice_states"] is not JsonArray states) return;
+            if (channel == null || ChannelId != channel["id"].Str() || channel["voice_states"] is not JsonArray states) return;
             _members.Clear();
             foreach (var st in states.OfType<JsonObject>()) UpsertMember(st);
             _speaking.IntersectWith(_members.Keys);

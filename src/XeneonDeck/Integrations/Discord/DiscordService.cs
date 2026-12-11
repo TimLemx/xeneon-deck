@@ -271,7 +271,7 @@ internal sealed class DiscordService : IDisposable
             if (nr["evt"].Str() == "ERROR") Log.Write("Discord: Benachrichtigungen – " + DiscordIpc.ErrorText(nr));
         }
         _voice.ApplySettings((await _s.Send("GET_VOICE_SETTINGS", "{}"))["data"] as JsonObject);
-        await SwitchChannel((await _s.Send("GET_SELECTED_VOICE_CHANNEL", "{}"))["data"] as JsonObject);
+        await SwitchChannel(await _voice.FetchSelected());
     }
 
     /// <summary>Eigener Sprachkanal gewechselt: Kanal, Live-Belegung und Text-Chat folgen.</summary>
@@ -289,13 +289,11 @@ internal sealed class DiscordService : IDisposable
     {
         if (evt == "VOICE_CHANNEL_SELECT")
         {
-            var id = data?["channel_id"].Str();
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    var channel = id == null ? null : (await _s.Send("GET_CHANNEL", $"{{\"channel_id\":\"{id}\"}}"))["data"] as JsonObject;
-                    await SwitchChannel(channel);
+                    await SwitchChannel(await _voice.FetchSelected());
                     await _browser.FollowChannelSwitch();
                 }
                 catch (Exception ex) { Log.Write("Discord: Kanalwechsel – " + ex.Message); }

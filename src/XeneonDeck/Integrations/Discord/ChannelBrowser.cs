@@ -311,8 +311,7 @@ internal sealed class ChannelBrowser
                 if (!_s.Authenticated) return;
                 string? ch, bg;
                 lock (_s.Gate) { ch = _voice.ChannelId; bg = _browseGuildId; }
-                if (ch != null && (await _s.Send("GET_CHANNEL", $"{{\"channel_id\":\"{ch}\"}}"))["data"] is JsonObject data)
-                    _voice.Refresh(ch, data);
+                if (ch != null) await _voice.Refresh();
                 if (bg != null) await Browse(bg);
             }
             catch (OperationCanceledException) { }
