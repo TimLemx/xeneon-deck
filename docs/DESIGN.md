@@ -58,8 +58,8 @@ If a widget has several equal sections, the user decides which ones are shown an
 
 Pages inside a widget are stacked **vertically**. Horizontal swipes belong to the app (page change on the Edge). Implemented with `Deck.pager` ([WIDGETS.md](WIDGETS.md#pages-inside-a-widget)):
 
-- Swipe vertically, with snapping. Once the last page is reached, the next swipe changes the widget stack.
-- Dots on the right edge show the current page. Tapping one jumps there (a shortcut with a hit area of about 30×22 px; the swipe is the main way). With a single page there are no dots. A stack shows its own dots on the left edge of the tile, so pages and stack never look alike. Both flash briefly at start-up and after a change, so you notice there is more.
+- Swipe vertically, with snapping. Once the last page is reached, the next swipe changes the widget stack. A vertical swipe with two fingers changes the stack from any page.
+- Dots on the right edge show the current page. Tapping one jumps there (a shortcut with a hit area of about 30×22 px; the swipe is the main way). With a single page there are no dots. A stack shows its own dots on the left edge of the tile, so pages and stack never look alike. Both flash briefly at start-up and after a change. At rest the stack dots stay as a small, faint marker inside the tile's padding, so you can see which tiles are stacks (not over videos that use `Deck.clear`).
 - After 45 s without input the widget returns to the first page, so a glance at the Edge always shows the most important part.
 - The first page holds what matters most. The following pages are extras.
 - No widget builds its own paging (`scroll-snap-type: y` in widget CSS); `tools/check-web.js` reports it. A widget may only change when it returns to the first page (`idleMs`), e.g. the clock stays on a running timer.
@@ -71,7 +71,7 @@ Examples: the weather widget moves details, hours and 7 days to pages of their o
 ## Colours and background
 
 - Every widget has the four standard properties `transparency`, `textColor`, `accentColor` and `backgroundColor`, so all widgets can be coloured the same way.
-- The default background colour is the same for every widget, the one of the clock: `backgroundColor` `#0b1526` (RGB 11, 21, 38). A newly added widget then looks consistent next to the others. Transparency may differ per widget. A unit test checks the colour for the bundled widgets and the template.
+- The default background colour is the same for every widget, the one of the clock: `backgroundColor` `#0b1526` (RGB 11, 21, 38). A newly added widget then looks consistent next to the others. Transparency may differ per widget: its `default` is the starting point on a dark wallpaper. If the wallpaper is so bright under the tile that secondary text falls below a contrast of 4.5:1, the shell raises the opacity step by step until it is readable (`readableOpacity` in `background.js`). An opacity the user set is never changed. A unit test checks the colour for the bundled widgets and the template.
 - `html` and `body` stay transparent; the widget's own background is the `<div class="deck-bg">` layer. That lets the Windows wallpaper show through and the shell's glass effect work.
 - One accent colour for what matters (readings, active elements). It is always called `accentColor`, so the shared accent colour from "Allgemein" applies ([WIDGETS.md](WIDGETS.md#theme)). Secondary info in `--deck-muted`, no extra colours. Brand colours of a service (Twitch purple, Discord blurple, Spotify green) are only the **default** of `accentColor`, never fixed in CSS.
 - Warnings use `--deck-danger` (or an adjustable warning colour property that defaults to it), only when something is actually wrong. A status that is fine is not green, it is simply muted. Something that wants attention but is not wrong (unread, mention, LIVE) uses `--deck-attention`, so red keeps meaning "problem". Defaults follow the same rule: full GPU load while gaming is normal and not a warning.
@@ -82,7 +82,7 @@ Examples: the weather widget moves details, hours and 7 days to pages of their o
 The Edge sits in the corner of the eye, and peripheral vision reacts to movement far more than to colour. So:
 
 - **Still by default.** Nothing moves forever just to look alive: weather icons stand still, placeholders pulse a few times at most.
-- **Motion means a state change**: a page sliding in, a pressed button, a value that changed. Continuous motion only while something is actually running and the motion shows it (a spinner while loading, the record turning while music plays, the speaking ring in Discord) or as an alarm that needs a tap (the finished timer).
+- **Motion means a state change**: a page sliding in, a pressed button, a value that changed. Continuous motion only while something is actually running and the motion shows it (a spinner while loading, the record turning while music plays, the speaking ring in Discord) or as an alarm that needs a tap (the finished timer, which also brings its tile to the front with `Deck.attention`).
 - **No glow or gradient text.** Coloured halos (`box-shadow` without offset), glowing `drop-shadow`s and text with `background-clip: text` add accent area without information. Emphasis comes from size, weight and the accent colour itself. The real effect of the Edge is the glass over the wallpaper.
 - Windows "animation effects" off (`prefers-reduced-motion`) stops all animations; `widget.css` handles that for every widget.
 
@@ -90,7 +90,7 @@ The Edge sits in the corner of the eye, and peripheral vision reacts to movement
 
 - **Touch only.** Buttons at least `--deck-touch`. Hover must never be the only way to use something. `user-select: none`.
 - **No keyboard.** The Edge window never gets focus. Text input belongs in the settings (`widget.json`), sign-ins in a separate window (`weblogin`).
-- **Gestures belong to the app.** Horizontal = page, vertical = stack or the widget's own pages, two fingers together = page overview. How a widget excludes its own drag areas: [WIDGETS.md](WIDGETS.md#rules-for-the-edge).
+- **Gestures belong to the app.** Horizontal = page, vertical = stack or the widget's own pages, vertical with two fingers = stack, two fingers together = page overview. How a widget excludes its own drag areas: [WIDGETS.md](WIDGETS.md#rules-for-the-edge).
 - **Don't keep focus.** Don't leave focus on buttons after a tap, otherwise the browser may later scroll hidden areas into view.
 
 ## Checked automatically
@@ -112,8 +112,10 @@ The settings run on the main monitor with mouse and keyboard. They should feel c
 - Two views via the tabs at the top: **Layout** (preview, item list, inspector) and **Allgemein**/General (cards for screen, background, own widgets etc.).
 - Same family as the Edge: surfaces derived from the widgets' navy (`#0b1526`), one accent colour, also for sign-in buttons (no Spotify green, Twitch purple or Discord blurple). A status that is fine is calm, not green. Body text 14 px, nothing below 12 px (`--fs`, `--fs-small`, `--fs-tiny`).
 - The preview shows each tile in its own background colour and the configured corner radius, so it looks like the Edge.
-- Nothing destructive asks first; removing a widget or a page offers **Rückgängig** for 8 s (also Ctrl+Z). Only things that cannot be undone (deleting an own widget's files, disconnecting an account) still confirm.
-- Everything works with the keyboard: Tab selects tiles and list items, arrows move, Delete removes, the Menu key opens the context menu. Duplicate and remove are also buttons in the inspector header.
+- Nothing destructive asks first. Every change to the layout (widgets, their properties, pages) can be taken back with Ctrl+Z and repeated with Ctrl+Y; removing something, or a widget that did not fit on its page, also shows a bar with **Rückgängig** for 8 s. The cards under "Allgemein" are not part of the history. Only things that cannot be undone (deleting an own widget's files, disconnecting an account) still confirm.
+- Everything works with the keyboard. The item list and the preview are one Tab stop each, on the selected widget. In the list the arrows select; on a tile they move it. Enter goes to the properties, Delete removes, the Menu key opens the context menu (arrows, Escape). These keys only act while a list item or tile has the focus. Duplicate and remove are also buttons in the inspector header.
+- Every field has a `<label for>` (or `aria-label`), so clicking the text works too. Rows without a single field use `<span class="lbl">`.
+- New widgets never cover others: they go to a free area of the page, shrink down to `minSize` if needed, otherwise to another or a new page, and the bar says so.
 - Short help texts: one line as `sub`, anything longer as a `title` tooltip.
 - In the inspector, properties form groups (`group` in the manifest, `grp()` in `inspector.js`). With enough width the groups sit in two columns.
 - Warnings (e.g. "1 widget not loaded") appear as a clickable pill in the status bar and lead to the matching card (`data-goto`).

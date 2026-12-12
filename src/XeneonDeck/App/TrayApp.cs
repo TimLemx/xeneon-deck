@@ -130,7 +130,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
 
     private void PushNative()
     {
-        _display.Window.Post(new JsonObject { ["type"] = "native", ["native"] = _state.Native() });
+        _display.Window.Post(new JsonObject { ["type"] = "native", ["native"] = _state.Native(forSettings: false) });
         _settings?.Post(new JsonObject { ["type"] = "native", ["native"] = _state.Native(forSettings: true) });
     }
 

@@ -14,6 +14,7 @@ public class TouchGesturesTests
             g.VSwipe += (_, d) => Events.Add("vswipe " + d);
             g.Tap += _ => Events.Add("tap");
             g.Pinch += d => Events.Add("pinch " + d);
+            g.TwoFingerVSwipe += (p, d) => Events.Add($"two {d} {p.X},{p.Y}");
         }
     }
 
@@ -84,6 +85,41 @@ public class TouchGesturesTests
         g.Report(1, false, new(800, 300), t);
         g.Report(2, false, new(1000, 300), t);
         Assert.Empty(log.Events);
+    }
+
+    [Theory]
+    [InlineData(600, 300, "two 1 1300,600")]    // nach oben: naechstes Widget im Stapel
+    [InlineData(300, 600, "two -1 1300,300")]
+    public void ZweiFingerSenkrecht_MeldetEinmalSchonVorDemAbheben(int from, int to, string expected)
+    {
+        var g = new TouchGestures();
+        var log = new Log(g);
+        var t = Two(g, new(1200, from), new(1210, to), new(1400, from), new(1390, to), 0);
+        Assert.Equal([expected], log.Events);                    // Finger liegen noch
+        g.Report(1, false, new(1210, to), t);
+        g.Report(2, false, new(1390, to), t);
+        Assert.Equal([expected], log.Events);
+    }
+
+    [Fact]
+    public void ZweiFingerSenkrecht_NurEinerBewegtSichOderZuLangsam_IstNichts()
+    {
+        var g = new TouchGestures();
+        var log = new Log(g);
+        var t = Two(g, new(1000, 500), new(1000, 350), new(1400, 500), new(1400, 500), 0);
+        g.Report(1, false, new(1000, 350), t);
+        g.Report(2, false, new(1400, 500), t);
+        Two(g, new(1200, 600), new(1200, 300), new(1400, 600), new(1400, 300), 5000, steps: 300);
+        Assert.Empty(log.Events);
+    }
+
+    [Fact]
+    public void SenkrechtesZusammenziehen_BleibtPinch()
+    {
+        var g = new TouchGestures();
+        var log = new Log(g);
+        Two(g, new(1200, 100), new(1200, 330), new(1210, 650), new(1210, 400), 0);
+        Assert.Equal(["pinch -1"], log.Events);
     }
 
     [Fact]

@@ -35,6 +35,7 @@ internal sealed class EdgeDisplay : IDisposable
             _touch.Gestures.VSwipe += OnVSwipe;
             _touch.Gestures.Tap += OnTap;
             _touch.Gestures.Pinch += OnPinch;
+            _touch.Gestures.TwoFingerVSwipe += (start, dir) => PostVSwipe(start, dir, skipPages: true);
         }
         catch (Exception ex) { Log.Write("RawTouch nicht verfuegbar: " + ex.Message); }
         // Diashow & Co.: Hintergrund regelmaessig pruefen
@@ -185,9 +186,18 @@ internal sealed class EdgeDisplay : IDisposable
     /// </summary>
     private void OnVSwipe(Point start, int dir)
     {
-        if (Screen == null || !_swipeZones.Any(z => z.Contains(start))) return;
+        if (_swipeZones.Any(z => z.Contains(start))) PostVSwipe(start, dir, skipPages: false);
+    }
+
+    /// <summary>Stapel an dieser Stelle wechseln; mit zwei Fingern (ueberall) an den eigenen Seiten des Widgets vorbei.</summary>
+    private void PostVSwipe(Point start, int dir, bool skipPages)
+    {
+        if (Screen == null) return;
         var eb = Screen.Bounds;
-        Window.Post(new JsonObject { ["type"] = "vswipe", ["dir"] = dir, ["x"] = start.X - eb.X, ["y"] = start.Y - eb.Y });
+        Window.Post(new JsonObject
+        {
+            ["type"] = "vswipe", ["dir"] = dir, ["x"] = start.X - eb.X, ["y"] = start.Y - eb.Y, ["skipPages"] = skipPages,
+        });
     }
 
     /// <summary>

@@ -66,7 +66,7 @@ Everything else (manifest, property types, widget API, rules for touch and trans
 
 ## Pages
 
-Above the preview in the layout editor there is one tab per page and a tab to add a page. New widgets go to the selected page. Right-click an item to move it to another page. On the Edge, swipe left or right to change pages; dots appear briefly at the bottom. Pull two fingers together anywhere on the Edge (like zooming out on a phone) to see all pages side by side, then tap one to go there. Tapping beside the pages or spreading two fingers closes the overview. If the Virtual Stream Deck is on another page, it is moved out of sight.
+Above the preview in the layout editor there is one tab per page and a tab to add a page. New widgets go to a free area of the selected page; if it is full, to the next page with room. Right-click an item to move it to another page. Ctrl+Z takes back any change to the layout. On the Edge, swipe left or right to change pages; dots appear briefly at the bottom. Pull two fingers together anywhere on the Edge (like zooming out on a phone) to see all pages side by side, then tap one to go there. Tapping beside the pages or spreading two fingers closes the overview. If the Virtual Stream Deck is on another page, it is moved out of sight.
 
 ## Twitch
 
@@ -127,4 +127,4 @@ The widget `web/widgets/window/` (manifest `"native": "window"`) uses `WindowDoc
 
 Several widgets can share one tile. In the layout editor, right-click a widget and choose to stack it onto another one. Stacked widgets take position, size and page from the front widget (`"stack": "<id>"` in the configuration). Moving the tile moves the whole stack.
 
-On the Edge, swipe vertically (or use the mouse wheel) to change the widget; dots appear briefly on the left edge of the tile (the right edge belongs to the widget's own pages); they also flash when the Edge starts, so you notice the stack. If a widget has its own scrollable content, that content scrolls first and the stack only changes at its end. Widgets with `"native"` in their manifest cannot be stacked.
+On the Edge, swipe vertically (or use the mouse wheel) to change the widget; dots light up on the left edge of the tile (the right edge belongs to the widget's own pages). At rest they stay as a small, faint marker, so you can tell stacks from single widgets. When the timer of the clock runs out, the clock comes to the front on its own, even from the back of a stack or another page; after you stop it, the Edge goes back to where you were. If a widget has its own scrollable content, that content scrolls first and the stack only changes at its end. To skip it, swipe up or down with two fingers: the next or previous widget appears right away, for example from the first page of the clock straight to the calendar. Widgets with `"native"` in their manifest cannot be stacked.

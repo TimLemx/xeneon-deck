@@ -9,7 +9,7 @@
     {"group":"Uhr","key":"use24h","label":"24-Stunden-Format","type":"switch","default":true},
     {"group":"Uhr","key":"showSeconds","label":"Sekunden anzeigen","type":"switch","default":true},
     {"group":"Uhr","key":"showDate","label":"Datum anzeigen","type":"switch","default":true},
-    {"group":"Uhr","key":"smoothSeconds","label":"Fließende Sekunden","type":"switch","default":true},
+    {"group":"Uhr","key":"smoothSeconds","label":"Fließende Sekunden","type":"switch","default":false},
     {"group":"Timer","key":"timerEnabled","label":"Timer","type":"switch","default":true,"help":"Zweite Seite – nach unten scrollen bzw. wischen"},
     {"group":"Timer","key":"timerPresets","label":"Schnellwahl","type":"text","default":"1, 3, 5, 10, 15, 30","help":"Minuten, durch Komma getrennt (0.5 = 30 Sekunden)"},
     {"group":"Timer","key":"timerSound","label":"Signalton","type":"switch","default":true},

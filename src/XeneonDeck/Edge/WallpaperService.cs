@@ -65,6 +65,7 @@ internal static class WallpaperService
         result["url"] = $"{WebHost.HostOrigin}/wallpaper?v={stamp}{file.GetHashCode():x}";
         result["imgW"] = size.Width;
         result["imgH"] = size.Height;
+        if (LumaOf(file, stamp) is { } luma) result["luma"] = new JsonObject { ["w"] = LumaW, ["h"] = LumaH, ["data"] = luma };
 
         var v = SystemInformation.VirtualScreen;
         result["virtual"] = new JsonObject { ["x"] = v.X, ["y"] = v.Y, ["w"] = v.Width, ["h"] = v.Height };
@@ -89,6 +90,48 @@ internal static class WallpaperService
             if (area > bestArea) { bestArea = area; best = id; }
         }
         return best;
+    }
+
+    // Helligkeit des Bildes als grobes Raster: Danach hebt die Shell die Deckkraft zu durchsichtiger Kacheln an
+    internal const int LumaW = 32, LumaH = 18;
+    private static (string Key, string? Data) _luma;
+
+    /// <summary>Raster des Bildes, zwischengespeichert: Describe laeuft jede Minute, das Bild wechselt selten.</summary>
+    private static string? LumaOf(string file, string stamp)
+    {
+        var key = stamp + "|" + file;
+        if (_luma.Key != key) _luma = (key, Luma(file));
+        return _luma.Data;
+    }
+
+    /// <summary>Helligkeit (0–255, ein Byte je Feld, zeilenweise) als Base64. null, wenn sich das Bild nicht lesen laesst.</summary>
+    internal static string? Luma(string file)
+    {
+        try
+        {
+            using var fs = File.OpenRead(file);
+            using var img = Image.FromStream(fs, false, false);
+            using var small = new Bitmap(LumaW, LumaH);
+            using (var g = Graphics.FromImage(small))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.DrawImage(img, new Rectangle(0, 0, LumaW, LumaH));
+            }
+            var data = new byte[LumaW * LumaH];
+            for (var y = 0; y < LumaH; y++)
+                for (var x = 0; x < LumaW; x++)
+                {
+                    var c = small.GetPixel(x, y);
+                    data[y * LumaW + x] = (byte)Math.Round(.2126 * c.R + .7152 * c.G + .0722 * c.B);
+                }
+            return Convert.ToBase64String(data);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Helligkeit des Hintergrundbilds nicht lesbar: " + ex.Message);
+            return null;
+        }
     }
 
     private static Size ImageSize(string file)

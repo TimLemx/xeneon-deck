@@ -42,6 +42,9 @@ Things the automated checks cannot cover:
 - [ ] With "taskbar on all displays" on: right after the start (also via autostart) the taskbar on the Edge disappears within about 1.5 s.
 - [ ] Spotify: connect, playlists, volume.
 - [ ] Pinch with two fingers (on one widget, across two widgets, over a docked window): the page overview opens without changing the page first; tapping a page goes there, spreading two fingers closes it. Docked windows and YouTube are hidden meanwhile and come back. One-finger swipes and taps still work.
+- [ ] Two fingers up/down on a stack whose front widget has several pages (clock, weather): the next/previous widget appears at once, and the widget you left is still on its old page. Also over a running video.
+- [ ] Clock timer running out while another page is shown, and while the clock lies at the back of a stack: the clock comes to the front and rings, "Stopp" goes back. Also with a docked window or YouTube on the page you left.
+- [ ] Bright wallpaper: secondary text stays readable on tiles whose transparency was never changed. Stacks show a faint marker on the left edge, but not over a running Twitch video.
 
 ## Publishing a release
 

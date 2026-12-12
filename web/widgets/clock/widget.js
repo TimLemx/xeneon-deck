@@ -22,7 +22,7 @@
   })();
 
   // ---- Einstellungen ----
-  var cfg = { style: 'combined', h24: true, seconds: true, date: true, smooth: true };
+  var cfg = { style: 'combined', h24: true, seconds: true, date: true, smooth: false };
   var lastSecond = -1, lastDate = '';
 
   Deck.onSettings(function () {
@@ -34,7 +34,7 @@
       h24: Deck.bool('use24h', true),
       seconds: Deck.bool('showSeconds', true),
       date: Deck.bool('showDate', true),
-      smooth: Deck.bool('smoothSeconds', true)
+      smooth: Deck.bool('smoothSeconds', false)
     };
 
 
@@ -207,6 +207,7 @@
     timerPaint(true);
   }
   function timerReset() {
+    if (T.state === 'done') Deck.attention(false);
     T.state = 'idle';
     stopAlarm();
     timerPaint(true);
@@ -222,7 +223,7 @@
     timerPaint(true);
   }
   function timerSet(sec) {
-    if (T.state === 'done') stopAlarm();
+    if (T.state === 'done') { stopAlarm(); Deck.attention(false); }
     T.state = 'idle';
     T.dur = sec;
     timerPaint(true);
@@ -231,7 +232,8 @@
     T.state = 'done';
     timerPaint(true);
     if (T.sound) startAlarm();
-    // Zum Timer springen, damit man sieht, was klingelt
+    // Zum Timer springen, damit man sieht, was klingelt – auch wenn die Uhr auf einer anderen Seite oder hinten im Stapel liegt
+    Deck.attention(true);
     intended();
     if (pager.scrollTop < tel.page.offsetTop - 2) pager.scrollTo({ top: tel.page.offsetTop, behavior: 'smooth' });
   }
@@ -414,8 +416,10 @@
 
   timerPaint(true);
 
+  // Eigener Takt: requestAnimationFrame ruht, solange die Kachel nicht zu sehen ist, der Timer muss trotzdem klingeln
+  setInterval(function () { if (T.state !== 'idle') timerPaint(false); }, 200);
+
   function loop() {
-    if (T.state !== 'idle') timerPaint(false);
     render();
     if (cfg.smooth && cfg.seconds) requestAnimationFrame(loop);
     else setTimeout(loop, 200);

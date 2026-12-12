@@ -39,19 +39,23 @@
       var gs = $('gridSel');
       if (gs && document.activeElement !== gs) gs.value = String(g);
       var seen = {};
-      var selIt = selected();
-      pageItems().forEach(function (w) {
+      var selIt = selected(), items = pageItems();
+      function isSelected(w) { return !!selIt && (selIt === w || stackAnchor(selIt) === w); }
+      // Ein Tab-Stopp fuer die ganze Vorschau: die gewaehlte Kachel, sonst die erste. Andere waehlt man in der Liste.
+      var stop = items.filter(isSelected)[0] || items[0];
+      items.forEach(function (w) {
         seen[w.id] = true;
         var el = pvEls[w.id];
         if (!el) {
           el = document.createElement('div');
           el.dataset.id = w.id;
-          el.tabIndex = 0;   // per Tab erreichbar, Fokus waehlt aus (siehe focusin unten)
+          el.setAttribute('role', 'button');
           preview.appendChild(el);
           pvEls[w.id] = el;
         }
         var cls = 'pv-item ' + w.type;
-        if (selIt && (selIt === w || stackAnchor(selIt) === w)) cls += ' selected';
+        if (isSelected(w)) cls += ' selected';
+        el.tabIndex = w === stop ? 0 : -1;
         if (el.classList.contains('dragging')) cls += ' dragging';
         el.className = cls;
         var label = itemName(w);
@@ -117,6 +121,7 @@
       var it = find(el.dataset.id);
       if (!it) return;
       api.select(it.id);
+      el.focus({ preventScroll: true });   // danach bewegen die Pfeiltasten diese Kachel
       var r = preview.getBoundingClientRect();
       drag = {
         el: el, it: it, resize: e.target.classList.contains('pv-handle'),
@@ -167,24 +172,25 @@
       save(0);
     }
     preview.addEventListener('focusin', function (e) {
-      var el = e.target.closest('.pv-item');
-      if (el && S.sel !== el.dataset.id) api.select(el.dataset.id);
+      var el = e.target.closest('.pv-item'), sel = selected();
+      if (!el || S.sel === el.dataset.id) return;
+      // Ist ein Widget in diesem Stapel gewaehlt, bleibt es das (Tab durch die Seite aendert die Auswahl nicht)
+      if (sel && stackAnchor(sel) === find(el.dataset.id)) return;
+      api.select(el.dataset.id);
     });
     preview.addEventListener('pointerup', endDrag);
     preview.addEventListener('pointercancel', endDrag);
 
-    // Pfeiltasten verschieben das gewaehlte Element (Umschalt = 1 px).
-    document.addEventListener('keydown', function (e) {
-      var tag = (e.target.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
-      if ($('viewLayout').hidden) return;
-      var it = selected();
-      if (it && stackAnchor(it)) it = stackAnchor(it);   // gestapelt: den ganzen Stapel bewegen
-      if (!it) return;
+    // Nur mit dem Fokus auf einer Kachel: Pfeiltasten verschieben sie (Umschalt = 1 px), Entf entfernt,
+    // Eingabe springt in die Eigenschaften. Die Kachel eines Stapels steht fuer den ganzen Stapel.
+    preview.addEventListener('keydown', function (e) {
+      var el = e.target.closest('.pv-item'), it = el && find(el.dataset.id);
+      if (!it || drag || e.ctrlKey || e.altKey || e.metaKey) return;
       var step = e.shiftKey ? 1 : gridSize(), dx = 0, dy = 0;
       if (e.key === 'ArrowLeft') dx = -step; else if (e.key === 'ArrowRight') dx = step;
       else if (e.key === 'ArrowUp') dy = -step; else if (e.key === 'ArrowDown') dy = step;
-      else if (e.key === 'Delete') { api.removeSelected(); return; }
+      else if (e.key === 'Delete') { e.preventDefault(); api.removeFrom(preview); return; }
+      else if (e.key === 'Enter') { e.preventDefault(); api.focusInspector(); return; }
       else return;
       e.preventDefault();
       it.x += dx; it.y += dy;

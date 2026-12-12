@@ -108,6 +108,43 @@ internal static class ShellTests
             await Task.Delay(600);
             Check(await Eval(clock, accent) == "#7c9cff", "Akzentfarbe: ohne einheitliche Farbe wieder der Standard", await Eval(clock, accent));
         }
+
+        // Lesbarkeit: auf hellem Hintergrund werden Kacheln mit Standard-Transparenz dichter, eigene Werte bleiben
+        {
+            async Task<double> Opacity(CoreWebView2Frame f) => double.Parse(await Eval(f, "getComputedStyle(document.documentElement).getPropertyValue('--bg-opacity').trim()"), System.Globalization.CultureInfo.InvariantCulture);
+            async Task Show(Action<JsonNode> change, JsonObject? wallpaper)
+            {
+                var cfg = config.DeepClone();
+                change(cfg);
+                core.PostWebMessageAsJson(new JsonObject
+                {
+                    ["type"] = "config", ["config"] = cfg, ["manifests"] = manifests.DeepClone(), ["wallpaper"] = wallpaper,
+                    ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 }, ["native"] = new JsonObject(),
+                }.ToJsonString());
+                await Task.Delay(600);
+            }
+            static void White(JsonNode c) { c["backgroundMode"] = "color"; c["background"] = "#ffffff"; c["widgets"]!.AsArray().First(x => x!["id"]!.ToString() == "clock-1")!["settings"] = new JsonObject(); }
+            static void Own(JsonNode c) { White(c); c["widgets"]!.AsArray().First(x => x!["id"]!.ToString() == "clock-1")!["settings"]!["transparency"] = 30; }
+
+            await Show(White, null);
+            Check(await Opacity(clock) >= .8, "Lesbarkeit: weißer Hintergrund, Kachel wird dichter", (await Opacity(clock)).ToString());
+            await Show(Own, null);
+            Check(await Opacity(clock) == .3, "Lesbarkeit: selbst eingestellte Transparenz bleibt", (await Opacity(clock)).ToString());
+
+            // Bild links schwarz, rechts weiss, dreimal so hoch wie noetig: die Uhr (640–1280) liegt im Dunkeln
+            JsonObject Split(bool whiteLeft) => new()
+            {
+                ["position"] = "fill", ["color"] = "#000000", ["url"] = "data:,", ["imgW"] = 2560, ["imgH"] = 2160,
+                ["luma"] = new JsonObject { ["w"] = 2, ["h"] = 1, ["data"] = Convert.ToBase64String(whiteLeft ? [255, 0] : [0, 255]) },
+            };
+            static void Plain(JsonNode c) => c["widgets"]!.AsArray().First(x => x!["id"]!.ToString() == "clock-1")!["settings"] = new JsonObject();
+            await Show(Plain, Split(whiteLeft: false));
+            var dark = await Opacity(clock);
+            await Show(Plain, Split(whiteLeft: true));
+            var bright = await Opacity(clock);
+            Check(dark == .45 && bright >= .8, "Lesbarkeit: es zählt die Helligkeit des Bildes unter der Kachel", dark + " / " + bright);
+            await Show(_ => { }, null);
+        }
         return true;
     }
 }

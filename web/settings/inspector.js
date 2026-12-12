@@ -9,14 +9,13 @@
 
     var S = api.S, $ = api.$, esc = api.esc, send = api.send, save = api.save, switchHtml = api.switchHtml,
       selected = api.selected, manifest = api.manifest, itemName = api.itemName, normalize = api.normalize,
-      canStack = api.canStack, stackAnchor = api.stackAnchor, stackMembers = api.stackMembers, unstack = api.unstack,
-      dissolveStack = api.dissolveStack, stackToFront = api.stackToFront, eachType = api.eachType;
+      canStack = api.canStack, stackAnchor = api.stackAnchor, stackMembers = api.stackMembers, eachType = api.eachType;
 
     function geoHtml(it) {
       // Kurze Beschriftung im Feld, die lange als Tooltip (Pixel auf dem Edge)
       return '<div class="geo">' + ['x', 'y', 'w', 'h'].map(function (k) {
         var l = { x: ['X', 'Abstand von links'], y: ['Y', 'Abstand von oben'], w: ['B', 'Breite'], h: ['H', 'Höhe'] }[k];
-        return '<label title="' + l[1] + ' in Pixel"><span>' + l[0] + '</span><input type="number" data-geo="' + k + '" value="' + it[k] + '" step="1"></label>';
+        return '<label title="' + l[1] + ' in Pixel"><span>' + l[0] + '</span><input type="number" id="geo-' + k + '" aria-label="' + l[1] + ' in Pixel" data-geo="' + k + '" value="' + it[k] + '" step="1"></label>';
       }).join('') + '</div>';
     }
 
@@ -33,8 +32,9 @@
       var find = function (v) { return opts.find(function (o) { return String(o.value) === v; }); };
       var rows = on.map(find).filter(Boolean).concat(opts.filter(function (o) { return on.indexOf(String(o.value)) < 0; }));
       return '<div class="plist" data-list="' + esc(p.key) + '">' + rows.map(function (o) {
-        return '<div class="pl-row" data-val="' + esc(o.value) + '">' + switchHtml('data-list-on', on.indexOf(String(o.value)) >= 0) +
-          '<span class="pl-name">' + esc(o.label) + '</span>' +
+        var id = esc(fieldId(p) + '-' + o.value);
+        return '<div class="pl-row" data-val="' + esc(o.value) + '">' + switchHtml('data-list-on id="' + id + '"', on.indexOf(String(o.value)) >= 0) +
+          '<label class="pl-name" for="' + id + '">' + esc(o.label) + '</label>' +
           '<button class="btn icon" data-list-move="-1" title="Nach oben" aria-label="Nach oben"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
           '<button class="btn icon" data-list-move="1" title="Nach unten" aria-label="Nach unten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>';
       }).join('') + '</div>';
@@ -51,12 +51,17 @@
       save(80);
     }
 
+    /** Id des Eingabefelds einer Eigenschaft: verbindet die Beschriftung damit. */
+    function fieldId(p) { return 'prop-' + p.key; }
+
     function propHtml(p, value) {
-      var a = 'data-prop="' + esc(p.key) + '"';
+      var id = esc(fieldId(p)), a = 'id="' + id + '" data-prop="' + esc(p.key) + '"';
       // Eigene Typen (Anmeldungen) aus integrations.js
       var custom = window.DeckSettingsTypes && DeckSettingsTypes[p.type];
       if (custom) return custom.html(p, value, api);
-      var label = '<label>' + esc(p.label || p.key) + (p.help ? '<span class="sub">' + esc(p.help) + '</span>' : '') + '</label>';
+      var text = esc(p.label || p.key) + (p.help ? '<span class="sub">' + esc(p.help) + '</span>' : '');
+      var label = '<label for="' + id + '">' + text + '</label>';
+      var title = '<span class="lbl">' + text + '</span>';   // ohne einzelnes Eingabefeld
       switch (p.type) {
         case 'switch':
           return '<div class="row">' + label + switchHtml(a, value === true || value === 'true') + '</div>';
@@ -65,7 +70,7 @@
             return '<option value="' + esc(o.value) + '"' + (String(o.value) === String(value) ? ' selected' : '') + '>' + esc(o.label) + '</option>';
           }).join('') + '</select></div>';
         case 'list':
-          return '<div class="row stack">' + label + listHtml(p, value) + '</div>';
+          return '<div class="row stack" role="group" aria-label="' + esc(p.label || p.key) + '">' + title + listHtml(p, value) + '</div>';
         case 'color':
           return '<div class="row">' + label + '<input type="color" ' + a + ' value="' + esc(value || '#000000') + '"></div>';
         case 'slider':
@@ -76,7 +81,7 @@
         case 'number':
           return '<div class="row">' + label + '<input type="number" ' + a + ' value="' + esc(value) + '"></div>';
         case 'weblogin':
-          return '<div class="row">' + label + '<button class="btn" data-weblogin="' + esc(p.url) + '" data-title="' + esc(p.title || p.label) + '">' + esc(p.button || 'Anmelden') + '</button></div>';
+          return '<div class="row">' + title + '<button class="btn" data-weblogin="' + esc(p.url) + '" data-title="' + esc(p.title || p.label) + '">' + esc(p.button || 'Anmelden') + '</button></div>';
         default:
           return '<div class="row stack">' + label + '<input type="' + (p.secret ? 'password' : 'text') + '" autocomplete="off" spellcheck="false" ' + a + ' value="' + esc(value) + '"></div>';
       }
@@ -85,10 +90,10 @@
     /** Akzentfarbe eines Widgets, wenn unter "Allgemein" eine einheitliche Farbe gilt (own: eigener Wert oder undefined). */
     function accentPropHtml(p, own) {
       var mine = own !== undefined;
-      return '<div class="row"><label>' + esc(p.label || p.key) + '<span class="sub">' +
+      return '<div class="row"><label for="' + esc(fieldId(p)) + '">' + esc(p.label || p.key) + '<span class="sub">' +
         (mine ? 'Eigene Farbe' : 'Einheitlich (Allgemein)') + '</span></label>' +
         (mine ? '<button class="btn small ghost" data-accent-reset title="Einheitliche Akzentfarbe aus „Allgemein“ verwenden">Einheitlich</button>' : '') +
-        '<input type="color" data-prop="' + esc(p.key) + '" value="' + esc(mine ? own : S.config.accentColor) + '"></div>';
+        '<input type="color" id="' + esc(fieldId(p)) + '" data-prop="' + esc(p.key) + '" value="' + esc(mine ? own : S.config.accentColor) + '"></div>';
     }
 
     // Zustand des Virtual Stream Deck (vom Host, StreamDeckIntegration)
@@ -164,8 +169,8 @@
           groups.forEach(function (g) { html += grp(g.title || 'Einstellungen', g.body, g.wide); });
           var glass = it.glass === undefined ? 24 : it.glass;
           html += grp('Kachel',
-            '<div class="row"><label>Glas-Unschärfe<span class="sub">Wirkt nur bei Transparenz</span></label>' +
-            '<span class="slider"><input type="range" data-tile="glass" min="0" max="60" step="2" value="' + glass + '"><output>' + glass + ' px</output></span></div>');
+            '<div class="row"><label for="tileGlass">Glas-Unschärfe<span class="sub">Wirkt nur bei Transparenz</span></label>' +
+            '<span class="slider"><input type="range" id="tileGlass" data-tile="glass" min="0" max="60" step="2" value="' + glass + '"><output>' + glass + ' px</output></span></div>');
         }
       }
       box.innerHTML = html;
@@ -219,13 +224,7 @@
       var t = e.target;
       if (t.dataset.stackAct) {
         var sit = selected();
-        if (sit) {
-          if (t.dataset.stackAct === 'unstack') unstack(sit);
-          else if (t.dataset.stackAct === 'dissolve') dissolveStack(sit);
-          else stackToFront(sit);
-          api.renderPreview(); api.updateItemList(); renderInspector();
-          save(0);
-        }
+        if (sit) api.stackAct(t.dataset.stackAct, sit);
         return;
       }
       if (t.hasAttribute('data-accent-reset')) {
@@ -257,6 +256,11 @@
     return {
       render: renderInspector,
       updateGeo: updateGeoInputs,
+      /** Tastaturfokus auf das erste Feld (Eingabetaste in Liste oder Vorschau). */
+      focusFirst: function () {
+        var f = inspector.querySelector('input, select, textarea, button');
+        if (f) f.focus();
+      },
       hasFocus: function () { return !!document.activeElement && inspector.contains(document.activeElement); }
     };
   };

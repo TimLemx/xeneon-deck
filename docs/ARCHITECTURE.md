@@ -104,7 +104,7 @@ One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.E
 | `MouseGuard.cs` | Low-level mouse hook: keeps the mouse off the Edge, touch passes through |
 | `MouseButton.cs` | Round button in a corner: allow/lock the mouse |
 | `RawTouch.cs` | Reads touch system-wide (every finger of a report) to detect gestures over foreign windows and across tiles |
-| `TouchGestures.cs` | Turns those touches into gestures: swipe, tap, pinch (two fingers together or apart); no Win32, unit-tested |
+| `TouchGestures.cs` | Turns those touches into gestures: swipe, tap, pinch (two fingers together or apart), vertical swipe with two fingers; no Win32, unit-tested |
 | `WallpaperService.cs` | Read the Windows wallpaper of the Edge monitor |
 | **`Web/`** | WebView2 |
 | `WebHost.cs` | Shared WebView2 environment, virtual hosts (including serving the widget origins), extensions, navigation lock |
@@ -149,12 +149,14 @@ One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.E
 | Path | Purpose |
 |---|---|
 | `shell/index.html`, `shell.css`, `shell.js` | UI on the Edge: creates the widgets as iframes, pages, stacks, gestures; creates the `api` object the other shell parts share |
-| `shell/background.js` | Wallpaper or colour behind the tiles, dim and blur (`DeckShellBackground(api)`) |
+| `shell/background.js` | Wallpaper or colour behind the tiles, dim and blur, opacity a tile needs to stay readable (`DeckShellBackground(api)`) |
 | `shell/overview.js` | Page overview: all pages scaled down side by side, tap one to go there (`DeckShellOverview(api)`) |
-| `settings/model.js` | Settings state (`S`), connection to the host, helpers for widgets, pages and stacks; creates the `api` object all other parts share (`DeckSettingsModel()`) |
-| `settings/settings.js` | Connects the parts; tab „Layout“: item list (keyboard focusable), context menu (also Menu key / Shift+F10), add/duplicate/remove, pages, status line, messages from the host |
+| `shell/attention.js` | Alarms of widgets (`Deck.attention`): bring the tile to the front, go back afterwards (`DeckShellAttention(api)`) |
+| `settings/model.js` | Settings state (`S`), connection to the host, helpers for widgets, pages, stacks and free space; creates the `api` object all other parts share (`DeckSettingsModel()`) |
+| `settings/settings.js` | Connects the parts; tab „Layout“: item list with keyboard selection, add/duplicate/remove/move, pages, status line, messages from the host |
 | `settings/preview.js` | Preview of the Edge in the tiles' own colours: drag, resize, snap, keyboard focus, arrow keys (`DeckSettingsPreview(api)`) |
-| `settings/undo.js` | Undo bar after removing a widget or page, also Ctrl+Z; removing asks no question (`DeckSettingsUndo(api)`) |
+| `settings/menu.js` | Context menu of a widget, by mouse or keyboard (`DeckSettingsMenu(api)`) |
+| `settings/undo.js` | History of the layout (Ctrl+Z, Ctrl+Y) and the bar with „Rückgängig“. Hooks into every `save()` by comparing states; cleared when the host changes the widgets itself (`DeckSettingsUndo(api)`) |
 | `settings/inspector.js` | Properties of the selected widget: position, stack, properties from `widget.json`, tile (`DeckSettingsInspector(api)`) |
 | `settings/general.js` | Tab „Allgemein“ (General): cards for screen, mouse, background, tiles, widgets (`DeckSettingsGeneral(api)`) |
 | `settings/integrations.js` | Custom property types with their own UI (sign-in boxes for Spotify, Twitch, Discord), registered in `DeckSettingsTypes` |
@@ -169,8 +171,8 @@ One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.E
 
 | Path | Purpose |
 |---|---|
-| `tests/XeneonDeck.Tests` | Unit tests (xUnit): `WidgetCatalog` (loading, serving, path escapes), `SecureStore`, `ConfigStore`, Discord (notifications, IDs, mentions), Spotify links (only real IDs), touch gestures (`TouchGestures`: swipe, tap, pinch), updates (release check, SHA-256, ZIP path escapes, file swap with rollback), matching versions and domains between C# and JS, code structure (`CodeStructureTests`: namespace = folder, one class per file, at most 500 lines, nothing outside `App/` uses `App/`) |
-| `tests/XeneonDeck.WebTests` | End-to-end in a real WebView2 (window off screen) against a simulated host (`TestHost.cs`): `ShellTests` (shell, widget origins, theme), `HostDataTests` (system monitor, calendar), `DiscordTests`, `OverviewTests` (page overview, second finger in a widget), `IsolationTests` (storage per origin, attacks from a widget), `SettingsTests` (including the „Updates“ card). With `-- --screenshots <folder>` it instead saves images of the settings and of the system monitor at several tile sizes (`Screenshots.cs`). Needs a desktop, runs locally only. |
+| `tests/XeneonDeck.Tests` | Unit tests (xUnit): `WidgetCatalog` (loading, serving, path escapes), `SecureStore`, `ConfigStore`, Discord (notifications, IDs, mentions), Spotify links (only real IDs), no tokens in the settings messages (`HostState`), wallpaper brightness, touch gestures (`TouchGestures`: swipe, tap, pinch, two-finger swipe), updates (release check, SHA-256, ZIP path escapes, file swap with rollback), matching versions and domains between C# and JS, code structure (`CodeStructureTests`: namespace = folder, one class per file, at most 500 lines, nothing outside `App/` uses `App/`) |
+| `tests/XeneonDeck.WebTests` | End-to-end in a real WebView2 (window off screen) against a simulated host (`TestHost.cs`): `ShellTests` (shell, widget origins, theme), `HostDataTests` (system monitor, calendar), `DiscordTests`, `OverviewTests` (page overview, second finger in a widget), `IsolationTests` (storage per origin, attacks from a widget), `StackTests` (two-finger swipe, stack marker, timer alarm), `SettingsTests` (including the „Updates“ card), `LayoutTests` (free space, history, keyboard, context menu, labels). With `-- --screenshots <folder>` it instead saves images of the settings and of the system monitor at several tile sizes (`Screenshots.cs`). Needs a desktop, runs locally only. |
 | `tools/check-web.js` | Syntax of all scripts, IIFE with `'use strict'`, at most 500 lines per script, JSON, `widget.json` against the schema, design rules of every widget (see [DESIGN.md](DESIGN.md#checked-automatically)); no dependencies |
 | `tools/new-widget.ps1` | Create a new widget from `templates/widget` (`-User`: in the user widget folder) |
 | `tools/make-icon.ps1` | Draws `src/XeneonDeck/App/XeneonDeck.ico`: the Edge as a wide bar with accent frame, on a dark plate from 32 px, filling the width below |
@@ -222,10 +224,12 @@ Other files: `twitch.json`, `discord.json` and `calendar.json` (all fully DPAPI-
 | | `deck:swipe` | `dir`: ±1, change page |
 | | `deck:vswipe` | `dir`: ±1, change stack |
 | | `deck:clear` | `on`: glass effect off |
+| | `deck:attention` | `on`: alarm, bring this tile to the front; `false`: handled |
 | | `deck:request` | `request`: the shell handles `browser`, `swipeZone`, `tapZones`; everything else goes to the host as `widgetRequest` |
 | Shell → widget | `deck:settings` | `settings` (including defaults), `id` |
 | | `deck:host` | `data`: host state for this widget |
 | | `deck:tap` | `id`: tap on a reported tap zone |
+| | `deck:undoScroll` | Two-finger swipe in a stack: scroll back to where the widget was when the touch began |
 
 ### Shell ↔ host (`chrome.webview.postMessage`)
 
@@ -236,9 +240,10 @@ Other files: `twitch.json`, `discord.json` and `calendar.json` (all fully DPAPI-
 | | `widgetRequest` | `widgetId`, `request` → `TrayApp.HandleWidgetRequest` → integrations |
 | | `browser` | Position and visibility of a browser overlay |
 | | `swipeZones`, `tapZones` | Screen areas for `RawTouch` |
-| Host → shell | `config` | `config`, `manifests`, `canvas`, `wallpaper`, `native` |
-| | `native` | State per widget id: `{ <integration name>: … }` from `IHostIntegration.StateFor` (e.g. `streamdeck`, `window`, `discord`) |
-| | `swipe`, `vswipe`, `tap` | Gestures detected by `RawTouch` |
+| Host → shell | `config` | `config`, `manifests`, `canvas`, `wallpaper` (`url`, `position`, `color`, sizes and `luma`: brightness grid `w`×`h`, one byte per cell as Base64), `native` |
+| | `native` | State per widget id: `{ <integration name>: … }` from `IHostIntegration.StateFor`, for the settings without tokens (e.g. `streamdeck`, `window`, `discord`) |
+| | `swipe`, `tap` | Gestures detected by `RawTouch` |
+| | `vswipe` | `dir`: ±1, `x`, `y`: change the stack at this point; `skipPages`: `true` for two fingers (anywhere on the Edge) |
 | | `pinch` | `dir`: -1 two fingers pulled together (open the page overview), +1 apart (close it); anywhere on the Edge |
 | | `showPage` | Show a page (chosen in the settings) |
 | | `highlight` | `widgetId`: outline that tile briefly (selected in the settings) |
@@ -256,7 +261,7 @@ Settings messages that `TrayApp` does not know itself go to `IHostIntegration.Ha
 ## Key flows
 
 - **Focus:** `EdgeWindow` has `WS_EX_NOACTIVATE`. Tapping does not activate it, games keep the focus. When the mouse is unlocked, the window may become active (keyboard).
-- **Gestures:** `deck.js` detects swipes inside the widget and reports them to the shell; a second finger cancels the swipe. Over areas that handle touch themselves (foreign windows, video players, browser overlays), `RawTouch` detects the gesture. For that, the shell reports those areas (`swipeZones`, `tapZones`). A pinch is detected only by `RawTouch`, because its two fingers often land in different iframes or windows; it fires while the fingers are still down, once per touch.
+- **Gestures:** `deck.js` detects swipes inside the widget and reports them to the shell; a second finger cancels the swipe. Over areas that handle touch themselves (foreign windows, video players, browser overlays), `RawTouch` detects the gesture. For that, the shell reports those areas (`swipeZones`, `tapZones`). A pinch is detected only by `RawTouch`, because its two fingers often land in different iframes or windows; it fires while the fingers are still down, once per touch. The same goes for a vertical swipe with two fingers, which changes the stack without going through the widget's own pages. The browser may already have scrolled the widget with the first finger, so the shell sends `deck:undoScroll` to the widget under the fingers.
 - **Page overview:** on `pinch` with `dir` -1 (and more than one page) the shell moves and scales every tile into a card of its page instead of shifting the stage, so widgets keep running and do not see a resize. While it is open, swipes and stack changes are ignored, browser overlays are hidden, swipe and tap zones are reported empty and the host parks all docked windows (`page` with `overview`). Tapping a card, tapping beside the cards, `pinch` +1 or `showPage` closes it.
 - **Native tiles:** for widgets with `"native"` the host computes the tiles itself (`ConfigStore.TileOf`, gap as in the shell) and passes them to every integration as `EdgeLayout` (`IHostIntegration.Place`, also on page changes; `null` when the Edge is missing). The integration for that `native` name puts its foreign window on top of the tile and parks it on other pages. The areas of these windows (`SwipeZones`) go to `RawTouch`, so swipes over them still change the page.
 - **Manifests** are read once by `WidgetCatalog` and cached. They are read again on every `ready` (reload of the shell or the settings), on changes in the user widget folder and, in developer mode, on changes in `web/`.

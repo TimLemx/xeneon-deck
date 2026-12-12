@@ -49,13 +49,23 @@
 
   // ---------------------------------------------------------------- Liste
 
+  /** Uhrzeiten eines Termins an einem Tag, null = ganztägig. */
   function timeLabel(e, day) {
-    if (e.allDay) return ['ganztägig', ''];
+    if (e.allDay) return null;
     const startsToday = sameDay(e.s, day), endsToday = e.e <= addDays(day, 1);
     if (startsToday && endsToday) return [fmtTime.format(e.s), +e.e > +e.s ? fmtTime.format(e.e) : ''];
     if (startsToday) return [fmtTime.format(e.s), '→'];
     if (endsToday) return ['bis', fmtTime.format(e.e)];
-    return ['ganztägig', ''];
+    return null;
+  }
+
+  /** Zeile eines Termins. Ganztägig ohne Zeitspalte: der Titel bekommt die ganze Breite, der Hinweis steht darunter. */
+  function eventRow(e, day, { loc, running = false, tag = '' }) {
+    const time = timeLabel(e, day);
+    const info = [time ? '' : 'ganztägig', loc && e.location || ''].filter(Boolean).join(' · ');
+    return `<button class="ev${running ? ' running' : ''}" data-ev="${events.indexOf(e)}" style="--c:${esc(e.color)}">` +
+      (time ? `<span class="t"><b>${esc(time[0])}</b><small>${esc(time[1])}</small></span>` : '') +
+      `<span class="x"><b>${esc(e.title)}</b>${tag}${info ? `<small>${esc(info)}</small>` : ''}</span></button>`;
   }
 
   function relative(e, now) {
@@ -84,12 +94,8 @@
       html += `<div class="day${i === 0 ? ' is-today' : ''}"><h3>${esc(head)}</h3>`;
       if (!list.length) html += '<p class="none">Keine Termine mehr</p>';
       for (const e of list) {
-        const [t1, t2] = timeLabel(e, d);
-        const idx = events.indexOf(e);
         const running = !e.allDay && e.s <= now && e.e > now;
-        html += `<button class="ev${running ? ' running' : ''}" data-ev="${idx}" style="--c:${esc(e.color)}">` +
-          `<span class="t"><b>${esc(t1)}</b><small>${esc(t2)}</small></span>` +
-          `<span class="x"><b>${esc(e.title)}</b>${relative(e, now)}${loc && e.location ? `<small>${esc(e.location)}</small>` : ''}</span></button>`;
+        html += eventRow(e, d, { loc, running, tag: relative(e, now) });
       }
       html += '</div>';
     }
@@ -149,11 +155,7 @@
   function dayDetail(d) {
     const list = eventsOn(d);
     if (!list.length) return '<p class="none">Keine Termine</p>';
-    return list.map((e) => {
-      const [t1, t2] = timeLabel(e, d);
-      return `<button class="ev" data-ev="${events.indexOf(e)}" style="--c:${esc(e.color)}"><span class="t"><b>${esc(t1)}</b><small>${esc(t2)}</small></span>` +
-        `<span class="x"><b>${esc(e.title)}</b>${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></button>`;
-    }).join('');
+    return list.map((e) => eventRow(e, d, { loc: true })).join('');
   }
 
   document.body.addEventListener('click', (ev) => {

@@ -41,13 +41,13 @@
       </div>
       <div class="preview" id="preview"></div>
       <p class="hint">Ziehen verschiebt, die Ecke unten rechts ändert die Größe, Rechtsklick zeigt mehr.
-        <span class="more" tabindex="0" title="Alt gedrückt: ohne Einrasten · Tab: Element wählen · Pfeiltasten: ein Feld · Umschalt+Pfeil: 1 px · Entf: entfernen · Strg+Z: rückgängig · Menütaste: mehr. Auf dem Edge wechselst du die Seiten mit einer Wischgeste nach links oder rechts.">Tastatur &amp; Gesten</span></p>
+        <span class="more" tabindex="0" title="Alt gedrückt: ohne Einrasten · In der Liste: Pfeiltasten wählen, Eingabe öffnet die Eigenschaften · Auf einer Kachel: Pfeiltasten verschieben um ein Feld, mit Umschalt um 1 px · Entf: entfernen · Strg+Z: rückgängig, Strg+Y: wiederholen · Menütaste: mehr. Auf dem Edge wechselst du die Seiten mit einer Wischgeste nach links oder rechts.">Tastatur &amp; Gesten</span></p>
     </section>
 
     <div class="split">
       <section class="card list-card">
         <div class="card-head"><h2>Elemente</h2></div>
-        <div class="items" id="items"></div>
+        <div class="items" id="items" aria-label="Elemente"></div>
       </section>
 
       <section class="card inspector-card">
@@ -78,6 +78,7 @@
   <script src="undo.js"></script>
   <script src="preview.js"></script>
   <script src="inspector.js"></script>
+  <script src="menu.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

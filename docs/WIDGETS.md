@@ -130,7 +130,7 @@ Values are stored in `%APPDATA%\XeneonDeck\config.json`. Set `"secret": true` fo
 | `Deck.load(key, fallback)` / `Deck.save(key, value)` | Persistent storage per instance (JSON in `localStorage`). Use only after `onSettings`. |
 | `Deck.onHost(fn)` | `fn(data)`: state from the host, only for widgets with `auth`, `native` or `host` |
 | `Deck.standalone` | `true` if the page is not running in Xeneon Deck (opened directly in a browser). The `default` values apply and no host requests are made. |
-| `Deck.version` | Widget API version (currently `3`). For widgets that use newer features only when available. Version 2 added the manifest field `host`, the property type `list` and `Deck.pager`; version 3 the tokens `--deck-on-accent` and `--deck-attention` and `--deck-fs-value` at 24 px. |
+| `Deck.version` | Widget API version (currently `4`). For widgets that use newer features only when available. Version 2 added the manifest field `host`, the property type `list` and `Deck.pager`; version 3 the tokens `--deck-on-accent` and `--deck-attention` and `--deck-fs-value` at 24 px; version 4 `Deck.attention`. |
 
 > **`localStorage`:** Each widget type has its own `localStorage` (its own origin), shared by all instances of that type. Use `Deck.load`/`Deck.save` for per-instance data. Data for all instances (e.g. a cache) may go straight into `localStorage`.
 
@@ -152,6 +152,7 @@ Returns `{ update(), show(i) }`. Call `update()` after every change to the pages
 |---|---|
 | `Deck.log(text)` | Line in `%LOCALAPPDATA%\XeneonDeck\log.txt` |
 | `Deck.clear(on)` | Turn off the tile's glass effect (blur). Needed for some embedded video players. |
+| `Deck.attention(on)` | `true`: something needs a tap now (a finished timer), the shell brings the tile to the front, across pages and stacks. `false` once it is handled: the shell goes back to where the user was, unless they have moved on. Only for alarms the user set themselves, never for news or messages. Needs `"api": 4`. |
 | `Deck.browser({ rect, url, mobile, zoom })` | The host places a real WebView2 window over `rect`. For sites that cannot be embedded in an iframe (YouTube). |
 | `Deck.browserCmd(action)` | `back`, `forward`, `reload`, `home`, `volume:0.5` or an https URL |
 | `Deck.swipeZone(rect \| null)` | Over this area the host detects swipes itself (for areas that swallow touch, e.g. video players or the browser overlay) |
@@ -175,17 +176,17 @@ With `<html data-deck-theme>`, `deck.js` sets these CSS variables before every `
 
 `/shared/widget.css` uses these variables for `body` and the background layer `.deck-bg`, and derives the design tokens (`--deck-muted`, `--deck-surface` …) from them. Don't set the theme variables yourself, neither in CSS nor from JavaScript.
 
-If a shared accent colour is set in the settings under "Allgemein" (General), every widget with an `accentColor` property gets it instead of its `default`. A colour set on the tile itself wins. The widget needs to do nothing for this.
+If a shared accent colour is set in the settings under "Allgemein" (General), every widget with an `accentColor` property gets it instead of its `default`. A colour set on the tile itself wins. The widget needs to do nothing for this. The same goes for `transparency`: on a bright wallpaper a widget may get a higher opacity than its `default` ([DESIGN.md](DESIGN.md#colours-and-background)).
 
 ## Rules for the Edge
 
 Design and interaction (minimum text size, any tile size, transparency, touch, no keyboard, paging) are covered by [DESIGN.md](DESIGN.md). On the technical side:
 
 - **JavaScript without a build step.** Modern JavaScript works (`const`, arrow functions, `async`/`await`, ES modules via `<script type="module">`), since WebView2 is always a current Chromium. There is no bundler and no npm: put libraries as files into the widget folder. A classic script (`widget.js` without `import`/`export`) is wrapped in `(function () { 'use strict'; … })();`, so nothing leaks into `window` (checked by `check-web.js`). Once a widget grows past roughly 500 lines, split it into ES modules next to `widget.js` (`import { … } from './player.js'`), one task per file, like the Spotify and Discord widgets. Modules load from the widget's own origin like every other file.
-- **Gestures belong to the app.** Horizontal swipes change the page, vertical swipes change the widget stack. Scrollable areas (`overflow: auto`) scroll first; the stack only changes at their end. Elements that handle dragging themselves need `data-noswipe` or call `setPointerCapture`. `input`, `select` and `textarea` (including `<input type="range">`) are excluded automatically. A long press never opens the browser context menu (`deck.js` suppresses it outside text fields), so long press is free for your own gestures.
+- **Gestures belong to the app.** Horizontal swipes change the page, vertical swipes change the widget stack. Scrollable areas (`overflow: auto`) scroll first; the stack only changes at their end, or at once when swiping with two fingers. Elements that handle dragging themselves need `data-noswipe` or call `setPointerCapture`. `input`, `select` and `textarea` (including `<input type="range">`) are excluded automatically. A long press never opens the browser context menu (`deck.js` suppresses it outside text fields), so long press is free for your own gestures.
 - **Network.** `fetch` works as in Chrome; normal CORS rules apply. APIs without CORS need a host integration.
 - **External links.** The host opens `<a href="https://…" target="_blank" rel="noopener noreferrer">` in the PC's default browser (`http` and `https` only). Without `target="_blank"` the link loads the page into the tile itself.
-- **Hidden does not mean paused.** Widgets on other pages or at the back of a stack keep running. Throttle expensive animations with `document.visibilityState` or an `IntersectionObserver`.
+- **Hidden does not mean paused.** Widgets on other pages or at the back of a stack keep running. `requestAnimationFrame` does pause there, so use `setInterval` for anything that must keep going (timers). Throttle expensive animations with `document.visibilityState` or an `IntersectionObserver`.
 - **Separate origin.** Each widget type runs on `https://<type>.widgets.xeneon.example`, the shell on `https://deck.xeneon.example`. A widget can reach neither the shell, nor the host interface (`chrome.webview`), nor other widgets' data or files; it only talks through `deck.js`. Only its own files and `/shared/*` are reachable; paths like `/shared/deck.js` work as usual.
 - **Trust.** A widget is still a web page with network access and runs with your browser cookies (shared profile). A widget with `auth` receives real tokens, which is why your own widget cannot replace a bundled type. Only install widgets from sources you trust.
 

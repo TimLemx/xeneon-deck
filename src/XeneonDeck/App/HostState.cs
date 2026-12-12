@@ -22,7 +22,7 @@ internal sealed class HostState(ConfigStore config, EdgeDisplay edge, IReadOnlyL
         ["manifests"] = WidgetCatalog.Manifests.DeepClone(),
         ["canvas"] = Canvas(),
         ["wallpaper"] = edge.Wallpaper?.DeepClone(),
-        ["native"] = Native(),
+        ["native"] = Native(forSettings: false),
     };
 
     /// <summary>Vollstaendiger Zustand fuer die Einstellungen (beim Oeffnen und nach Aenderungen des Hosts).</summary>
@@ -48,7 +48,7 @@ internal sealed class HostState(ConfigStore config, EdgeDisplay edge, IReadOnlyL
             ["version"] = UpdateService.CurrentText,
             ["update"] = update.Status(),
             ["integrations"] = info,
-            ["native"] = Native(),
+            ["native"] = Native(forSettings: true),
             ["widgetFolder"] = WidgetCatalog.UserDir,
             ["userWidgets"] = new JsonArray(WidgetCatalog.UserTypes.Order().Select(t => (JsonNode)t).ToArray()),
             ["widgetProblems"] = new JsonArray(WidgetCatalog.Problems.Select(p => (JsonNode)new JsonObject
@@ -66,15 +66,15 @@ internal sealed class HostState(ConfigStore config, EdgeDisplay edge, IReadOnlyL
         ["edgeScreen"] = edge.Screen?.DeviceName,
         ["canvas"] = Canvas(),
         ["blockMouse"] = config.BlockMouse,
-        ["native"] = Native(),
+        ["native"] = Native(forSettings: true),
     };
 
     /// <summary>
     /// Zustand vom Host je Widget-Id (kommt im Widget per Deck.onHost an). Welches Widget was bekommt,
     /// entscheidet sein Manifest: "auth", "native" bzw. "host" = Name einer Integration -> data[Name].
-    /// Die Einstellungen (forSettings) bekommen keine Tokens.
+    /// Die Einstellungen (forSettings) bekommen keine Tokens. Bewusst ohne Standardwert, damit es jeder Aufruf entscheidet.
     /// </summary>
-    public JsonObject Native(bool forSettings = false)
+    public JsonObject Native(bool forSettings)
     {
         var o = new JsonObject();
         var manifests = WidgetCatalog.Manifests;

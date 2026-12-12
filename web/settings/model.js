@@ -1,6 +1,6 @@
 /*
  * Xeneon Deck – Einstellungen: Zustand (S), Verbindung zum Host und Hilfen fuer Widgets, Seiten und Stapel.
- * Erzeugt das api-Objekt, das settings.js, preview.js, inspector.js, general.js und integrations.js teilen.
+ * Erzeugt das api-Objekt, das alle anderen Teile der Einstellungen teilen.
  */
 (function () {
   'use strict';
@@ -35,7 +35,9 @@
 
     // ------------------------------------------------------------ Speichern
 
+    /** Geaenderte Konfiguration speichern. Nach jeder Aenderung aufrufen: daran haengt auch der Verlauf (undo.js). */
     function save(delay) {
+      if (api.onSave) api.onSave();
       S.savePending = true;
       clearTimeout(S.saveTimer);
       S.saveTimer = setTimeout(flushSave, delay == null ? 120 : delay);
@@ -56,8 +58,11 @@
     function pageCount() { return Math.max(1, Math.min(12, Number(S.config && S.config.pages) || 1)); }
     function pageOf(it) { return Math.max(0, Number(it.page) || 0); }
     // Gestapelte Widgets erscheinen nicht selbst in der Vorschau, sondern nur ihr Stapel (Anker)
-    /** Widgets der gewaehlten Seite, ohne gestapelte (die liegen in der Kachel ihres Ankers). */
-    function pageItems() { return widgets().filter(function (w) { return pageOf(w) === S.page && !stackAnchor(w); }); }
+    /** Widgets einer Seite (Standard: der gewaehlten), ohne gestapelte (die liegen in der Kachel ihres Ankers). */
+    function pageItems(page) {
+      if (page === undefined) page = S.page;
+      return widgets().filter(function (w) { return pageOf(w) === page && !stackAnchor(w); });
+    }
 
     // ---- Stapel: Widget mit "stack": "<id>" liegt im Stapel des Widgets <id> und wechselt dort per senkrechtem Wischen ----
     function isNativeType(type) { var m = manifest(type); return !!(m && m.native); }
@@ -90,10 +95,9 @@
       var a = stackAnchor(w);
       if (!a) return;
       delete w.stack;
-      var spot = freeSpot(w.w, w.h);
-      w.x = spot.x; w.y = spot.y;
+      place(w, pageOf(a));
     }
-    /** Loest alle Widgets aus dem Stapel von a; jedes bekommt einen freien Platz auf der Seite. */
+    /** Loest alle Widgets aus dem Stapel von a; jedes bekommt einen freien Platz. */
     function dissolveStack(a) {
       syncStacks();
       stackMembers(a).forEach(unstack);
@@ -148,15 +152,65 @@
       it.y = clamp(Math.round(it.y || 0), 0, H - it.h);
     }
 
-    function freeSpot(w, h) {
-      var W = S.canvas.width, H = S.canvas.height;
-      w = Math.min(w, W); h = Math.min(h, H);
-      var items = pageItems();
-      for (var x = 0; x + w <= W; x += gridSize()) {
-        var hit = items.some(function (o) { return x < o.x + o.w && x + w > o.x && 0 < o.y + o.h && h > o.y; });
-        if (!hit) return { x: x, y: 0, w: w, h: h };
+    // ------------------------------------------------------------ Platz finden
+
+    function hits(o, x, y, x2, y2) { return x < o.x + o.w && x2 > o.x && y < o.y + o.h && y2 > o.y; }
+
+    /**
+     * Freie Flaeche fuer w auf einer Seite: in seiner Groesse, sonst so gross wie moeglich, aber nie unter der
+     * Mindestgroesse. Moegliche Ecken sind die Kanten der anderen Widgets. null = kein Platz.
+     */
+    function freeSpot(w, page) {
+      var W = S.canvas.width, H = S.canvas.height, min = minSize(w), best = null;
+      var items = pageItems(page).filter(function (o) { return o !== w; });
+      var ww = Math.min(w.w, W), wh = Math.min(w.h, H);
+      var asc = function (a, b) { return a - b; };
+      var lefts = [0].concat(items.map(function (o) { return o.x + o.w; })).sort(asc);
+      var tops = [0].concat(items.map(function (o) { return o.y + o.h; })).sort(asc);
+      var rights = [W].concat(items.map(function (o) { return o.x; }));
+      var bottoms = [H].concat(items.map(function (o) { return o.y; }));
+      tops.forEach(function (y) {
+        lefts.forEach(function (x) {
+          rights.forEach(function (x2) {
+            bottoms.forEach(function (y2) {
+              var cw = Math.min(ww, x2 - x), ch = Math.min(wh, y2 - y);
+              if (cw < Math.min(min.w, ww) || ch < Math.min(min.h, wh) || best && cw * ch <= best.w * best.h) return;
+              if (!items.some(function (o) { return hits(o, x, y, x + cw, y + ch); })) best = { x: x, y: y, w: cw, h: ch };
+            });
+          });
+        });
+      });
+      return best;
+    }
+
+    function put(w, page, spot) {
+      w.page = page;
+      w.x = spot.x; w.y = spot.y; w.w = spot.w; w.h = spot.h;
+    }
+
+    /** w auf einen freien Platz legen: auf der Seite page, sonst auf einer anderen, sonst auf einer neuen. */
+    function place(w, page) {
+      var n = pageCount(), order = [page];
+      for (var i = 1; i < n; i++) order.push((page + i) % n);
+      if (n < 12) order.push(n);
+      for (var k = 0; k < order.length; k++) {
+        var spot = freeSpot(w, order[k]);
+        if (!spot) continue;
+        if (order[k] === n) S.config.pages = n + 1;
+        put(w, order[k], spot);
+        return;
       }
-      return { x: 0, y: 0, w: w, h: h };
+      w.page = page;   // zwoelf volle Seiten: uebereinander
+    }
+
+    /** w auf genau diese Seite legen (auch eine neue). Ein Widget im Stapel verlaesst ihn. False = es ueberdeckt dort andere. */
+    function moveToPage(w, page) {
+      if (stackAnchor(w)) delete w.stack;
+      if (page >= pageCount()) S.config.pages = page + 1;
+      var free = !pageItems(page).some(function (o) { return o !== w && hits(o, w.x, w.y, w.x + w.w, w.y + w.h); });
+      var spot = free ? w : freeSpot(w, page);
+      put(w, page, spot || w);
+      return !!spot;
     }
 
     function switchHtml(attr, checked) {
@@ -170,15 +224,17 @@
       return false;
     }
 
-    return {
+    var api = {
       S: S, $: $, send: send, esc: esc, uid: uid, clamp: clamp, gridSize: gridSize, save: save, switchHtml: switchHtml,
       widgets: widgets, pageCount: pageCount, pageOf: pageOf, pageItems: pageItems, showPage: showPage,
       canStack: canStack, stackAnchor: stackAnchor, stackMembers: stackMembers, syncStacks: syncStacks, stackOnto: stackOnto,
       unstack: unstack, dissolveStack: dissolveStack, stackToFront: stackToFront,
       find: find, selected: selected, manifest: manifest, itemName: itemName, minSize: minSize, iconUrl: iconUrl,
-      normalize: normalize, freeSpot: freeSpot, eachType: eachType,
+      normalize: normalize, place: place, moveToPage: moveToPage, eachType: eachType,
       nativeOf: function (widgetId) { return S.native[widgetId] || {}; },
-      host: host
+      host: host,
+      onSave: null   // Verlauf (undo.js)
     };
+    return api;
   };
 })();

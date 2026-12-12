@@ -93,7 +93,7 @@ internal sealed class TestHost
     public CoreWebView2Frame? Frame(string type) => _byOrigin.GetValueOrDefault(WidgetCatalog.OriginOf(type));
 
     /// <summary>Zustand wie HostState.ForSettings, mit einem eigenen und einem nicht geladenen Widget.</summary>
-    private static JsonObject SettingsState(JsonNode config, JsonObject manifests) => new()
+    internal static JsonObject SettingsState(JsonNode config, JsonObject manifests) => new()
     {
         ["type"] = "state", ["config"] = config.DeepClone(), ["manifests"] = manifests.DeepClone(),
         ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 },

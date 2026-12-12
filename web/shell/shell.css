@@ -50,14 +50,17 @@ html, body {
   transition: transform .38s cubic-bezier(.2, .8, .2, 1);
 }
 .slot.no-anim .tile { transition: none; }
-/* Stapel-Anzeige: Punkte am linken Rand (rechts liegen die Seitenpunkte der Widgets), blenden nach dem Wechseln kurz ein */
+/* Stapel-Anzeige: Punkte am linken Rand (rechts liegen die Seitenpunkte der Widgets). In Ruhe klein und blass im
+   Innenabstand der Widgets, damit man den Stapel erkennt; nach dem Wechseln kurz gross */
 .sdots {
-  position: absolute; left: 8px; top: 50%; transform: translateY(-50%); z-index: 5;
+  position: absolute; left: 1px; top: 50%; transform: translateY(-50%) scale(.55); transform-origin: 0 50%; z-index: 5;
   display: flex; flex-direction: column; gap: 8px; padding: 9px 6px; border-radius: 99px;
   background: rgba(0, 0, 0, .35); backdrop-filter: blur(8px);
-  opacity: 0; transition: opacity .35s ease; pointer-events: none;
+  opacity: .55; transition: opacity .35s ease, transform .35s ease; pointer-events: none;
 }
-.sdots.show { opacity: 1; }
+.sdots.away { opacity: 0; }
+.sdots.show { opacity: 1; transform: translate(7px, -50%); }
+.sdots:empty { display: none; }
 .sdots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .35); transition: background .2s, transform .2s; }
 .sdots i.on { background: #fff; transform: scale(1.25); }
 .tile iframe {

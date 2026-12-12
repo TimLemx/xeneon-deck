@@ -1,6 +1,6 @@
 /*
  * Xeneon Deck – Oberflaeche auf dem Edge: Seiten, Kacheln (ein iframe je Widget), Stapel, Gesten,
- * Browser-Overlays. Hintergrund in background.js, Seitenuebersicht in overview.js.
+ * Browser-Overlays. Hintergrund in background.js, Seitenuebersicht in overview.js, Alarme in attention.js.
  * Aufbau und Nachrichten: docs/ARCHITECTURE.md
  */
 (function () {
@@ -26,13 +26,14 @@
   function pageCount() { return Math.max(1, Math.min(12, Number(state.config && state.config.pages) || 1)); }
   function scale() { return window.innerWidth / (state.canvas.width || window.innerWidth); }
 
-  // Gemeinsam mit background.js und overview.js
+  // Gemeinsam mit background.js, overview.js und attention.js
   var api = {
-    state: state, stage: stage, slots: slots, scale: scale, pageCount: pageCount, hostPost: hostPost,
-    page: function () { return page; }, goTo: goTo, syncBrowsers: syncBrowsers
+    state: state, stage: stage, slots: slots, tiles: tiles, scale: scale, pageCount: pageCount, hostPost: hostPost,
+    page: function () { return page; }, goTo: goTo, syncBrowsers: syncBrowsers, showInStack: showInStack
   };
   var background = window.DeckShellBackground(api);
-  var overview = window.DeckShellOverview(api);
+  var overview = api.overview = window.DeckShellOverview(api);
+  var attention = window.DeckShellAttention(api);
 
   // ---------------------------------------------------------------- Seiten
 
@@ -102,6 +103,9 @@
     if (state.config.accentColor && 'accentColor' in s) s.accentColor = state.config.accentColor;
     var own = w.settings || {};
     for (var k in own) s[k] = own[k];
+    // Wer die Transparenz nicht selbst eingestellt hat, bekommt auf hellem Hintergrund eine dichtere Kachel
+    if ('transparency' in s && (own.transparency === undefined || own.transparency === null || own.transparency === ''))
+      s.transparency = background.readableOpacity(w, s);
     return s;
   }
 
@@ -158,6 +162,16 @@
     return { el: el, dots: dots, ids: [], active: 0, dotsTimer: null, last: 0 };
   }
 
+  /** Widget an Stelle i des Stapels zeigen. */
+  function showInStack(s, i) {
+    s.active = i;
+    layoutSlot(s, true);
+    // Browserfenster (YouTube) waehrend der Animation ausblenden, danach neu platzieren
+    syncBrowsers(true);
+    clearTimeout(browserTimer);
+    browserTimer = setTimeout(function () { syncBrowsers(); }, 420);
+  }
+
   function layoutSlot(s, flash) {
     s.active = Math.max(0, Math.min(s.ids.length - 1, s.active));
     s.ids.forEach(function (id, i) {
@@ -171,6 +185,9 @@
     var n = s.ids.length, html = '';
     for (var i = 0; i < n; i++) html += '<i' + (i === s.active ? ' class="on"' : '') + '></i>';
     s.dots.innerHTML = n > 1 ? html : '';
+    // Ueber Videos (Deck.clear) bleibt nichts liegen: eingebettete Player starten sonst nicht
+    var front = tiles[s.ids[s.active]];
+    s.dots.classList.toggle('away', !!(front && front.clear));
     if (flash && n > 1) {
       s.dots.classList.add('show');
       clearTimeout(s.dotsTimer);
@@ -190,6 +207,7 @@
     slot.hlTimer = setTimeout(function () { slot.classList.remove('hl'); }, 1600);
   }
 
+  /** Naechstes/voriges Widget im Stapel zeigen. */
   function switchStack(aid, dir) {
     var s = slots[aid];
     if (!s || s.ids.length < 2 || overview.isOpen()) return;
@@ -206,12 +224,7 @@
       }
       return;
     }
-    s.active = target;
-    layoutSlot(s, true);
-    // Browserfenster (YouTube) waehrend der Animation ausblenden, danach neu platzieren
-    syncBrowsers(true);
-    clearTimeout(browserTimer);
-    browserTimer = setTimeout(function () { syncBrowsers(); }, 420);
+    showInStack(s, target);
   }
 
   function slotAt(x, y) {
@@ -386,6 +399,7 @@
     if (d.type === 'deck:ready') sendSettings(tiles[id]);
     else if (d.type === 'deck:swipe') goTo(page + (d.dir > 0 ? 1 : -1));
     else if (d.type === 'deck:vswipe' && !tiles[id].inactive) switchStack(tiles[id].slot, d.dir > 0 ? 1 : -1);
+    else if (d.type === 'deck:attention') { if (d.on) attention.show(id); else attention.done(id); }
     else if (d.type === 'deck:clear') { tiles[id].clear = !!d.on; render(); }
     else if (d.type === 'deck:request' && d.request && d.request.type === 'browser') { tiles[id].browser = d.request; syncBrowsers(); }
     else if (d.type === 'deck:request' && d.request && d.request.type === 'tapZones') { tiles[id].tapZones = d.request.zones || []; syncZones(); }
@@ -417,7 +431,12 @@
       } else if (d.type === 'vswipe') {
         // Vom Host erkannt (z. B. ueber dem Twitch-Video, das die Beruehrung selbst schluckt)
         var va = slotAt(Number(d.x) || 0, Number(d.y) || 0);
-        if (va) switchStack(va, d.dir > 0 ? 1 : -1);
+        if (!va) return;
+        // Zwei Finger: das Widget hat dabei selbst geblaettert -> dorthin zurueck, wo es vorher stand
+        // (auch am Ende des Stapels, wo kein Wechsel folgt; ohne Stapel blaettert es einfach weiter)
+        var touched = slots[va].ids.length > 1 && tiles[slots[va].ids[slots[va].active]];
+        switchStack(va, d.dir > 0 ? 1 : -1);
+        if (d.skipPages && touched) post(touched, { type: 'deck:undoScroll' });
       } else if (d.type === 'pinch') {
         // Zwei Finger zusammengezogen: Uebersicht aller Seiten; auseinander: zurueck (vom Host erkannt, RawTouch)
         if (d.dir < 0) overview.show(); else overview.hide();

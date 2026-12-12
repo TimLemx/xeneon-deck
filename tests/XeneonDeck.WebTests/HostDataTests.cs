@@ -117,6 +117,9 @@ internal static class HostDataTests
             await Task.Delay(800);
             var calText = await Eval(cal, "document.getElementById('list').textContent");
             Check(calText.Contains("Zahnarzt") && calText.Contains("Heute") && calText.Contains("Urlaub"), "Kalender: Termine vom Host in der Liste", calText.Length > 200 ? calText[..200] : calText);
+            var allDay = await Eval(cal, "(() => { const e = [...document.querySelectorAll('#list .ev')].find(e => e.textContent.includes('Geburtstag')); return !e.querySelector('.t') + '|' + e.querySelector('small').textContent; })()");
+            Check(allDay == "true|ganztägig", "Kalender: ganztägig steht unter dem Titel statt in der Zeitspalte", allDay);
+            Check(await Eval(cal, "String([...document.querySelectorAll('#list .t')].every(t => t.scrollWidth <= t.clientWidth))") == "true", "Kalender: Uhrzeiten passen in ihre Spalte");
             Check(!(await Eval(cal, "document.body.textContent")).Contains("Feiertag"), "Kalender: im Widget ausgeblendeter Kalender fehlt");
             Check(await Eval(cal, "document.body.classList.contains('wide') + '/' + (document.getElementById('month').parentNode.id)") == "true/pgMain", "Kalender: breite Kachel zeigt den Monat neben der Liste");
             await cal.ExecuteScriptAsync("[...document.querySelectorAll('#list .ev')].find(e => e.textContent.includes('Zahnarzt')).click()");

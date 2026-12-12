@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   /** Version der Widget-API. Muss zu WidgetCatalog.ApiVersion (C#) passen. */
-  var API_VERSION = 3;
+  var API_VERSION = 4;
   // Nur mit der echten Shell sprechen: oberstes Fenster auf deck.xeneon.example. Bettet eine andere Seite
   // (z. B. ein fremdes Widget) dieses Widget ein, verhaelt es sich wie ohne App (Standardwerte, keine Anfragen).
   var SHELL_ORIGIN = 'https://deck.xeneon.example';
@@ -154,6 +154,10 @@
     clear: function (on) {
       toShell({ type: 'deck:clear', on: !!on });
     },
+    /** Alarm, der angetippt werden muss: holt die Kachel nach vorn (Seite, Stapel); false danach = zurueck. */
+    attention: function (on) {
+      toShell({ type: 'deck:attention', on: !!on });
+    },
     request: function (req) {
       toShell({ type: 'deck:request', request: req });
     },
@@ -206,6 +210,7 @@
       tapListeners.forEach(function (f) { try { f(d.id); } catch (x) { console.error(x); } });
       return;
     }
+    if (d && d.type === 'deck:undoScroll') { undoScroll(); return; }
     if (d && d.type === 'deck:host') {
       hostData = d.data || {};
       hostListeners.forEach(function (f) { try { f(hostData); } catch (x) { console.error(x); } });
@@ -217,6 +222,23 @@
     received = true;
     emit();
   });
+
+  // Wischen mit zwei Fingern wechselt den Stapel (erkennt der Host). Der Browser scrollt dabei das Widget mit,
+  // das laesst sich nicht verhindern. Deshalb die Stellung vom Beginn der Beruehrung merken und wiederherstellen.
+  var touchScroll = null;
+  function undoScroll() {
+    var saved = touchScroll;
+    touchScroll = null;
+    if (!saved || Date.now() - saved.t > 3000) return;
+    function reset() { saved.list.forEach(function (s) { s.el.scrollTo({ top: s.top, behavior: 'instant' }); }); }
+    // Die Finger liegen noch: solange nicht scrollbar, sonst liefe die Bewegung weiter
+    saved.list.forEach(function (s) { s.overflow = s.el.style.overflowY; s.el.style.overflowY = 'hidden'; });
+    reset();
+    setTimeout(function () {
+      saved.list.forEach(function (s) { s.el.style.overflowY = s.overflow; });
+      reset();
+    }, 800);
+  }
 
   // ---- Wischgeste fuer den Seitenwechsel ----
   if (inShell) {
@@ -249,6 +271,7 @@
     document.addEventListener('pointerdown', function (e) {
       // Zweiter Finger (z. B. Zusammenziehen fuer die Seitenuebersicht): keine Wischgeste
       if (!e.isPrimary) { sw = null; return; }
+      touchScroll = { t: Date.now(), list: scrollers(e.target).map(function (s) { return { el: s, top: s.scrollTop }; }) };
       var noswipe = e.target && e.target.closest && e.target.closest('[data-noswipe], input, textarea, select');
       sw = noswipe ? null : { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, captured: false,
         vNext: canLeave(e.target, 1), vPrev: canLeave(e.target, -1) };

@@ -51,9 +51,11 @@ body.paged .main, body.paged #pgMonth { padding-right: calc(var(--pad) + 14px); 
 }
 .ev:active { background: var(--deck-pressed); }
 .ev.running { background: color-mix(in srgb, var(--c) 20%, transparent); }
-.ev .t { flex: none; width: 5.2em; padding-left: 16px; display: flex; flex-direction: column; font-size: max(var(--deck-fs-min), 2.9cqmin); font-variant-numeric: tabular-nums; }
+/* Breite nach der Schrift der Uhrzeit (b), nicht nach der kleineren der Zeile */
+.ev .t { flex: none; width: max(16px + 2.9 * var(--deck-fs-value), 5.2em); padding-left: 16px; display: flex; flex-direction: column; font-size: max(var(--deck-fs-min), 2.9cqmin); font-variant-numeric: tabular-nums; }
 .ev .t b { font-weight: 600; font-size: max(var(--deck-fs-value), 1em); }
 .ev .t small { color: var(--muted); font-size: 1em; }
+.ev .x:first-child { padding-left: 16px; }
 .ev .x { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .ev .x b { font-size: max(var(--deck-fs-value), 3.6cqmin); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .ev .x small { flex-basis: 100%; color: var(--muted); font-size: max(var(--deck-fs-min), 2.8cqmin); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

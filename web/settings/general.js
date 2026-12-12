@@ -27,42 +27,42 @@
         card('cardScreen', 'Edge-Bildschirm',
           '<div class="row stack"><select id="gDisplay" aria-label="Edge-Bildschirm"><option value="auto"' + (c.display === 'auto' || !c.display ? ' selected' : '') +
             '>Automatisch (Bildschirm mit 2560×720)</option>' + screens + '</select></div>' +
-          '<div class="row"><label>Immer im Vordergrund<span class="sub">Andere Fenster verdecken das Edge nicht</span></label>' + switchHtml('id="gTop"', !!c.alwaysOnTop) + '</div>') +
+          '<div class="row"><label for="gTop">Immer im Vordergrund<span class="sub">Andere Fenster verdecken das Edge nicht</span></label>' + switchHtml('id="gTop"', !!c.alwaysOnTop) + '</div>') +
 
         card('', 'Maus und Touch',
-          '<div class="row"><label>Maus auf dem Edge sperren<span class="sub">Nur Touch bedient das Edge</span></label>' + switchHtml('id="gMouse"', c.blockMouse !== false) + '</div>' +
-          '<div class="row"><label>Maus-Knopf auf dem Edge<span class="sub">Hebt die Sperre per Touch auf</span></label>' + switchHtml('id="gMouseBtn"', c.mouseButton !== false) + '</div>' +
-          (c.mouseButton !== false ? '<div class="row"><label>Ecke des Knopfs</label><select id="gMouseCorner">' +
+          '<div class="row"><label for="gMouse">Maus auf dem Edge sperren<span class="sub">Nur Touch bedient das Edge</span></label>' + switchHtml('id="gMouse"', c.blockMouse !== false) + '</div>' +
+          '<div class="row"><label for="gMouseBtn">Maus-Knopf auf dem Edge<span class="sub">Hebt die Sperre per Touch auf</span></label>' + switchHtml('id="gMouseBtn"', c.mouseButton !== false) + '</div>' +
+          (c.mouseButton !== false ? '<div class="row"><label for="gMouseCorner">Ecke des Knopfs</label><select id="gMouseCorner">' +
             [['top-left', 'Oben links'], ['top-right', 'Oben rechts'], ['bottom-left', 'Unten links'], ['bottom-right', 'Unten rechts']].map(function (o) {
               return '<option value="' + o[0] + '"' + ((c.mouseButtonCorner || 'top-left') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
             }).join('') + '</select></div>' : '')) +
 
         card('', 'Hintergrund',
-          '<div class="row"><label>Quelle</label><select id="gBgMode">' +
+          '<div class="row"><label for="gBgMode">Quelle</label><select id="gBgMode">' +
             '<option value="wallpaper"' + (!bgColor ? ' selected' : '') + '>Windows-Hintergrund</option>' +
             '<option value="color"' + (bgColor ? ' selected' : '') + '>Farbe</option></select></div>' +
-          '<div class="row"><label>' + (bgColor ? 'Farbe' : 'Ersatzfarbe<span class="sub">Falls kein Hintergrundbild da ist</span>') + '</label>' +
+          '<div class="row"><label for="gBg">' + (bgColor ? 'Farbe' : 'Ersatzfarbe<span class="sub">Falls kein Hintergrundbild da ist</span>') + '</label>' +
             '<input type="color" id="gBg" value="' + esc(c.background || '#000000') + '"></div>' +
-          '<div class="row"><label>Abdunkeln</label>' + slider('gDim', 0, 90, 5, c.backgroundDim || 0, '%') + '</div>' +
-          '<div class="row"><label>Unschärfe</label>' + slider('gBlur', 0, 40, 2, c.backgroundBlur || 0, 'px') + '</div>') +
+          '<div class="row"><label for="gDim">Abdunkeln</label>' + slider('gDim', 0, 90, 5, c.backgroundDim || 0, '%') + '</div>' +
+          '<div class="row"><label for="gBlur">Unschärfe</label>' + slider('gBlur', 0, 40, 2, c.backgroundBlur || 0, 'px') + '</div>') +
 
         card('', 'Kacheln',
-          '<div class="row"><label>Abstand</label>' + slider('gGap', 0, 48, 2, c.gap || 0, 'px') + '</div>' +
-          '<div class="row"><label>Eckenradius</label>' + slider('gRadius', 0, 60, 2, c.radius || 0, 'px') + '</div>' +
+          '<div class="row"><label for="gGap">Abstand</label>' + slider('gGap', 0, 48, 2, c.gap || 0, 'px') + '</div>' +
+          '<div class="row"><label for="gRadius">Eckenradius</label>' + slider('gRadius', 0, 60, 2, c.radius || 0, 'px') + '</div>' +
           accentRows(c)) +
 
         card('cardOwn', 'Eigene Widgets', renderOwnWidgets()) +
 
         card('', 'Windows',
-          '<div class="row"><label>Mit Windows starten</label>' + switchHtml('id="gAuto"', S.autostart) + '</div>' +
-          '<div class="row"><label>Taskleiste auf allen Bildschirmen<span class="sub">Aus: nur auf dem Hauptbildschirm' +
+          '<div class="row"><label for="gAuto">Mit Windows starten</label>' + switchHtml('id="gAuto"', S.autostart) + '</div>' +
+          '<div class="row"><label for="gTaskbar">Taskleiste auf allen Bildschirmen<span class="sub">Aus: nur auf dem Hauptbildschirm' +
             (tb === null ? ' (jetzt: Windows-Standard)' : '') + '</span></label>' + switchHtml('id="gTaskbar"', tb !== false) + '</div>') +
 
         card('cardUpdate', 'Updates', renderUpdate(c)) +
 
         (S.extensions.length ? card('', 'Browser-Erweiterungen',
           S.extensions.map(function (x) {
-            return '<div class="row"><label>' + esc(x.name) + '</label>' +
+            return '<div class="row"><span class="lbl">' + esc(x.name) + '</span>' +
               (x.hasOptions ? '<button class="btn small" data-ext="' + esc(x.id) + '">Einstellungen</button>' : '') + '</div>';
           }).join('')) : '') +
 
@@ -84,13 +84,13 @@
     /** Einheitliche Akzentfarbe: gilt fuer jedes Widget mit accentColor, das keine eigene Farbe hat. */
     function accentRows(c) {
       var on = !!c.accentColor, own = ownAccentWidgets().length;
-      var h = '<div class="row"><label>Einheitliche Akzentfarbe<span class="sub">' +
+      var h = '<div class="row"><label for="gAccentOn">Einheitliche Akzentfarbe<span class="sub">' +
         (on ? 'Für alle Widgets ohne eigene Farbe' : 'Aus: jedes Widget nutzt seine Standardfarbe') + '</span></label>' +
         switchHtml('id="gAccentOn"', on) + '</div>';
       if (!on) return h;
-      h += '<div class="row"><label>Akzentfarbe</label><input type="color" id="gAccent" value="' + esc(c.accentColor) + '"></div>';
-      if (own) h += '<div class="row"><label>' + (own === 1 ? '1 Widget hat' : own + ' Widgets haben') + ' eine eigene Farbe' +
-        '<span class="sub">Ändern lässt sie sich in den Eigenschaften des Widgets</span></label>' +
+      h += '<div class="row"><label for="gAccent">Akzentfarbe</label><input type="color" id="gAccent" value="' + esc(c.accentColor) + '"></div>';
+      if (own) h += '<div class="row"><span class="lbl">' + (own === 1 ? '1 Widget hat' : own + ' Widgets haben') + ' eine eigene Farbe' +
+        '<span class="sub">Ändern lässt sie sich in den Eigenschaften des Widgets</span></span>' +
         '<button class="btn small" id="gAccentAll">Alle angleichen</button></div>';
       return h;
     }
@@ -99,14 +99,14 @@
     function renderOwnWidgets() {
       var h = '';
       S.widgetProblems.forEach(function (p) {
-        h += '<div class="row problem"><label>' + esc(p.name) + ' <em class="tag warn">nicht geladen</em>' +
-          '<span class="sub">' + esc(p.reason) + '</span></label></div>';
+        h += '<div class="row problem"><span class="lbl">' + esc(p.name) + ' <em class="tag warn">nicht geladen</em>' +
+          '<span class="sub">' + esc(p.reason) + '</span></span></div>';
       });
       S.userWidgets.forEach(function (t) {
         var m = manifest(t) || {};
         var used = widgets().filter(function (w) { return w.type === t; }).length;
-        h += '<div class="row"><label>' + esc(m.name || t) +
-          '<span class="sub">' + (used ? used + (used === 1 ? ' Kachel' : ' Kacheln') : 'Nicht im Layout') + '</span></label>' +
+        h += '<div class="row"><span class="lbl">' + esc(m.name || t) +
+          '<span class="sub">' + (used ? used + (used === 1 ? ' Kachel' : ' Kacheln') : 'Nicht im Layout') + '</span></span>' +
           '<button class="btn small danger" data-remove-widget="' + esc(t) + '">Entfernen</button></div>';
       });
       if (!S.userWidgets.length && !S.widgetProblems.length)
@@ -124,10 +124,10 @@
     /** Version, Stand der Suche (UpdateService.Status), automatisch aktualisieren, Suchen/Installieren. */
     function renderUpdate(c) {
       var u = S.update || {}, off = u.busy ? ' disabled' : '';
-      var h = '<div class="row"><label>Version ' + esc(S.version) + '<span class="sub" id="gUpdText">' + esc(u.text || '') + '</span></label>' +
+      var h = '<div class="row"><span class="lbl">Version ' + esc(S.version) + '<span class="sub" id="gUpdText">' + esc(u.text || '') + '</span></span>' +
         (u.active ? '<button class="btn small" id="gUpdCheck"' + off + '>Jetzt suchen</button>' : '') + '</div>';
       if (!u.active) return h;
-      h += '<div class="row"><label>Automatisch aktualisieren<span class="sub">Neue Versionen von GitHub installieren und Xeneon Deck neu starten</span></label>' +
+      h += '<div class="row"><label for="gAutoUpd">Automatisch aktualisieren<span class="sub">Neue Versionen von GitHub installieren und Xeneon Deck neu starten</span></label>' +
         switchHtml('id="gAutoUpd"', c.autoUpdate !== false) + '</div>';
       if (u.latest) h += '<div class="actions"><button class="btn primary" id="gUpdInstall"' + off + '>Version ' + esc(u.latest) + ' installieren und neu starten</button></div>';
       return h;

@@ -72,7 +72,7 @@
         '</details>' +
         '<details><summary>Verbindungscode einfügen</summary>' +
           '<div class="help">Einen Verbindungscode (<code>SPW1.…</code>) aus einem anderen Spotify-Widget übernehmen:</div>' +
-          '<input type="text" id="spCode" placeholder="SPW1.…" spellcheck="false" value="">' +
+          '<input type="text" id="spCode" aria-label="Verbindungscode" placeholder="SPW1.…" spellcheck="false" value="">' +
         '</details>' +
       '</div>';
     },
@@ -327,12 +327,13 @@
           : '<button class="btn" id="calAdd">+ Kalender verbinden</button>' +
             (accounts.length ? '<button class="btn small" id="calSync"' + (st.syncing ? ' disabled' : '') + '>' + (st.syncing ? 'Gleiche ab …' : 'Jetzt abgleichen') + '</button>' : '')) +
         '<span class="sp-msg' + msgClass(cal) + '">' + esc(cal.msg) + '</span></div>';
+      if (cal.open) h += '</div>';   // .cal-form
       if (accounts.length) h += '<div class="help">Konten gelten für alle Kalender-Widgets. Die Haken bestimmen, was dieses Widget zeigt.</div>';
       return h + '</div>';
     },
     input: function (e, api) {
       var t = e.target;
-      if (t.id === 'calProv') { cal.provider = t.value; cal.url = ''; api.render(); return true; }
+      if (t.id === 'calProv') { cal.provider = t.value; cal.url = ''; cal.password = ''; api.render(); return true; }
       if (t.id === 'calName') { cal.name = t.value; return true; }
       if (t.id === 'calUrl') { cal.url = t.value; return true; }
       if (t.id === 'calUser') { cal.user = t.value; return true; }
