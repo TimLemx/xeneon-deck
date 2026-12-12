@@ -235,7 +235,7 @@ A widget with `"host": "sysmon"` and `"api": 2` receives `Deck.onHost(d => d.sys
 
 Right after starting, `{ starting: true }` arrives. There are no CPU temperatures: Windows only provides them through drivers that need admin rights.
 
-Readings need no admin rights and no extra drivers (`Integrations/Sysmon/`): CPU and GPU load come from the Windows performance counters like in Task Manager, NVIDIA values from NVML in the graphics driver. One reading costs about 8 ms. If no widget asks for values for 5 s, readings stop.
+Readings need no admin rights and no extra drivers (`Integrations/Sysmon/`): CPU and GPU load come from the Windows performance counters like in Task Manager, NVIDIA values from NVML in the graphics driver. With several GPUs, name and readings belong to the one with the most dedicated memory, so the graphics card and not the graphics unit of the CPU. One reading costs about 8 ms. If no widget asks for values for 5 s, readings stop.
 
 ### Calendar: data format
 

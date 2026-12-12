@@ -17,7 +17,8 @@ internal sealed partial class SystemSampler : IDisposable
     private readonly Pdh.Query.Counter? _cpuUtil, _cpuPerf, _cpuFreq, _gpu3d, _gpuMem;
     private readonly Nvml? _nvml;
     private readonly string _cpuName = CpuName();
-    private readonly string? _gpuName = GpuName();
+    private IReadOnlyList<GpuAdapter> _adapters = [];
+    private HashSet<string> _luids = [];   // Grafikeinheiten der letzten Messung
     private long _netDown = -1, _netUp = -1, _netTicks;
     private JsonArray? _disks;
     private int _diskAge;
@@ -101,47 +102,23 @@ internal sealed partial class SystemSampler : IDisposable
         // NVIDIA: alles aus dem Treiber
         if (_nvml?.Read() is { } nv) return nv;
 
-        // Sonst: Last und belegter Speicher wie im Task-Manager, je Grafikkarte (LUID); die Karte mit dem meisten
-        // belegten Speicher gilt als die eigentliche (integrierte Grafik belegt kaum dedizierten Speicher).
+        // Sonst: Last und belegter Speicher wie im Task-Manager, je Grafikeinheit (LUID)
         var mem = _gpuMem?.Values();
         if (mem == null || mem.Count == 0) return null;
         var byLuid = mem.GroupBy(kv => Luid().Match(kv.Key).Value).Where(g => g.Key.Length > 0)
-            .ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value));
-        // Nur virtuelle Adapter (VM, Remotedesktop, "Microsoft Basic Display") belegen keinen dedizierten Speicher:
-        // dann keine GPU melden, statt einer leeren Anzeige
-        if (byLuid.Count == 0 || byLuid.Values.Max() <= 0) return null;
-        var main = byLuid.MaxBy(kv => kv.Value).Key;
-        var load = (_gpu3d?.Values() ?? []).Where(kv => kv.Key.Contains(main, StringComparison.OrdinalIgnoreCase)).Sum(kv => kv.Value);
-        var o = new JsonObject { ["load"] = Pct(load), ["memUsed"] = (long)byLuid[main] };
-        if (_gpuName != null) o["name"] = _gpuName;
+            .ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value), StringComparer.OrdinalIgnoreCase);
+        // Nach einem Treiber-Neustart oder Kartenwechsel gelten neue LUIDs: dann die Liste neu holen
+        if (!_luids.SetEquals(byLuid.Keys))
+        {
+            _luids = [.. byLuid.Keys];
+            _adapters = GpuAdapters.List();
+        }
+        if (GpuAdapters.Pick(_adapters, byLuid) is not { } main) return null;
+        var load = (_gpu3d?.Values() ?? []).Where(kv => kv.Key.Contains(main.Luid, StringComparison.OrdinalIgnoreCase)).Sum(kv => kv.Value);
+        var o = new JsonObject { ["load"] = Pct(load), ["memUsed"] = (long)byLuid[main.Luid] };
+        if (main.Name != null) o["name"] = main.Name;
         return o;
     }
-
-    private static string? GpuName()
-    {
-        // Grafikkarte des Hauptbildschirms
-        var dd = new DISPLAY_DEVICE { cb = Marshal.SizeOf<DISPLAY_DEVICE>() };
-        for (uint i = 0; EnumDisplayDevices(null, i, ref dd, 0); i++)
-        {
-            if ((dd.StateFlags & 0x4) != 0) return dd.DeviceString.Trim();   // DISPLAY_DEVICE_PRIMARY_DEVICE
-            dd.cb = Marshal.SizeOf<DISPLAY_DEVICE>();
-        }
-        return null;
-    }
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct DISPLAY_DEVICE
-    {
-        public int cb;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString;
-        public int StateFlags;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
-    }
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern bool EnumDisplayDevices(string? device, uint index, ref DISPLAY_DEVICE dd, uint flags);
 
     // ---------------------------------------------------------------- Arbeitsspeicher
 

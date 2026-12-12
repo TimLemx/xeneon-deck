@@ -128,7 +128,7 @@ One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.E
 | `StreamDeck/StreamDeckDock.cs` | Find the Virtual Stream Deck and put it into its tile |
 | `Window/WindowDock.cs` | Dock any window into a tile |
 | `Sysmon/SystemMonitor.cs` | Readings for the system monitor, only measures while a widget asks |
-| `Sysmon/SystemSampler.cs`, `Pdh.cs`, `Nvml.cs` | One reading (CPU, RAM, GPU, network); Windows performance counters (PDH); NVIDIA (NVML) |
+| `Sysmon/SystemSampler.cs`, `Pdh.cs`, `Nvml.cs`, `GpuAdapters.cs` | One reading (CPU, RAM, GPU, network); Windows performance counters (PDH); NVIDIA (NVML); list of GPUs (DXGI) and which one is shown |
 | `Calendar/CalendarService.cs` | Calendar accounts (encrypted in `calendar.json`), sync on request of the widgets, state for widgets (events only) and settings (without secrets) |
 | `Calendar/CalDavClient.cs` | CalDAV client (find calendars, events in a time range) and ICS download; https only, credentials only to the same domain |
 | `Calendar/ICalendar.cs` | Parse iCalendar, time zones, expand recurrences (RRULE, EXDATE, RECURRENCE-ID) |
