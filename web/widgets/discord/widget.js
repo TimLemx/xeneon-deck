@@ -11,7 +11,6 @@ import { renderMembers, refreshPop } from './members.js';
 Deck.onSettings(function () {
   document.documentElement.style.setProperty('--speak-color', Deck.get('speakColor', '#23a55a'));
   document.body.classList.toggle('no-names', !Deck.bool('showNames', true));
-  document.body.classList.toggle('no-leave', !Deck.bool('showLeave', true));
   resetHome();
   setView(currentView());
 });

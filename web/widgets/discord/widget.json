@@ -27,13 +27,6 @@
       "default": true
     },
     {
-      "group": "Discord",
-      "key": "showLeave",
-      "label": "Knopf „Auflegen“",
-      "type": "switch",
-      "default": true
-    },
-    {
       "group": "Aussehen",
       "key": "transparency",
       "label": "Transparenz",

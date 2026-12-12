@@ -207,6 +207,22 @@ internal static class DiscordTests
             Check(widgetRequests.Any(r => r["request"]?["cmd"]?.ToString() == "leave"), "Discord: Tipp auf Auflegen legt auf");
             Check(await Eval(dc, "String(!document.getElementById('btnLeave').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))") == "true",
                 "Widgets: langes Drücken öffnet kein Rechtsklickmenü (deck.js)");
+            // "Auflegen" ist im Sprachkanal immer da: nach geaenderter Akzentfarbe und trotz des frueheren Schalters "showLeave"
+            var inChannel = JsonNode.Parse("""{ "dc-1": { "discord": { "configured": true, "connected": true, "channel": { "id": "v2", "name": "Zocken", "guild": "Zweiter" }, "members": [], "home": { "voice": [] } } } }""")!;
+            var recolored = t.Config.DeepClone();
+            recolored["widgets"]!.AsArray().First(w => w!["id"]!.ToString() == "dc-1")!["settings"] = new JsonObject { ["accentColor"] = "#ffcc00", ["showLeave"] = false };
+            foreach (var config in new[] { t.Config, recolored })
+            {
+                core.PostWebMessageAsJson(new JsonObject
+                {
+                    ["type"] = "config", ["config"] = config.DeepClone(), ["manifests"] = t.Manifests.DeepClone(),
+                    ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 }, ["native"] = inChannel.DeepClone(),
+                }.ToJsonString());
+                await Task.Delay(500);
+            }
+            var leave = await Eval(dc, "(() => { const b = document.getElementById('btnLeave'), r = b.getBoundingClientRect(); return [getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim(), " +
+                "r.width >= 56 && r.height >= 56 && r.bottom <= innerHeight && r.right <= innerWidth, getComputedStyle(b).backgroundColor].join('|'); })()");
+            Check(leave == "#ffcc00|true|rgb(217, 54, 59)", "Discord: Auflegen ist im Sprachkanal immer sichtbar", leave);
             core.PostWebMessageAsJson("""{ "type": "native", "native": { "dc-1": { "discord": { "configured": true, "connected": true, "home": { "voice": [] } } } } }""");
             await dc.ExecuteScriptAsync("document.querySelector('.tab[data-view=home]').click()");
             await Task.Delay(400);

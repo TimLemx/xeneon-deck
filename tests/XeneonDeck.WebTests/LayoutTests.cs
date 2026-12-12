@@ -171,6 +171,25 @@ internal static class LayoutTests
         await Task.Delay(300);
         Check(t.SettingsMessages.Count(m => m["type"]?.ToString() == "saveConfig") == before, "Verlauf: Strg+Y im Zahlenfeld gehört dem Feld");
 
+        // Farben und Schalter: jeder Schritt zurueck nimmt genau eine Eigenschaft zurueck, die anderen bleiben
+        await core.ExecuteScriptAsync("document.querySelector('#items [data-id=dc-1]').click()");
+        async Task Prop(string key, string change)
+        {
+            await core.ExecuteScriptAsync($"(() => {{ const i = document.querySelector('#inspector [data-prop={key}]'); i.focus(); {change} i.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()");
+            await Task.Delay(150);
+        }
+        const string drag = "for (const c of ['#111111', '#222222', '#0b1526']) { i.value = c; i.dispatchEvent(new Event('input', { bubbles: true })); }";
+        async Task<string> Dc() => Widget(await Saved(t), "dc-1")?["settings"]?.ToJsonString() ?? "-";
+        await Prop("showNames", "i.checked = false;");
+        await Task.Delay(1100);   // sonst zaehlen beide Klicks als ein Schritt
+        await Prop("showNames", "i.checked = true;");
+        await Prop("textColor", drag);
+        await Prop("accentColor", drag);
+        var trail = await Dc();
+        for (var i = 0; i < 4; i++) { await Key(t, "z", Ctrl); trail += " " + await Dc(); }
+        Check(trail == """{"showNames":true,"textColor":"#0b1526","accentColor":"#0b1526"} {"showNames":true,"textColor":"#0b1526"} {"showNames":true} {"showNames":false} {}""",
+            "Verlauf: Farbe ziehen ist ein Schritt, Strg+Z nimmt je eine Eigenschaft zurück", trail);
+
         // Aendert der Host selbst etwas, darf der Verlauf das nicht ueberschreiben
         await core.ExecuteScriptAsync("document.querySelector('#preview [tabindex=\"0\"]').focus()");
         await Key(t, "ArrowLeft");
