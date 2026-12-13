@@ -38,6 +38,7 @@ internal sealed class HostState(ConfigStore config, EdgeDisplay edge, IReadOnlyL
             ["canvas"] = Canvas(),
             ["screens"] = EdgeDisplay.ScreensJson(),
             ["edgeScreen"] = edge.Screen?.DeviceName,
+            ["mouseHotkeyTaken"] = edge.MouseHotkeyTaken,
             ["autostart"] = SystemTweaks.Autostart,
             ["taskbarAllDisplays"] = SystemTweaks.TaskbarOnAllDisplays,
             ["devMode"] = AppStatus.DevMode,
@@ -66,6 +67,7 @@ internal sealed class HostState(ConfigStore config, EdgeDisplay edge, IReadOnlyL
         ["edgeScreen"] = edge.Screen?.DeviceName,
         ["canvas"] = Canvas(),
         ["blockMouse"] = config.BlockMouse,
+        ["mouseHotkeyTaken"] = edge.MouseHotkeyTaken,
         ["native"] = Native(forSettings: true),
     };
 

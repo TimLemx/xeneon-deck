@@ -333,6 +333,7 @@
         S.canvas = d.canvas || S.canvas;
         S.screens = d.screens || [];
         S.edgeScreen = d.edgeScreen;
+        S.mouseHotkeyTaken = !!d.mouseHotkeyTaken;
         S.autostart = !!d.autostart;
         S.taskbarAll = d.taskbarAllDisplays;
         S.devMode = !!d.devMode;
@@ -365,6 +366,10 @@
         S.canvas = cv;
         if (canvasChanged && !preview.dragging()) renderPreview();
         renderStatus();
+        if (S.config && S.mouseHotkeyTaken !== !!d.mouseHotkeyTaken) {
+          S.mouseHotkeyTaken = !!d.mouseHotkeyTaken;
+          general.render();
+        }
       } else if (d.type === 'update') {
         S.update = d.update || null;
         renderStatus();

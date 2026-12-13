@@ -6,7 +6,7 @@ using XeneonDeck.Widgets;
 namespace XeneonDeck.Edge;
 
 /// <summary>
-/// Alles, was am Edge-Bildschirm haengt: Bildschirm finden, Edge-Fenster, Maus-Sperre, Mausknopf, Wischen ueber
+/// Alles, was am Edge-Bildschirm haengt: Bildschirm finden, Edge-Fenster, Maus-Sperre, Mausknopf und Tastenkuerzel dafuer, Wischen ueber
 /// fremden Fenstern (RawTouch), Hintergrundbild, sichtbare Seite und die Lage der Kacheln fuer die Integrationen.
 /// </summary>
 internal sealed class EdgeDisplay : IDisposable
@@ -14,6 +14,7 @@ internal sealed class EdgeDisplay : IDisposable
     private readonly ConfigStore _config;
     private readonly MouseGuard _guard = new();
     private readonly MouseButton _mouseButton = new();
+    private readonly GlobalHotkey _mouseHotkey = new();
     private readonly RawTouch? _touch;
     private readonly System.Windows.Forms.Timer _wallpaperTimer;
     private IReadOnlyList<IHostIntegration> _integrations = [];
@@ -26,7 +27,8 @@ internal sealed class EdgeDisplay : IDisposable
     {
         _config = config;
         _guard.Start();
-        _mouseButton.Toggled += () => MouseButtonToggled?.Invoke();
+        _mouseButton.Toggled += () => MouseToggleRequested?.Invoke();
+        _mouseHotkey.Pressed += () => MouseToggleRequested?.Invoke();
         // Gesten ueber fremden Fenstern (Stream Deck, Twitch-Video) und ueber mehrere Widgets hinweg systemweit erkennen
         try
         {
@@ -58,8 +60,11 @@ internal sealed class EdgeDisplay : IDisposable
     public bool Overview { get; private set; }
     public JsonObject? Wallpaper { get; private set; }
 
-    /// <summary>Mausknopf in der Ecke angetippt.</summary>
-    public event Action? MouseButtonToggled;
+    /// <summary>Das eingestellte Tastenkuerzel ist nicht zu bekommen (meist von einem anderen Programm belegt).</summary>
+    public bool MouseHotkeyTaken { get; private set; }
+
+    /// <summary>Mausknopf in der Ecke angetippt oder Tastenkuerzel gedrueckt.</summary>
+    public event Action? MouseToggleRequested;
 
     /// <summary>Hintergrundbild hat sich geaendert (Diashow, neues Bild).</summary>
     public event Action? WallpaperChanged;
@@ -95,6 +100,8 @@ internal sealed class EdgeDisplay : IDisposable
     public void Apply()
     {
         Screen = FindScreen();
+        // Ohne Edge gibt es nichts umzuschalten: Kuerzel anderen Programmen lassen
+        MouseHotkeyTaken = !_mouseHotkey.Set(Screen == null ? "" : _config.MouseHotkey);
         if (Screen == null)
         {
             Window.Place(Rectangle.Empty, false);
@@ -220,6 +227,7 @@ internal sealed class EdgeDisplay : IDisposable
     {
         _wallpaperTimer.Dispose();
         _mouseButton.Dispose();
+        _mouseHotkey.Dispose();
         _touch?.Dispose();
         _guard.Dispose();
         Window.Close();

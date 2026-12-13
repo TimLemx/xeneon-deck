@@ -13,6 +13,7 @@
     var S = {
       config: null, manifests: {}, canvas: { width: 2560, height: 720 }, screens: [], edgeScreen: null,
       autostart: false, taskbarAll: null, devMode: false,
+      mouseHotkeyTaken: false,   // eingestelltes Tastenkuerzel ist von einem anderen Programm belegt
       integrations: {},     // feste Angaben der Host-Integrationen (IHostIntegration.AddSettingsInfo)
       sel: null,            // Id des gewaehlten Widgets
       saveTimer: null, savePending: false,

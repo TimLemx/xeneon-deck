@@ -26,6 +26,9 @@ internal sealed class ConfigStore
     public bool MouseButton => Root["mouseButton"].Bool(true);
     public string? MouseButtonCorner => Root["mouseButtonCorner"].Str();
 
+    /// <summary>Tastenkuerzel zum Umschalten der Maus-Sperre (Format: <see cref="GlobalHotkey.TryParse"/>), leer = aus.</summary>
+    public string MouseHotkey => Root["mouseHotkey"].Str() ?? "Ctrl+Alt+D";
+
     /// <summary>Neue Versionen von GitHub selbst installieren (Standard an).</summary>
     public bool AutoUpdate => Root["autoUpdate"].Bool(true);
 
@@ -133,6 +136,7 @@ internal sealed class ConfigStore
         o["pages"] = Math.Clamp(o["pages"].Int(1), 1, MaxPages);
         if (o["gap"] is not null) o["gap"] = Math.Clamp(o["gap"].Int(), 0, 200);
         if (o["grid"] is not null) o["grid"] = Math.Clamp(o["grid"].Int(80), 10, 720);
+        if (o["mouseHotkey"].Str() is not "" and var hotkey && !GlobalHotkey.TryParse(hotkey ?? "", out _, out _)) o.Remove("mouseHotkey");
 
         var widgets = new JsonArray();
         var ids = new HashSet<string>(StringComparer.Ordinal);

@@ -4,7 +4,7 @@ A custom widget dashboard for the Corsair Xeneon Edge that does not need iCUE. A
 
 > The user interface and the code comments are German only for now.
 
-- **Touch only:** The real mouse is kept off the Edge and slides along its border. Touch and pen work normally.
+- **Touch only:** The real mouse is kept off the Edge and slides along its border. Touch and pen work normally. The round button in a corner of the Edge or **Ctrl+Alt+D** (also from inside a game) lets mouse and keyboard onto the Edge and locks them again; the general settings change the shortcut or turn it off.
 - **No focus stealing:** Tapping does not activate the window. Games and apps on the main monitor stay in the foreground.
 - **Virtual Stream Deck as a widget:** The app finds the Virtual Stream Deck window (Elgato app), moves it into its tile and stops it from taking focus when tapped.
 - **Windows wallpaper:** By default the Edge's desktop wallpaper is the background, with dimming and blur. Every widget has a "transparency" slider and a glass effect.

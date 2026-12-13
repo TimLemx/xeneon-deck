@@ -10,6 +10,8 @@
     var S = api.S, $ = api.$, esc = api.esc, send = api.send, save = api.save, widgets = api.widgets,
       manifest = api.manifest, switchHtml = api.switchHtml;
     var general = $('general');
+    var HOTKEY = 'Ctrl+Alt+D';   // Standard wie ConfigStore.MouseHotkey
+    var recording = false;       // Knopf des Tastenkuerzels wartet auf die neue Kombination
 
     function renderGeneral() {
       var c = S.config;
@@ -35,7 +37,8 @@
           (c.mouseButton !== false ? '<div class="row"><label for="gMouseCorner">Ecke des Knopfs</label><select id="gMouseCorner">' +
             [['top-left', 'Oben links'], ['top-right', 'Oben rechts'], ['bottom-left', 'Unten links'], ['bottom-right', 'Unten rechts']].map(function (o) {
               return '<option value="' + o[0] + '"' + ((c.mouseButtonCorner || 'top-left') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-            }).join('') + '</select></div>' : '')) +
+            }).join('') + '</select></div>' : '') +
+          hotkeyRows()) +
 
         card('', 'Hintergrund',
           '<div class="row"><label for="gBgMode">Quelle</label><select id="gBgMode">' +
@@ -70,6 +73,63 @@
           '<p class="lead">Änderungen in web/ werden sofort geladen.</p>' +
           '<div class="actions"><button class="btn" id="gDevEdge">DevTools Edge</button><button class="btn" id="gDevSettings">DevTools Einstellungen</button></div>') : '');
     }
+
+    // ------------------------------------------------------------ Tastenkuerzel fuer die Maus-Sperre
+
+    function hotkeyText(combo) { return combo.replace('Ctrl', 'Strg').replace('Shift', 'Umschalt'); }
+
+    function hotkey() { return S.config.mouseHotkey === undefined ? HOTKEY : S.config.mouseHotkey; }
+    function hotkeyHint() { return S.mouseHotkeyTaken ? 'Von einem anderen Programm belegt, bitte eine andere wählen' : 'Zum Ändern anklicken'; }
+
+    function hotkeyRows() {
+      var combo = hotkey();
+      recording = false;
+      return '<div class="row"><label for="gHotkeyOn">Tastenkürzel<span class="sub">Gibt Maus und Tastatur auf dem Edge frei und sperrt sie wieder</span></label>' +
+        switchHtml('id="gHotkeyOn"', !!combo) + '</div>' +
+        (combo ? '<div class="row' + (S.mouseHotkeyTaken ? ' problem' : '') + '"><span class="lbl" id="gHotkeyLbl">Tastenkombination<span class="sub" id="gHotkeySub" role="status">' +
+          hotkeyHint() + '</span></span>' +
+          '<button class="btn small" id="gHotkey" aria-describedby="gHotkeyLbl">' + esc(hotkeyText(combo)) + '</button></div>' : '');
+    }
+
+    function startRecording() {
+      recording = true;
+      $('gHotkey').textContent = 'Tasten drücken…';
+      $('gHotkeySub').textContent = 'Esc bricht ab';
+    }
+
+    /** Ohne neu zu zeichnen: sonst ginge der Klick verloren, der die Aufnahme gerade beendet. */
+    function stopRecording() {
+      recording = false;
+      if (!$('gHotkey')) return;
+      $('gHotkey').textContent = hotkeyText(hotkey());
+      $('gHotkeySub').textContent = hotkeyHint();
+    }
+
+    /** Taste waehrend der Aufnahme: gueltige Kombination speichern, sonst sagen, was fehlt. Regeln wie GlobalHotkey.TryParse. */
+    function recordKey(e) {
+      if (e.key === 'Tab') return;   // weiter zum naechsten Feld, focusout bricht ab
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') { stopRecording(); return; }
+      if (/^(Control|Alt|AltGraph|Shift|Meta)$/.test(e.key)) return;
+      var altGr = e.getModifierState('AltGraph'), ctrl = e.ctrlKey || altGr, alt = e.altKey || altGr;
+      var k = e.keyCode;             // folgt der Tastaturbelegung, anders als e.code
+      var name = (k >= 65 && k <= 90) || (k >= 48 && k <= 57) ? String.fromCharCode(k) : k >= 112 && k <= 123 ? 'F' + (k - 111) : '';
+      var hint = !name || e.metaKey ? 'Nur Buchstaben, Ziffern und F1 bis F12'
+        : ctrl + alt + e.shiftKey < 2 ? 'Mindestens zwei von Strg, Alt und Umschalt dazu'
+        // Strg+Alt ist dasselbe wie AltGr: @ oder € liessen sich sonst nirgends mehr tippen
+        : ctrl && alt && e.key.length === 1 && name.length === 1 && !e.shiftKey && e.key.toUpperCase() !== name ? 'Damit tippst du „' + e.key + '“, bitte eine andere wählen'
+        : '';
+      if (hint) { $('gHotkeySub').textContent = hint; return; }
+      S.config.mouseHotkey = (ctrl ? 'Ctrl+' : '') + (alt ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + name;
+      S.mouseHotkeyTaken = false;    // meldet der Host nach dem Speichern neu
+      save(0);
+      renderGeneral();               // beendet auch die Aufnahme
+      $('gHotkey').focus();
+    }
+
+    general.addEventListener('keydown', function (e) { if (recording && e.target.id === 'gHotkey') recordKey(e); });
+    general.addEventListener('focusout', function (e) { if (recording && e.target.id === 'gHotkey') stopRecording(); });
 
     /** Widgets mit eigener Akzentfarbe (weichen von der einheitlichen ab). */
     function ownAccentWidgets() {
@@ -164,6 +224,10 @@
       else if (t.id === 'gMouse') { c.blockMouse = t.checked; save(0); }
       else if (t.id === 'gMouseBtn') { c.mouseButton = t.checked; save(0); renderGeneral(); }
       else if (t.id === 'gMouseCorner') { c.mouseButtonCorner = t.value; save(0); }
+      else if (t.id === 'gHotkeyOn') {
+        if (t.checked) delete c.mouseHotkey; else c.mouseHotkey = '';
+        save(0); renderGeneral();
+      }
       else if (t.id === 'gAccentOn') {
         if (t.checked) c.accentColor = '#7c9cff'; else delete c.accentColor;
         save(0); renderGeneral(); api.render();
@@ -189,6 +253,7 @@
       }
       var add = e.target.closest('[data-add-widget]');
       if (add) { S.widgetMsg = null; api.addWidget(add.dataset.addWidget); renderGeneral(); return; }
+      if (e.target.id === 'gHotkey') { if (!recording) startRecording(); return; }
       if (e.target.id === 'gAccentAll') {
         ownAccentWidgets().forEach(function (w) { delete w.settings.accentColor; });
         save(0); renderGeneral(); api.render();

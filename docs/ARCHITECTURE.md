@@ -92,12 +92,13 @@ One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.E
 | `AppStatus.cs` | `DevMode` and `Exiting`, set by `TrayApp`, read by windows and WebView2 setup |
 | `Json.cs` | Safe reads from `JsonNode` (`Str`, `Bool`, `Num`, `Int`, `Rect`) |
 | `FolderWatcher.cs` | Watch folders, report changes in batches (live reload, user widgets) |
+| `GlobalHotkey.cs` | One system-wide keyboard shortcut (`RegisterHotKey`) and the format it is stored in |
 | `Native.cs` | P/Invoke shared by several classes |
 | **`Config/`** | |
 | `ConfigStore.cs` | Load, normalize and save `config.json` (`Replace` with `rev` check, `Update` for host changes), helpers for reading widget settings (`Setting`, `TileOf`) |
 | `SecureStore.cs` | DPAPI encryption for tokens and secret settings |
 | **`Edge/`** | Everything on the Edge screen |
-| `EdgeDisplay.cs` | Finds the Edge screen and aligns everything on it: Edge window, mouse lock, mouse button, `RawTouch` gestures and their zones, wallpaper, current page, `EdgeLayout` for the integrations |
+| `EdgeDisplay.cs` | Finds the Edge screen and aligns everything on it: Edge window, mouse lock, mouse button and its hotkey, `RawTouch` gestures and their zones, wallpaper, current page, `EdgeLayout` for the integrations |
 | `EdgeWindow.cs` | Borderless window on the Edge: never activates, watchdog against Win+D and against a taskbar on top |
 | `Taskbars.cs` | Moves a taskbar on the Edge below the Edge window, judged by the actual window order |
 | `BrowserOverlay.cs` | Separate WebView2 on top of a tile (for YouTube) |
@@ -192,6 +193,7 @@ In a debug build `AppPaths.ResolveWebRoot` finds the `.sln` and uses the source 
   "display": "auto",            // or a device name, e.g. "\\\\.\\DISPLAY2"
   "blockMouse": true, "alwaysOnTop": false,
   "mouseButton": true, "mouseButtonCorner": "top-left",
+  "mouseHotkey": "Ctrl+Alt+D",  // toggles blockMouse system-wide; missing = this default, "" = off; format: GlobalHotkey.TryParse
   "backgroundMode": "wallpaper", "background": "#000000", "backgroundDim": 15, "backgroundBlur": 0,
   "gap": 12, "radius": 20, "grid": 80, "pages": 1,
   "autoUpdate": true,           // install new releases from GitHub on its own and restart (default on)
@@ -208,7 +210,7 @@ In a debug build `AppPaths.ResolveWebRoot` finds the `.sln` and uses the source 
 }
 ```
 
-`ConfigStore.Normalize` runs on every load: it drops widgets without `id`/`type` or with a duplicate `id`, keeps geometry as whole numbers (`page` 0–11, `w`/`h` at least 1) and clamps `pages` (1–12), `gap` (0–200) and `grid` (10–720).
+`ConfigStore.Normalize` runs on every load: it drops widgets without `id`/`type` or with a duplicate `id`, keeps geometry as whole numbers (`page` 0–11, `w`/`h` at least 1) and clamps `pages` (1–12), `gap` (0–200) and `grid` (10–720). An invalid `mouseHotkey` is removed, so the default applies.
 
 Secret widget settings (properties with `"secret": true` and of type `spotify`) are stored encrypted in the file as `"dpapi:…"`. `ConfigStore` decrypts them on load. In memory and in the messages to the shell and the settings they are plain text.
 
@@ -254,7 +256,7 @@ Settings → host: `ready`, `saveConfig`, `setAutostart`, `setTaskbarAllDisplays
 
 `saveConfig` carries `config` with the `rev` the page last received; if the host changed the configuration in between, the host discards it and sends `state` again.
 
-Host → settings: `state` (everything, plus `version`, `update`, `widgetFolder`, `userWidgets`, `widgetProblems` with a reason per widget that did not load, and `integrations` with fixed info per integration from `IHostIntegration.AddSettingsInfo`, e.g. `spotify.redirectUri`), `update` (`update`: `active`, `busy`, `text`, `latest`; the same object as in `state`), `widgetResult` (`ok`, `text`, `widgetType`, `updated`), `status` (only screen and state, without configuration), `native`, `spotifyResult`, `twitchProgress`, `twitchResult`, `discordResult`, `calendarResult` (`ok`, `text` or `error`).
+Host → settings: `state` (everything, plus `version`, `update`, `widgetFolder`, `userWidgets`, `widgetProblems` with a reason per widget that did not load, `mouseHotkeyTaken` if Windows refused the hotkey, usually because another program uses it, and `integrations` with fixed info per integration from `IHostIntegration.AddSettingsInfo`, e.g. `spotify.redirectUri`), `update` (`update`: `active`, `busy`, `text`, `latest`; the same object as in `state`), `widgetResult` (`ok`, `text`, `widgetType`, `updated`), `status` (only screen and state including `mouseHotkeyTaken`, without configuration), `native`, `spotifyResult`, `twitchProgress`, `twitchResult`, `discordResult`, `calendarResult` (`ok`, `text` or `error`).
 
 Settings messages that `TrayApp` does not know itself go to `IHostIntegration.HandleSettingsMessage` in turn. Replies such as `twitchResult` end up in `integrations.js` (`message`).
 

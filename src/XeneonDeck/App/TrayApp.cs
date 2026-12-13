@@ -50,7 +50,7 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
 
         _display = new EdgeDisplay(_config);
         _display.Window.MessageReceived += msg => HandleMessage(msg, fromSettings: false);
-        _display.MouseButtonToggled += ToggleMouseBlock;
+        _display.MouseToggleRequested += ToggleMouseBlock;
         _display.WallpaperChanged += PushToEdge;
 
         _integrations = HostIntegrations.Create(this);

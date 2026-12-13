@@ -101,6 +101,7 @@ internal static class SettingsTests
         await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"general\"]').click(); document.getElementById('gAccentOn').click(); document.querySelector('#tabs [data-view=layout]').click()");
         await Task.Delay(300);
         Check(settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["accentColor"] == null, "Allgemein: einheitliche Akzentfarbe ausschalten");
+        await HotkeyAsync(t);
         await core.ExecuteScriptAsync("document.getElementById('btnAdd').click()");
         var menu = await Eval(core, "document.getElementById('addList').innerHTML");
         Check(menu.Contains("class=\"tag\">eigenes") && menu.Contains("menu-note"), "„+ Widget“: eigenes markiert, Hinweis auf nicht geladene");
@@ -259,5 +260,49 @@ internal static class SettingsTests
         await Task.Delay(200);
         Check(await Eval(core, "String(!document.getElementById('gUpdCheck') && !document.getElementById('gAutoUpd'))") == "true",
             "Updates: beim Entwickeln nur der Hinweis, keine Knöpfe");
+    }
+
+    /// <summary>Allgemein: Tastenkuerzel fuer die Maus-Sperre aufnehmen, belegt, abschalten.</summary>
+    private static async Task HotkeyAsync(TestHost t)
+    {
+        var core = t.Core;
+        const string button = "document.getElementById('gHotkey')";
+        const string hint = "document.getElementById('gHotkeySub').textContent";
+        Task Press(string key, int code, string mods) => core.ExecuteScriptAsync(
+            $"{button}.dispatchEvent(new KeyboardEvent('keydown', {{ key: '{key}', keyCode: {code}, bubbles: true, cancelable: true, {mods} }}))");
+        JsonNode? Saved() => t.SettingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"];
+
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"general\"]').click()");
+        Check(await Eval(core, button + ".textContent") == "Strg+Alt+D", "Tastenkürzel: Standard ist Strg+Alt+D");
+
+        t.SettingsMessages.Clear();
+        await core.ExecuteScriptAsync($"{button}.focus(); {button}.click()");
+        await Press("c", 67, "ctrlKey: true");
+        Check((await Eval(core, hint)).StartsWith("Mindestens zwei"), "Tastenkürzel: Strg+C wird abgelehnt", await Eval(core, hint));
+        await Press("@", 81, "ctrlKey: true, altKey: true");
+        Check((await Eval(core, hint)).Contains("„@“"), "Tastenkürzel: AltGr-Zeichen wird abgelehnt", await Eval(core, hint));
+        await Press("Escape", 27, "ctrlKey: false");
+        await Task.Delay(200);
+        Check(await Eval(core, button + ".textContent") == "Strg+Alt+D" && Saved() == null, "Tastenkürzel: Esc bricht ab, ohne zu speichern");
+
+        await core.ExecuteScriptAsync(button + ".click()");
+        await Press("M", 77, "ctrlKey: true, shiftKey: true");
+        await Task.Delay(200);
+        Check(Saved()?["mouseHotkey"]?.ToString() == "Ctrl+Shift+M" && await Eval(core, button + ".textContent") == "Strg+Umschalt+M",
+            "Tastenkürzel: neue Kombination wird gespeichert", Saved()?["mouseHotkey"]?.ToString() ?? "");
+
+        core.PostWebMessageAsJson("""{ "type": "status", "mouseHotkeyTaken": true }""");
+        await Task.Delay(200);
+        Check((await Eval(core, hint)).Contains("belegt"), "Tastenkürzel: belegte Kombination wird gemeldet", await Eval(core, hint));
+        core.PostWebMessageAsJson("""{ "type": "status", "mouseHotkeyTaken": false }""");
+        await Task.Delay(200);
+
+        await core.ExecuteScriptAsync("document.getElementById('gHotkeyOn').click()");
+        await Task.Delay(200);
+        Check(Saved()?["mouseHotkey"]?.ToString() == "" && await Eval(core, $"String(!{button})") == "true", "Tastenkürzel: abschalten");
+        await core.ExecuteScriptAsync("document.getElementById('gHotkeyOn').click()");
+        await Task.Delay(200);
+        Check(Saved() is { } on && on["mouseHotkey"] == null && await Eval(core, button + ".textContent") == "Strg+Alt+D", "Tastenkürzel: wieder an mit dem Standard");
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=layout]').click()");
     }
 }
