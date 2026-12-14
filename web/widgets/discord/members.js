@@ -49,8 +49,9 @@ function layout() {
   r.setProperty('--nfs', Math.max(16, Math.min(26, best * .17)) + 'px');   // nie unter --deck-fs-min
   r.gridTemplateColumns = 'repeat(' + bestCols + ', ' + Math.floor(best * 1.25) + 'px)';
 }
-window.addEventListener('resize', layout);
-onView(layout);
+// Auch beim Wiedereinblenden: solange der Chat offen ist, hat die Flaeche keine Groesse und layout() kann nichts ausrechnen
+new ResizeObserver(layout).observe($('members'));
+onView(layout);   // neue Einstellungen (Namen an/aus)
 
 // ---- Lautstaerke pro Person (Teilnehmer antippen) ----
 $('members').addEventListener('click', function (e) {

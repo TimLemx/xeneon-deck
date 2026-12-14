@@ -223,6 +223,7 @@ internal static class DiscordTests
             var leave = await Eval(dc, "(() => { const b = document.getElementById('btnLeave'), r = b.getBoundingClientRect(); return [getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim(), " +
                 "r.width >= 56 && r.height >= 56 && r.bottom <= innerHeight && r.right <= innerWidth, getComputedStyle(b).backgroundColor].join('|'); })()");
             Check(leave == "#ffcc00|true|rgb(217, 54, 59)", "Discord: Auflegen ist im Sprachkanal immer sichtbar", leave);
+            await MembersAfterChatAsync(core, dc);
             core.PostWebMessageAsJson("""{ "type": "native", "native": { "dc-1": { "discord": { "configured": true, "connected": true, "home": { "voice": [] } } } } }""");
             await dc.ExecuteScriptAsync("document.querySelector('.tab[data-view=home]').click()");
             await Task.Delay(400);
@@ -230,5 +231,46 @@ internal static class DiscordTests
             Check(homeText.Contains("niemand in einem Sprachkanal"), "Discord-Startseite: Hinweis, wenn niemand im Sprachkanal ist", homeText);
         }
         else Check(false, "Discord: laeuft auf eigener Origin");
+    }
+
+    /// <summary>Kommt jemand dazu, waehrend der Chat die Teilnehmer verdeckt, muessen sie nach dem Schliessen trotzdem in die Flaeche passen.</summary>
+    private static async Task MembersAfterChatAsync(CoreWebView2 core, CoreWebView2Frame dc)
+    {
+        async Task State(int members, bool chat)
+        {
+            var list = new JsonArray();
+            for (var i = 1; i <= members; i++) list.Add(new JsonObject { ["id"] = "u" + i, ["name"] = "Person " + i });
+            core.PostWebMessageAsJson(new JsonObject
+            {
+                ["type"] = "native",
+                ["native"] = new JsonObject
+                {
+                    ["dc-1"] = new JsonObject
+                    {
+                        ["discord"] = new JsonObject
+                        {
+                            ["configured"] = true, ["connected"] = true, ["members"] = list,
+                            ["channel"] = new JsonObject { ["id"] = "v2", ["name"] = "Zocken", ["guild"] = "Zweiter" },
+                            ["chat"] = new JsonObject { ["open"] = chat, ["allowed"] = true, ["channelId"] = "v2", ["messages"] = new JsonArray() },
+                        },
+                    },
+                },
+            }.ToJsonString());
+            await Task.Delay(600);
+        }
+
+        core.PostWebMessageAsJson("""{ "type": "showPage", "index": 2 }""");   // unsichtbare Kacheln messen nicht nach
+        await Task.Delay(800);
+        await State(1, chat: false);
+        await State(1, chat: true);
+        await State(5, chat: true);
+        await State(5, chat: false);
+        var s = await Eval(dc, """
+            (() => { const b = document.getElementById('members'), p = b.getBoundingClientRect(), m = [...b.children].map(x => x.getBoundingClientRect());
+              return m.length + '|' + (new Set(m.map(r => Math.round(r.left))).size > 1) + '|' + m.every(r => r.top >= p.top - 1 && r.bottom <= p.bottom + 1 && r.left >= p.left - 1 && r.right <= p.right + 1); })()
+            """);
+        Check(s == "5|true|true", "Discord: Teilnehmer passen in die Fläche, auch wenn jemand bei offenem Chat dazukam", s);
+        core.PostWebMessageAsJson("""{ "type": "showPage", "index": 0 }""");
+        await Task.Delay(800);
     }
 }
