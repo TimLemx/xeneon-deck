@@ -32,8 +32,8 @@ body.paged .main, body.paged #pgMonth { padding-right: calc(var(--pad) + 14px); 
 .reload.busy svg { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* Eigener scrollbarer Bereich: scrollt zuerst, am Ende wechselt Wischen die Seite bzw. den Stapel (deck.js) */
-.list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; padding-bottom: 8px; }
+/* Scrollt zuerst, am Ende blaettert Wischen weiter. Kein overscroll-behavior: contain, das sperrt Deck.pager (docs/WIDGETS.md#pages-inside-a-widget) */
+.list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding-bottom: 8px; }
 .list::-webkit-scrollbar { display: none; }
 .day + .day { margin-top: max(10px, 2.6cqmin); }
 .day h3 {

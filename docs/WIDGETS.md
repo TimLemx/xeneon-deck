@@ -144,6 +144,8 @@ Values are stored in `%APPDATA%\XeneonDeck\config.json`. Set `"secret": true` fo
 | `dots` | Your own element for the dots. Default: created next to `el`. |
 | `idleMs` | Idle time before jumping back, default `45000`, `0` = never |
 
+A scrollable list inside a page scrolls first and hands the swipe to the pager at its end. Do not give it `overscroll-behavior: contain` (or `none`): the pager then only reacts beside the list.
+
 Returns `{ update(), show(i) }`. Call `update()` after every change to the pages. Examples: `web/widgets/sysmon/widget.js`, `web/widgets/weather/widget.js`. Needs `"api": 2`.
 
 ### Requests to shell and host

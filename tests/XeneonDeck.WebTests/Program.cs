@@ -74,6 +74,7 @@ internal static class Program
         await DiscordTests.RunAsync(t);
         await IsolationTests.RunAsync(t);
         await StackTests.RunAsync(t);
+        await PagerTests.RunAsync(t);
         await SettingsTests.RunAsync(t);
         await LayoutTests.RunAsync(t);
     }
