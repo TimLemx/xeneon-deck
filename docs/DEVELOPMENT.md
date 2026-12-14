@@ -54,6 +54,8 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 
 `.github/workflows/release.yml` runs the checks, builds the ZIP and creates the GitHub release. The version comes from the tag. The ZIP holds only what users need: the self-contained single-file `XeneonDeck.exe` (no .NET needed), the `web/` folder and `README.md`.
 
+Afterwards the workflow deletes all but the 3 newest releases including their ZIP. The tags stay, so every old version can still be built from source.
+
 Installed copies pick up the release on their own ([Updates](ARCHITECTURE.md#updates)). They rely on the asset name `XeneonDeck-X.Y.Z-win-x64.zip`, the `XeneonDeck` folder inside it and a plain tag `vX.Y.Z`; change these only together with `GitHubRelease` and `UpdatePackage`. Local builds are version `0.0.0` and never update themselves.
 
 To try an update before announcing it: start the previous release from an unpacked folder, publish the new tag, then click **Allgemein → Updates → Jetzt suchen**. The log (`%LOCALAPPDATA%\XeneonDeck\log.txt`) shows every step.

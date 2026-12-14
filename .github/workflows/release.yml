@@ -70,3 +70,19 @@ jobs:
         run: >
           gh release create "${{ github.ref_name }}" "XeneonDeck-${{ steps.version.outputs.version }}-win-x64.zip"
           --title "Xeneon Deck ${{ steps.version.outputs.version }}" --generate-notes
+
+      # Erst nach dem Anlegen: scheitert der Build, bleibt alles, wie es war. Die Tags bleiben erhalten.
+      - name: Alte Releases loeschen (die neuesten 3 bleiben)
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $json = gh release list --limit 100 --exclude-drafts --json tagName,publishedAt
+          if ($LASTEXITCODE) { throw 'Releases lassen sich nicht auflisten' }
+          $old = $json | ConvertFrom-Json | Sort-Object { [datetime]$_.publishedAt } -Descending | Select-Object -Skip 3
+          foreach ($r in $old) {
+            Write-Host "Loesche Release $($r.tagName)"
+            gh release delete $r.tagName --yes
+            if ($LASTEXITCODE) { throw "Release $($r.tagName) laesst sich nicht loeschen" }
+          }
