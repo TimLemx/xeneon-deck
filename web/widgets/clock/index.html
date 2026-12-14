@@ -83,12 +83,36 @@
           </div>
         </div>
       </div>
+
+      <!-- Zeit eintippen (keypad.js), liegt ueber der Timer-Seite -->
+      <div class="tpad" id="tPad">
+        <div class="tpad-head">
+          <div class="tpad-time">00:00</div>
+          <button class="tbtn tpad-cancel" type="button" aria-label="Abbrechen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <div class="tpad-keys">
+          <button class="tbtn" type="button" data-key="1">1</button>
+          <button class="tbtn" type="button" data-key="2">2</button>
+          <button class="tbtn" type="button" data-key="3">3</button>
+          <button class="tbtn" type="button" data-key="4">4</button>
+          <button class="tbtn" type="button" data-key="5">5</button>
+          <button class="tbtn" type="button" data-key="6">6</button>
+          <button class="tbtn" type="button" data-key="7">7</button>
+          <button class="tbtn" type="button" data-key="8">8</button>
+          <button class="tbtn" type="button" data-key="9">9</button>
+          <button class="tbtn" type="button" data-key="back" aria-label="Letzte Ziffer löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h11v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5"/></svg></button>
+          <button class="tbtn" type="button" data-key="0">0</button>
+          <button class="tbtn primary" type="button" data-key="start" aria-label="Starten"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.5v13l10.5-6.5z"/></svg></button>
+        </div>
+      </div>
     </section>
     </div>
 
     <div id="pdots"></div>
   </div>
 
-  <script src="widget.js"></script>
+  <script type="module" src="widget.js"></script>
 </body>
 </html>

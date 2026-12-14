@@ -74,6 +74,10 @@ Above the preview in the layout editor there is one tab per page and a tab to ad
 2. In the settings, enter the Client ID for the Twitch widget and tap the connect button. twitch.tv/activate opens in your default browser; confirm the code shown there.
 3. The token is stored encrypted in `%APPDATA%\XeneonDeck\twitch.json` and refreshed automatically. Widgets with `"auth": "twitch"` in their manifest receive it via `Deck.onHost(d => d.twitch)`.
 
+## Clock and timer
+
+Swipe up on the clock to get to the timer. Pick a preset, adjust it with the − and + buttons, or tap the time in the ring and type it in: digits move in from the right, so 1 3 0 is 1:30 and 1 0 0 0 0 is one hour. ▶ starts right away. While a timer runs, reset it first to type a new time. In very small tiles the presets and the keypad are left out. You choose the presets in the settings.
+
 ## Weather
 
 Data from [Open-Meteo](https://open-meteo.com), no account needed. Enter a city or postcode in the settings. The layout adapts to the tile: tall tiles stack everything, 16:9 tiles show now and 7 days on top with hours below, very wide tiles use three columns. What does not fit in a small tile moves to extra pages below (details, hourly forecast, 7 days), reachable by swiping up/down as described in [DESIGN.md](docs/DESIGN.md#paging).

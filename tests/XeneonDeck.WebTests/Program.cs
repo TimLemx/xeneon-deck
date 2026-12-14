@@ -75,6 +75,7 @@ internal static class Program
         await IsolationTests.RunAsync(t);
         await StackTests.RunAsync(t);
         await PagerTests.RunAsync(t);
+        await ClockTests.RunAsync(t);
         await SettingsTests.RunAsync(t);
         await LayoutTests.RunAsync(t);
     }

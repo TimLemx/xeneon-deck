@@ -304,7 +304,7 @@ body { -webkit-font-smoothing: antialiased; }
 
 .t-done .t-prog { stroke-dashoffset: 0 !important; animation: tpulse 1s ease-in-out infinite; }
 .t-done .ttime  { color: var(--accent-color); animation: tblink 1s steps(2, start) infinite; }
-.t-done .tdial  { cursor: pointer; }
+.tdial.tappable { cursor: pointer; }
 
 /* Bedienung */
 .tctrl {
@@ -364,6 +364,58 @@ body { -webkit-font-smoothing: antialiased; }
   stroke-linejoin: round;
 }
 .tbtn svg .fill { fill: currentColor; stroke: none; }
+
+/* Ziffernblock: Masse (--cols, --kw, --kh, --head-*, --time) rechnet keypad.js aus. Unsichtbar statt display: none,
+   damit er auch geschlossen messbar ist. */
+.tpad {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  padding: max(10px, 2.5cqmin) max(18px, 3cqmin);   /* seitlich Platz fuer die Punkte von Deck.pager */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--deck-gap);
+}
+.tpad.side { flex-direction: row; }
+.entering .tpad { visibility: visible; }
+.entering .tin { visibility: hidden; }
+.tpad-head {
+  flex: none;
+  width: var(--head-w);
+  height: var(--head-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--deck-gap);
+}
+.tpad.side .tpad-head { flex-direction: column; justify-content: center; }
+.tpad-time {
+  flex: 1;
+  text-align: center;
+  font-size: max(var(--deck-fs-value), var(--time, 0px));
+  line-height: 1;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tpad.side .tpad-time { flex: none; }
+.tpad-time.empty { color: var(--deck-muted); }
+.tpad-cancel { flex: none; width: var(--deck-touch); padding: 0; font-size: var(--deck-fs-value); }
+.tpad-keys {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), var(--kw, 1fr));
+  grid-auto-rows: var(--kh, auto);
+  gap: var(--deck-gap);
+}
+.tpad-keys .tbtn {
+  padding: 0;
+  border-radius: var(--deck-radius);
+  font-size: max(var(--deck-fs-value), calc(var(--kh, 0px) * .34));
+}
 
 /* Laufender Timer: Schnellwahl wuerde ihn verwerfen – erst nach Zuruecksetzen */
 .t-active:not(.t-done) .tpre { opacity: .35; pointer-events: none; }
