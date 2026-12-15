@@ -140,7 +140,9 @@ internal sealed class Notifications : IDisposable
                     try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); _fgIsDiscord = p.ProcessName.Equals("Discord", StringComparison.OrdinalIgnoreCase); }
                     catch { _fgIsDiscord = false; }
                 }
-                if (_fgIsDiscord)
+                // Minimiert bleibt Discord oft Vordergrundfenster (wenn kein anderes Fenster den Fokus nimmt),
+                // der Chat ist dann aber nicht zu sehen und Hinweise dazu sollen ankommen.
+                if (_fgIsDiscord && !Native.IsIconic(h) && Native.IsWindowVisible(h))
                 {
                     var sb = new StringBuilder(512);
                     Native.GetWindowText(h, sb, sb.Capacity);
