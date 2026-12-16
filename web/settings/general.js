@@ -51,7 +51,8 @@
 
         card('', 'Kacheln',
           '<div class="row"><label for="gGap">Abstand</label>' + slider('gGap', 0, 48, 2, c.gap || 0, 'px') + '</div>' +
-          '<div class="row"><label for="gRadius">Eckenradius</label>' + slider('gRadius', 0, 60, 2, c.radius || 0, 'px') + '</div>' +
+          '<div class="row"><label for="gRadius">Eckenradius<span class="sub">Für alle Kacheln ohne eigenen Wert</span></label>' + slider('gRadius', 0, 60, 2, c.radius || 0, 'px') + '</div>' +
+          ownRadiusRow() +
           accentRows(c)) +
 
         card('cardOwn', 'Eigene Widgets', renderOwnWidgets()) +
@@ -76,7 +77,7 @@
 
     // ------------------------------------------------------------ Tastenkuerzel fuer die Maus-Sperre
 
-    function hotkeyText(combo) { return combo.replace('Ctrl', 'Strg').replace('Shift', 'Umschalt'); }
+    var hotkeyText = DeckHotkey.text;
 
     function hotkey() { return S.config.mouseHotkey === undefined ? HOTKEY : S.config.mouseHotkey; }
     function hotkeyHint() { return S.mouseHotkeyTaken ? 'Von einem anderen Programm belegt, bitte eine andere wählen' : 'Zum Ändern anklicken'; }
@@ -105,23 +106,13 @@
       $('gHotkeySub').textContent = hotkeyHint();
     }
 
-    /** Taste waehrend der Aufnahme: gueltige Kombination speichern, sonst sagen, was fehlt. Regeln wie GlobalHotkey.TryParse. */
+    /** Taste waehrend der Aufnahme: gueltige Kombination speichern, sonst sagen, was fehlt (hotkey.js). */
     function recordKey(e) {
-      if (e.key === 'Tab') return;   // weiter zum naechsten Feld, focusout bricht ab
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key === 'Escape') { stopRecording(); return; }
-      if (/^(Control|Alt|AltGraph|Shift|Meta)$/.test(e.key)) return;
-      var altGr = e.getModifierState('AltGraph'), ctrl = e.ctrlKey || altGr, alt = e.altKey || altGr;
-      var k = e.keyCode;             // folgt der Tastaturbelegung, anders als e.code
-      var name = (k >= 65 && k <= 90) || (k >= 48 && k <= 57) ? String.fromCharCode(k) : k >= 112 && k <= 123 ? 'F' + (k - 111) : '';
-      var hint = !name || e.metaKey ? 'Nur Buchstaben, Ziffern und F1 bis F12'
-        : ctrl + alt + e.shiftKey < 2 ? 'Mindestens zwei von Strg, Alt und Umschalt dazu'
-        // Strg+Alt ist dasselbe wie AltGr: @ oder € liessen sich sonst nirgends mehr tippen
-        : ctrl && alt && e.key.length === 1 && name.length === 1 && !e.shiftKey && e.key.toUpperCase() !== name ? 'Damit tippst du „' + e.key + '“, bitte eine andere wählen'
-        : '';
-      if (hint) { $('gHotkeySub').textContent = hint; return; }
-      S.config.mouseHotkey = (ctrl ? 'Ctrl+' : '') + (alt ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + name;
+      var r = DeckHotkey.fromKey(e);   // Tab: weiter zum naechsten Feld, focusout bricht ab
+      if (!r) return;
+      if (r.cancel) { stopRecording(); return; }
+      if (r.hint) { $('gHotkeySub').textContent = r.hint; return; }
+      S.config.mouseHotkey = r.combo;
       S.mouseHotkeyTaken = false;    // meldet der Host nach dem Speichern neu
       save(0);
       renderGeneral();               // beendet auch die Aufnahme
@@ -130,6 +121,18 @@
 
     general.addEventListener('keydown', function (e) { if (recording && e.target.id === 'gHotkey') recordKey(e); });
     general.addEventListener('focusout', function (e) { if (recording && e.target.id === 'gHotkey') stopRecording(); });
+
+    /** Kacheln mit eigenem Eckenradius (gestapelte zaehlen nicht, sie folgen ihrem Anker). */
+    function ownRadiusWidgets() {
+      return widgets().filter(function (w) { return w.radius !== undefined && !api.stackAnchor(w); });
+    }
+
+    function ownRadiusRow() {
+      var own = ownRadiusWidgets().length;
+      return own ? '<div class="row"><span class="lbl">' + (own === 1 ? '1 Kachel hat' : own + ' Kacheln haben') + ' einen eigenen Eckenradius' +
+        '<span class="sub">Ändern lässt er sich in den Eigenschaften des Widgets</span></span>' +
+        '<button class="btn small" id="gRadiusAll">Alle angleichen</button></div>' : '';
+    }
 
     /** Widgets mit eigener Akzentfarbe (weichen von der einheitlichen ab). */
     function ownAccentWidgets() {
@@ -256,6 +259,11 @@
       if (e.target.id === 'gHotkey') { if (!recording) startRecording(); return; }
       if (e.target.id === 'gAccentAll') {
         ownAccentWidgets().forEach(function (w) { delete w.settings.accentColor; });
+        save(0); renderGeneral(); api.render();
+        return;
+      }
+      if (e.target.id === 'gRadiusAll') {
+        widgets().forEach(function (w) { delete w.radius; });
         save(0); renderGeneral(); api.render();
         return;
       }

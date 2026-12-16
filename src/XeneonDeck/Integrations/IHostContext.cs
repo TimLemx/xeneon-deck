@@ -25,4 +25,10 @@ internal interface IHostContext
     /// z. B. wenn die Kachel der Groesse eines angedockten Fensters folgt. Danach kommt ein neues Place.
     /// </summary>
     void MoveTile(string widgetId, Rectangle bounds);
+
+    /// <summary>
+    /// Eine Eigenschaft eines Widgets setzen (wie in den Einstellungen) und speichern, z. B. per Tastenkuerzel.
+    /// Edge und Einstellungen bekommen den neuen Stand, danach kommt ein neues Place.
+    /// </summary>
+    void SetWidgetSetting(string widgetId, string key, JsonNode? value);
 }

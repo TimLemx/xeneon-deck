@@ -17,7 +17,7 @@ internal static class HostIntegrations
         new DiscordIntegration(ctx),
         new SpotifyIntegration(ctx),
         new StreamDeckIntegration(ctx),
-        new WindowIntegration(),
+        new WindowIntegration(ctx),
         new SysmonIntegration(ctx),
         new CalendarIntegration(ctx),
     ];

@@ -101,6 +101,29 @@ internal static class SettingsTests
         await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"general\"]').click(); document.getElementById('gAccentOn').click(); document.querySelector('#tabs [data-view=layout]').click()");
         await Task.Delay(300);
         Check(settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["accentColor"] == null, "Allgemein: einheitliche Akzentfarbe ausschalten");
+
+        // Eckenradius: allgemein unter „Allgemein“, je Kachel eigener Wert oder „Einheitlich“
+        JsonNode? SavedClock() => settingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["widgets"]?.AsArray()
+            .First(w => w?["id"]?.ToString() == "clock-1");
+        await core.ExecuteScriptAsync("document.querySelector('#items [data-id=clock-1]')?.click()");
+        await Task.Delay(300);
+        const string clockRadius = "(() => { const i = document.getElementById('tileRadius'); return i.value + '|' + i.closest('.row').querySelector('label').textContent; })()";
+        Check(await Eval(core, clockRadius) == "0|EckenradiusEinheitlich (Allgemein)", "Widget: Eckenradius „Einheitlich“", await Eval(core, clockRadius));
+        settingsMessages.Clear();
+        await core.ExecuteScriptAsync("""
+            { const r = document.getElementById('tileRadius'); r.value = '4';
+              r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); }
+            """);
+        await Task.Delay(300);
+        Check(SavedClock()?["radius"]?.ToString() == "4" && await Eval(core, clockRadius) == "4|EckenradiusEigener Wert"
+            && await Eval(core, "document.querySelector('#preview [data-id=clock-1]').style.getPropertyValue('--pv-r') !== ''") == "true",
+            "Widget: eigener Eckenradius (gespeichert, Vorschau)", await Eval(core, clockRadius));
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=\"general\"]').click()");
+        Check((await Eval(core, "document.getElementById('general').textContent")).Contains("1 Kachel hat einen eigenen Eckenradius"), "Allgemein: Hinweis auf Kacheln mit eigenem Eckenradius");
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=layout]').click(); document.querySelector('#inspector [data-radius-reset]').click()");
+        await Task.Delay(300);
+        Check(SavedClock() is JsonObject c && !c.ContainsKey("radius") && await Eval(core, clockRadius) == "0|EckenradiusEinheitlich (Allgemein)",
+            "Widget: „Einheitlich“ entfernt den eigenen Eckenradius", SavedClock()?.ToJsonString() ?? "");
         await HotkeyAsync(t);
         await core.ExecuteScriptAsync("document.getElementById('btnAdd').click()");
         var menu = await Eval(core, "document.getElementById('addList').innerHTML");
@@ -196,6 +219,7 @@ internal static class SettingsTests
 
         await UpdatesAsync(t);
         await ContextMenuAsync(t);
+        await WidgetHotkeyAsync(t);
     }
 
     /// <summary>Rechtsklick auf ein Element: kompaktes Menue, Seiten und Stapelziele im Untermenue.</summary>
@@ -304,5 +328,41 @@ internal static class SettingsTests
         await Task.Delay(200);
         Check(Saved() is { } on && on["mouseHotkey"] == null && await Eval(core, button + ".textContent") == "Strg+Alt+D", "Tastenkürzel: wieder an mit dem Standard");
         await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=layout]').click()");
+    }
+
+    /// <summary>Eigenschafts-Typ hotkey (Fenster andocken: Kuerzel fuer die Leiste): aufnehmen, belegt melden, entfernen.</summary>
+    private static async Task WidgetHotkeyAsync(TestHost t)
+    {
+        var core = t.Core;
+        var cfg = t.Config.DeepClone();
+        cfg["widgets"]!.AsArray().Add(new JsonObject { ["id"] = "win-1", ["type"] = "window", ["x"] = 0, ["y"] = 0, ["w"] = 640, ["h"] = 720, ["settings"] = new JsonObject() });
+        core.PostWebMessageAsJson(SettingsState(cfg, t.Manifests).ToJsonString());
+        await Task.Delay(300);
+        await core.ExecuteScriptAsync("document.querySelector('#tabs [data-view=layout]').click(); document.querySelector('#items [data-id=\"win-1\"]')?.click()");
+        await Task.Delay(300);
+        const string row = "(() => { const b = document.querySelector('#inspector [data-hotkey=barHotkey]'); return b ? b.textContent + '|' + b.closest('.row').querySelector('.sub').textContent : 'fehlt'; })()";
+        Check(await Eval(core, row) == "Keins|Blendet die Leiste ein und aus, auch mitten im Spiel", "Fenster andocken: Tastenkürzel für die Leiste, noch keins", await Eval(core, row));
+
+        JsonNode? Saved() => t.SettingsMessages.LastOrDefault(m => m["type"]?.ToString() == "saveConfig")?["config"]?["widgets"]?.AsArray()
+            .FirstOrDefault(w => w?["id"]?.ToString() == "win-1")?["settings"];
+        t.SettingsMessages.Clear();
+        await core.ExecuteScriptAsync("""
+            { const b = document.querySelector('#inspector [data-hotkey=barHotkey]'); b.focus(); b.click();
+              b.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', keyCode: 67, ctrlKey: true, bubbles: true, cancelable: true })); }
+            """);
+        Check((await Eval(core, row)).Contains("Mindestens zwei"), "Fenster andocken: Kürzel nach den Regeln des Hosts", await Eval(core, row));
+        await core.ExecuteScriptAsync("document.querySelector('#inspector [data-hotkey=barHotkey]').dispatchEvent(new KeyboardEvent('keydown', { key: 'b', keyCode: 66, ctrlKey: true, altKey: true, bubbles: true, cancelable: true }))");
+        await Task.Delay(300);
+        Check(Saved()?["barHotkey"]?.ToString() == "Ctrl+Alt+B" && (await Eval(core, row)).StartsWith("Strg+Alt+B|")
+            && await Eval(core, "document.activeElement?.dataset.hotkey ?? ''") == "barHotkey",
+            "Fenster andocken: Kürzel aufgenommen und gespeichert", Saved()?.ToJsonString() ?? "");
+
+        core.PostWebMessageAsJson("""{ "type": "native", "native": { "win-1": { "window": { "docked": null, "hotkeysTaken": ["barHotkey"] } } } }""");
+        await Task.Delay(300);
+        Check((await Eval(core, row)).Contains("belegt"), "Fenster andocken: belegtes Kürzel wird gemeldet", await Eval(core, row));
+
+        await core.ExecuteScriptAsync("document.querySelector('#inspector [data-hotkey-clear=barHotkey]').click()");
+        await Task.Delay(300);
+        Check(Saved() is JsonObject s && !s.ContainsKey("barHotkey") && (await Eval(core, row)).StartsWith("Keins|"), "Fenster andocken: Kürzel entfernen", Saved()?.ToJsonString() ?? "");
     }
 }

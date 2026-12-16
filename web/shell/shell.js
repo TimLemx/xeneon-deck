@@ -241,6 +241,11 @@
     var k = scale();
     var gap = Math.max(0, Number(cfg.gap) || 0);
     var radius = Math.max(0, Number(cfg.radius) || 0);
+    // Eigener Eckenradius einer Kachel (am Anker, gilt fuer den ganzen Stapel), sonst der aus "Allgemein"
+    function radiusOf(a) {
+      var r = a.radius === undefined || a.radius === null || a.radius === '' ? NaN : Number(a.radius);
+      return isFinite(r) ? Math.max(0, r) : radius;
+    }
     background.render();
 
     var seen = {};
@@ -262,7 +267,7 @@
       ss.top = ((a.y || 0) + gap / 2) * k + 'px';
       ss.width = Math.max(0, (a.w || 0) - gap) * k + 'px';
       ss.height = Math.max(0, (a.h || 0) - gap) * k + 'px';
-      ss.borderRadius = radius * k + 'px';
+      ss.borderRadius = radiusOf(a) * k + 'px';
       ss.zIndex = String(a.z || 0);
       var prevActive = s.ids[s.active];
       s.ids = groups[aid];
@@ -283,8 +288,9 @@
       if (t.wrap.parentNode !== slots[aid].el) slots[aid].el.insertBefore(t.wrap, slots[aid].dots);
 
       var st = t.wrap.style;
-      st.borderRadius = radius * k + 'px';
-      t.radiusPx = Math.round(radius * k);
+      var r = radiusOf(anchorOf(w, byId));
+      st.borderRadius = r * k + 'px';
+      t.radiusPx = Math.round(r * k);
 
       // Glas: verwischt den Hintergrund hinter der Kachel (wirkt bei transparentem Widget)
       var glass = w.glass === undefined ? 24 : Math.max(0, Number(w.glass) || 0);

@@ -306,6 +306,14 @@ internal sealed class TrayApp : ApplicationContext, IHostContext
         PushStateToSettings();
     }
 
+    void IHostContext.SetWidgetSetting(string widgetId, string key, JsonNode? value)
+    {
+        if (_config.Widgets.FirstOrDefault(w => w["id"].Str() == widgetId) is not { } widget) return;
+        _config.Update(_ => widget["settings"]![key] = value?.DeepClone());
+        ApplyPlacement();
+        PushStateToSettings();
+    }
+
     /// <summary>Normales Fenster zum Anmelden (Twitch, Google/YouTube) im gemeinsamen WebView2-Profil.</summary>
     public void OpenWebLogin(string url, string title, string? cookieSite = null, string? cookieName = null)
     {

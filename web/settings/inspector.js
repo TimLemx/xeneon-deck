@@ -80,6 +80,8 @@
             '" step="' + (p.step || 1) + '" value="' + esc(shown) + '"><output>' + esc(shown) + esc(p.unit || '') + '</output></span></div>';
         case 'number':
           return '<div class="row">' + label + '<input type="number" ' + a + ' value="' + esc(value) + '"></div>';
+        case 'hotkey':
+          return hotkeyHtml(p, value, text);
         case 'weblogin':
           return '<div class="row">' + title + '<button class="btn" data-weblogin="' + esc(p.url) + '" data-title="' + esc(p.title || p.label) + '">' + esc(p.button || 'Anmelden') + '</button></div>';
         default:
@@ -94,6 +96,41 @@
         (mine ? 'Eigene Farbe' : 'Einheitlich (Allgemein)') + '</span></label>' +
         (mine ? '<button class="btn small ghost" data-accent-reset title="Einheitliche Akzentfarbe aus „Allgemein“ verwenden">Einheitlich</button>' : '') +
         '<input type="color" id="' + esc(fieldId(p)) + '" data-prop="' + esc(p.key) + '" value="' + esc(mine ? own : S.config.accentColor) + '"></div>';
+    }
+
+    // ---- Typ hotkey: systemweites Tastenkuerzel, das der Host fuer das Widget anmeldet (Regeln in hotkey.js) ----
+    var recordingKey = null;   // Eigenschaft, deren Knopf gerade auf die Tasten wartet
+
+    /** Hat der Host das Kuerzel nicht bekommen? Meldet die Integration in native[id][name].hotkeysTaken. */
+    function hotkeyTaken(key) {
+      var it = selected(), n = (it && S.native[it.id]) || {};
+      return Object.keys(n).some(function (k) { return n[k] && Array.isArray(n[k].hotkeysTaken) && n[k].hotkeysTaken.indexOf(key) >= 0; });
+    }
+    function hotkeyHint(p, value) {
+      if (value && hotkeyTaken(p.key)) return 'Von einem anderen Programm belegt, bitte eine andere wählen';
+      return p.help || (value ? 'Zum Ändern anklicken' : 'Zum Festlegen anklicken');
+    }
+    function hotkeyHtml(p, value, text) {
+      var id = esc(fieldId(p)), taken = value && hotkeyTaken(p.key);
+      if (p.key === recordingKey) recordingKey = null;   // neu gezeichnet: Aufnahme ist vorbei
+      return '<div class="row' + (taken ? ' problem' : '') + '"><span class="lbl" id="' + id + '-lbl">' + esc(p.label || p.key) +
+        '<span class="sub" role="status">' + esc(hotkeyHint(p, value)) + '</span></span>' +
+        (value ? '<button class="btn small ghost" data-hotkey-clear="' + esc(p.key) + '">Entfernen</button>' : '') +
+        '<button class="btn small" id="' + id + '" data-hotkey="' + esc(p.key) + '" aria-describedby="' + id + '-lbl">' +
+        esc(value ? DeckHotkey.text(String(value)) : 'Keins') + '</button></div>';
+    }
+    function stopHotkey() {
+      recordingKey = null;
+      renderInspector();
+    }
+
+    /** Eckenradius der Kachel: eigener Wert oder der einheitliche aus "Allgemein" (gilt fuer den ganzen Stapel). */
+    function radiusHtml(it) {
+      var mine = it.radius !== undefined, r = mine ? Number(it.radius) || 0 : Number(S.config.radius) || 0;
+      return '<div class="row"><label for="tileRadius">Eckenradius<span class="sub">' +
+        (mine ? 'Eigener Wert' : 'Einheitlich (Allgemein)') + '</span></label>' +
+        (mine ? '<button class="btn small ghost" data-radius-reset title="Eckenradius aus „Allgemein“ verwenden">Einheitlich</button>' : '') +
+        '<span class="slider"><input type="range" id="tileRadius" data-tile="radius" min="0" max="60" step="2" value="' + r + '"><output>' + r + ' px</output></span></div>';
     }
 
     // Zustand des Virtual Stream Deck (vom Host, StreamDeckIntegration)
@@ -169,14 +206,40 @@
           groups.forEach(function (g) { html += grp(g.title || 'Einstellungen', g.body, g.wide); });
           var glass = it.glass === undefined ? 24 : it.glass;
           html += grp('Kachel',
+            (sa ? '' : radiusHtml(it)) +
             '<div class="row"><label for="tileGlass">Glas-Unschärfe<span class="sub">Wirkt nur bei Transparenz</span></label>' +
             '<span class="slider"><input type="range" id="tileGlass" data-tile="glass" min="0" max="60" step="2" value="' + glass + '"><output>' + glass + ' px</output></span></div>');
         }
       }
+      // Fokus auf einem Kuerzel-Knopf bleibt erhalten (z. B. wenn der Host meldet, dass es belegt ist)
+      var ae = document.activeElement, focusKey = ae && box.contains(ae) && ae.dataset ? ae.dataset.hotkey : null;
       box.innerHTML = html;
+      var again = focusKey && box.querySelector('[data-hotkey="' + focusKey + '"]');
+      if (again) again.focus();
     }
 
     var inspector = $('inspector');
+
+    // Aufnahme eines Tastenkuerzels: Klick startet, Taste speichert, Esc oder Fokus woanders bricht ab
+    inspector.addEventListener('keydown', function (e) {
+      var b = e.target.closest && e.target.closest('[data-hotkey]');
+      if (!b || b.dataset.hotkey !== recordingKey) return;
+      var r = DeckHotkey.fromKey(e);
+      if (!r) return;
+      if (r.cancel) { stopHotkey(); $(b.id).focus(); return; }
+      if (r.hint) { b.parentNode.querySelector('.sub').textContent = r.hint; return; }
+      var it = selected();
+      if (!it) return;
+      it.settings = it.settings || {};
+      it.settings[recordingKey] = r.combo;
+      save(0);
+      var id = b.id;
+      stopHotkey();
+      if ($(id)) $(id).focus();
+    });
+    inspector.addEventListener('focusout', function (e) {
+      if (recordingKey && e.target.dataset && e.target.dataset.hotkey === recordingKey) stopHotkey();
+    });
 
     function onInspectorInput(e) {
       var it = selected();
@@ -197,6 +260,11 @@
         var o = t.parentNode.querySelector('output');
         if (o) o.textContent = t.value + ' px';
         save(60);
+        if (t.dataset.tile === 'radius') {
+          api.renderPreview();
+          // Aus "Einheitlich" wird "Eigener Wert" (erst nach dem Loslassen, sonst endet das Ziehen am Regler)
+          if (e.type === 'change' && !t.closest('.row').querySelector('[data-radius-reset]')) renderInspector();
+        }
         return;
       }
       if (t.hasAttribute('data-list-on')) { saveList(t.closest('[data-list]')); return; }
@@ -232,6 +300,22 @@
         if (ait && ait.settings) { delete ait.settings.accentColor; save(0); renderInspector(); }
         return;
       }
+      if (t.dataset.hotkey && recordingKey !== t.dataset.hotkey) {
+        recordingKey = t.dataset.hotkey;
+        t.textContent = 'Tasten drücken…';
+        t.parentNode.querySelector('.sub').textContent = 'Esc bricht ab';
+        return;
+      }
+      if (t.dataset.hotkeyClear) {
+        var hit = selected();
+        if (hit && hit.settings) { delete hit.settings[t.dataset.hotkeyClear]; save(0); renderInspector(); }
+        return;
+      }
+      if (t.hasAttribute('data-radius-reset')) {
+        var rit = selected();
+        if (rit) { delete rit.radius; save(0); api.renderPreview(); renderInspector(); }
+        return;
+      }
       if (t.dataset.pickWindow) {
         var it = selected();
         if (it) { it.settings = it.settings || {}; it.settings.windowTitle = t.dataset.pickWindow; save(0); renderInspector(); }
@@ -261,7 +345,12 @@
         var f = inspector.querySelector('input, select, textarea, button');
         if (f) f.focus();
       },
-      hasFocus: function () { return !!document.activeElement && inspector.contains(document.activeElement); }
+      /** Fokus auf einem Feld, das Neuzeichnen stoeren wuerde (ein Kuerzel-Knopf ausserhalb der Aufnahme stoert nicht). */
+      hasFocus: function () {
+        var ae = document.activeElement;
+        if (!ae || !inspector.contains(ae)) return false;
+        return !(ae.dataset.hotkey && ae.dataset.hotkey !== recordingKey);
+      }
     };
   };
 })();

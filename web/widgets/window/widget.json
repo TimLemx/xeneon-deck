@@ -21,6 +21,14 @@
       "default": true
     },
     {
+      "group": "Fenster",
+      "key": "barHotkey",
+      "label": "Tastenkürzel für die Leiste",
+      "help": "Blendet die Leiste ein und aus, auch mitten im Spiel",
+      "type": "hotkey",
+      "default": ""
+    },
+    {
       "group": "Aussehen",
       "key": "transparency",
       "label": "Transparenz",

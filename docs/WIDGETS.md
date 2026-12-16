@@ -95,6 +95,7 @@ Each property has `key`, `type` and usually `label`, `group`, `default`, plus an
 | `list` | Array of the enabled `value`s in the chosen order, e.g. `["gpu", "cpu"]` | `options: [{ value, label }]`. Each row has a switch and arrows for sorting. For sections whose selection and order the user decides. Needs `"api": 2`. |
 | `color` | `"#rrggbb"` | – |
 | `slider` | number | `min` (0), `max` (100), `step` (1), `unit`, `invert` |
+| `hotkey` | System-wide shortcut such as `"Ctrl+Alt+B"`, `""` = none | Recorded by pressing the keys (rules of `GlobalHotkey.TryParse`). The widget only gets the text: a host integration has to register the hotkey and report one Windows refuses in its state as `hotkeysTaken: ["<key>"]` |
 | `weblogin` | – (button only) | `url` (https), `title`, `button`: opens a normal window with keyboard in the shared browser profile, e.g. for a Google sign-in |
 | `spotify`, `twitch`, `discord` | built in | Sign-in boxes of the bundled widgets |
 | `calendar` | Ids of the calendars this widget hides | Connect calendar accounts and pick calendars per widget (with `"host": "calendar"`) |
@@ -211,7 +212,7 @@ If a widget needs something a web page cannot do (Windows APIs, named pipes, OAu
    - `HandleSettingsMessage`: messages from the settings page (e.g. `"myConnect"`).
    - `AddSettingsInfo(info)`: optional fixed info for the settings page, independent of a widget (e.g. `info["spotify"] = { redirectUri }`). Arrives in `integrations.js` as `api.S.integrations.<key>`. No tokens.
    - `Place(layout)`: only for `native`. Called with all tiles in screen coordinates whenever the layout or the page changes (`null` without an Edge). Put the window on `layout.Native(Name)` tiles, park it on other pages, report its area in `SwipeZones`. If the tile should follow the window's size, call `IHostContext.MoveTile`.
-   - Through `IHostContext`: send messages to the settings, open a sign-in window, bring the settings to the front, move a tile.
+   - Through `IHostContext`: send messages to the settings, open a sign-in window, bring the settings to the front, move a tile, change a property of a widget (`SetWidgetSetting`, e.g. from a hotkey).
    - Read JSON with the helpers in `Json.cs` (`Str`, `Bool`, `Int` …); widget settings with `EdgeTile.Setting` or `ConfigStore.Setting`.
 2. **Register it:** one line in `HostIntegrations.Create`.
 3. **Manifest value:** add it under `auth`, `native` or `host` in `web/shared/widget.schema.json`.

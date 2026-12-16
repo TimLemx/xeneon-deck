@@ -121,10 +121,10 @@ One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.E
 | `UpdateApplier.cs` | The update helper: waits for the old process, swaps the files with a rollback, starts the new version |
 | **`Integrations/`** | Host functions for widgets, one folder each |
 | `IHostIntegration.cs` | One host function for widgets: state, requests, settings messages, settings info (`AddSettingsInfo`), placement (`Place`, `SwipeZones`) |
-| `IHostContext.cs` | What integrations may use from the host (UI thread, settings, `MoveTile`) |
+| `IHostContext.cs` | What integrations may use from the host (UI thread, settings, `MoveTile`, `SetWidgetSetting`) |
 | `EdgeLayout.cs` | Records `EdgeLayout`/`EdgeTile`: tiles in screen coordinates for `Place` |
 | `HostIntegrations.cs` | The list of all integrations (the only place that names them) |
-| `<Name>/<Name>Integration.cs` | One integration per folder: `Twitch`, `Discord`, `Spotify` (sign-in; widget request `spotifyOpen` with `kind` `artist` or `show` and a 22-character ID opens `spotify:<kind>:<id>`, without the app open.spotify.com in the browser; settings info: the redirect URI), `StreamDeck` (places the Virtual Stream Deck, fits its tile via `MoveTile`), `Window` (docked windows with a 64 px bar), `Sysmon`, `Calendar` |
+| `<Name>/<Name>Integration.cs` | One integration per folder: `Twitch`, `Discord`, `Spotify` (sign-in; widget request `spotifyOpen` with `kind` `artist` or `show` and a 22-character ID opens `spotify:<kind>:<id>`, without the app open.spotify.com in the browser; settings info: the redirect URI), `StreamDeck` (places the Virtual Stream Deck, fits its tile via `MoveTile`), `Window` (docked windows with a 64 px bar; registers each tile's `barHotkey`, which toggles `showBar` via `SetWidgetSetting`; a hotkey Windows refuses appears as `hotkeysTaken` in the settings state), `Sysmon`, `Calendar` |
 | `Twitch/TwitchService.cs`, `Spotify/SpotifyConnect.cs` | Sign-in and data for the respective widgets |
 | `StreamDeck/StreamDeckDock.cs` | Find the Virtual Stream Deck and put it into its tile |
 | `Window/WindowDock.cs` | Dock any window into a tile |
@@ -153,6 +153,7 @@ One folder per area, the namespace follows the folder (`Edge/` → `XeneonDeck.E
 | `shell/background.js` | Wallpaper or colour behind the tiles, dim and blur, opacity a tile needs to stay readable (`DeckShellBackground(api)`) |
 | `shell/overview.js` | Page overview: all pages scaled down side by side, tap one to go there (`DeckShellOverview(api)`) |
 | `shell/attention.js` | Alarms of widgets (`Deck.attention`): bring the tile to the front, go back afterwards (`DeckShellAttention(api)`) |
+| `settings/hotkey.js` | Shows a hotkey and reads one from a key press, same rules as `GlobalHotkey.TryParse` (`DeckHotkey`); used for the mouse lock and the property type `hotkey` |
 | `settings/model.js` | Settings state (`S`), connection to the host, helpers for widgets, pages, stacks and free space; creates the `api` object all other parts share (`DeckSettingsModel()`) |
 | `settings/settings.js` | Connects the parts; tab „Layout“: item list with keyboard selection, add/duplicate/remove/move, pages, status line, messages from the host |
 | `settings/preview.js` | Preview of the Edge in the tiles' own colours: drag, resize, snap, keyboard focus, arrow keys (`DeckSettingsPreview(api)`) |
@@ -204,6 +205,7 @@ In a debug build `AppPaths.ResolveWebRoot` finds the `.sln` and uses the source 
       "id": "clock-1", "type": "clock",       // type = folder name of the widget
       "page": 0, "x": 0, "y": 0, "w": 760, "h": 720, "z": 0,  // Edge pixels
       "glass": 24,                            // blur behind the tile
+      "radius": 8,                            // optional: own corner radius instead of the shared "radius"; a stack follows its anchor
       "stack": "spotify-1",                   // optional: lies in this widget's stack
       "settings": { "use24h": true }          // only values changed by the user
     }

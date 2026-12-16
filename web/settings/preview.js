@@ -71,6 +71,9 @@
         // Kachel in ihren eigenen Farben (Hintergrund mit Deckkraft), wie sie auf dem Edge erscheint
         var op = Math.max(0, Math.min(100, Number(prop(w, 'transparency', 100))));
         el.style.setProperty('--tile-bg', 'color-mix(in srgb, ' + prop(w, 'backgroundColor', '#0b1526') + ' ' + Math.max(op, 35) + '%, transparent)');
+        // Eigener Eckenradius der Kachel, sonst gilt --pv-r der Vorschau
+        if (w.radius === undefined) el.style.removeProperty('--pv-r');
+        else el.style.setProperty('--pv-r', ((Number(w.radius) || 0) * (preview.clientWidth || W) / W) + 'px');
         placePv(el, w);
       });
       Object.keys(pvEls).forEach(function (k) { if (!seen[k]) { pvEls[k].remove(); delete pvEls[k]; } });

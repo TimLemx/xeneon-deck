@@ -75,13 +75,14 @@
       return a && a !== w && !a.stack && canStack(a) && canStack(w) ? a : null;
     }
     function stackMembers(a) { return widgets().filter(function (w) { return stackAnchor(w) === a; }); }
-    /** Gestapelte Widgets uebernehmen Position, Groesse und Seite ihres Ankers; ungueltige Verweise fallen weg. */
+    /** Gestapelte Widgets uebernehmen Position, Groesse, Seite und Eckenradius ihres Ankers; ungueltige Verweise fallen weg. */
     function syncStacks() {
       widgets().forEach(function (w) {
         if (!w.stack) return;
         var a = stackAnchor(w);
         if (!a) { delete w.stack; return; }
         w.x = a.x; w.y = a.y; w.w = a.w; w.h = a.h; w.page = pageOf(a);
+        if (a.radius === undefined) delete w.radius; else w.radius = a.radius;
       });
     }
     function stackOnto(w, target) {

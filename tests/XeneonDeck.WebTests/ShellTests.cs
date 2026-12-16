@@ -90,7 +90,9 @@ internal static class ShellTests
         {
             var accentCfg = config.DeepClone();
             accentCfg["accentColor"] = "#00ff00";
+            accentCfg["radius"] = 20;
             accentCfg["widgets"]!.AsArray().First(x => x!["id"]!.ToString() == "yt-1")!["settings"] = new JsonObject { ["accentColor"] = "#123456" };
+            accentCfg["widgets"]!.AsArray().First(x => x!["id"]!.ToString() == "yt-1")!["radius"] = 0;
             core.PostWebMessageAsJson(new JsonObject
             {
                 ["type"] = "config", ["config"] = accentCfg, ["manifests"] = manifests.DeepClone(),
@@ -100,6 +102,10 @@ internal static class ShellTests
             const string accent = "getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim()";
             Check(await Eval(clock, accent) == "#00ff00", "Akzentfarbe: einheitliche Farbe aus „Allgemein“", await Eval(clock, accent));
             Check(await Eval(yt, accent) == "#123456", "Akzentfarbe: eigene Farbe des Widgets bleibt", await Eval(yt, accent));
+            // Eckenradius: allgemein aus "radius", eine Kachel mit eigenem Wert (Rahmen und Kachel) weicht ab
+            const string corners = "JSON.stringify(['/clock/', '/youtube/'].map(p => { const f = [...document.querySelectorAll('#stage iframe')].find(x => x.src.includes(p)); " +
+                "return [f.closest('.slot').style.borderRadius, f.closest('.tile').style.borderRadius].map(r => parseFloat(r) > 0); }))";
+            Check(await Eval(core, corners) == "[[true,true],[false,false]]", "Eckenradius: eigener Wert einer Kachel, sonst der allgemeine", await Eval(core, corners));
             core.PostWebMessageAsJson(new JsonObject
             {
                 ["type"] = "config", ["config"] = config.DeepClone(), ["manifests"] = manifests.DeepClone(),
@@ -144,6 +150,39 @@ internal static class ShellTests
             var bright = await Opacity(clock);
             Check(dark == .45 && bright >= .8, "Lesbarkeit: es zählt die Helligkeit des Bildes unter der Kachel", dark + " / " + bright);
             await Show(_ => { }, null);
+        }
+
+        // Fenster andocken: Knoepfe der Leiste meldet das Widget dem Host (tapZones), auch nach Aus- und Einblenden der Leiste
+        {
+            async Task<string> Bar(bool? showBar)
+            {
+                var cfg = config.DeepClone();
+                var settings = new JsonObject();
+                if (showBar != null) settings["showBar"] = showBar;
+                cfg["widgets"]!.AsArray().Add(new JsonObject { ["id"] = "win-1", ["type"] = "window", ["x"] = 0, ["y"] = 0, ["w"] = 640, ["h"] = 720, ["z"] = 5, ["settings"] = settings });
+                t.ShellMessages.Clear();
+                core.PostWebMessageAsJson(new JsonObject
+                {
+                    ["type"] = "config", ["config"] = cfg, ["manifests"] = manifests.DeepClone(),
+                    ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 },
+                    ["native"] = new JsonObject { ["win-1"] = new JsonObject { ["window"] = new JsonObject { ["docked"] = new JsonObject { ["title"] = "Test", ["process"] = "firefox" } } } },
+                }.ToJsonString());
+                await Task.Delay(1500);
+                var zones = t.ShellMessages.LastOrDefault(m => m["type"]?.ToString() == "tapZones")?["zones"]?.AsArray();
+                return zones == null ? "-" : string.Join(",", zones.Where(z => z?["widgetId"]?.ToString() == "win-1").Select(z => z!["id"]!.ToString()).Order());
+            }
+            var first = await Bar(null);
+            Check(first == "btnRelease,btnSwitch", "Fenster andocken: Knöpfe der Leiste beim Host gemeldet", first);
+            var off = await Bar(false);
+            Check(off == "", "Fenster andocken: ohne Leiste keine Knöpfe", off);
+            var again = await Bar(true);
+            Check(again == "btnRelease,btnSwitch", "Fenster andocken: Leiste wieder an, Knöpfe wieder gemeldet", again);
+            core.PostWebMessageAsJson(new JsonObject
+            {
+                ["type"] = "config", ["config"] = config.DeepClone(), ["manifests"] = manifests.DeepClone(),
+                ["canvas"] = new JsonObject { ["width"] = 2560, ["height"] = 720 }, ["native"] = new JsonObject(),
+            }.ToJsonString());
+            await Task.Delay(600);
         }
         return true;
     }

@@ -9,6 +9,7 @@ A custom widget dashboard for the Corsair Xeneon Edge that does not need iCUE. A
 - **Virtual Stream Deck as a widget:** The app finds the Virtual Stream Deck window (Elgato app), moves it into its tile and stops it from taking focus when tapped.
 - **Windows wallpaper:** By default the Edge's desktop wallpaper is the background, with dimming and blur. Every widget has a "transparency" slider and a glass effect.
 - **One accent colour:** The tiles section of the general settings sets one accent colour for all widgets. Single widgets can still have their own colour in their properties (and switch back to the shared one there).
+- **One corner radius:** The same section sets the corner radius of all tiles. A single tile can have its own radius in its properties under "Kachel" (and switch back to the shared one there); a stack uses the radius of its front widget.
 - **Full browser engine:** WebView2/Chromium with H.264, AAC, VP9 and AV1. None of the iCUE restrictions on `<head>`, ASCII or manifests.
 
 ## Installing
@@ -125,7 +126,7 @@ When someone messages you directly or mentions you, a bell in the accent colour 
 
 ## Docking windows
 
-The widget `web/widgets/window/` (manifest `"native": "window"`) uses `WindowDock.cs` to pull any open window into its tile, for example Firefox. A 64 px bar above the window offers buttons to release the window or switch to another one. The window is fitted exactly to the tile and kept above the Edge; attempts to move it are cancelled, and it is moved out of sight when its tile is on another page. To make fullscreen video fill only the tile, set it in the browser: in Firefox `about:config` → `full-screen-api.ignore-widgets` = `true`. Focus follows the mouse lock: with the mouse locked the window gets `WS_EX_NOACTIVATE`; with the mouse released it behaves normally and accepts keyboard input. `%LOCALAPPDATA%\XeneonDeck\docks.json` stores program and window class so the window docks again after a restart. On exit it returns to its old position.
+The widget `web/widgets/window/` (manifest `"native": "window"`) uses `WindowDock.cs` to pull any open window into its tile, for example Firefox. A 64 px bar above the window offers buttons to release the window or switch to another one. The widget's properties can hide the bar, and can set a hotkey that shows and hides it from anywhere, also during a game. The window is fitted exactly to the tile and kept above the Edge; attempts to move it are cancelled, and it is moved out of sight when its tile is on another page. To make fullscreen video fill only the tile, set it in the browser: in Firefox `about:config` → `full-screen-api.ignore-widgets` = `true`. Focus follows the mouse lock: with the mouse locked the window gets `WS_EX_NOACTIVATE`; with the mouse released it behaves normally and accepts keyboard input. `%LOCALAPPDATA%\XeneonDeck\docks.json` stores program and window class so the window docks again after a restart. On exit it returns to its old position.
 
 ## Widget stacks
 
