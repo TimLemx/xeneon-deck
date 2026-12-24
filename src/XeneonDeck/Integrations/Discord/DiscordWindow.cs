@@ -37,17 +37,18 @@ internal static class DiscordWindow
     }
 
     /// <summary>
-    /// Fenstertitel zerlegen: "@Name - Discord" (Direktnachricht) bzw. "Kanal | Server - Discord".
+    /// Fenstertitel zerlegen: "@Name - Discord" (Direktnachricht), "Kanal | Server - Discord" oder
+    /// "Gruppenname - Discord" bzw. "Name, Name - Discord" (Gruppe; auch Seiten wie "Freunde" sehen so aus).
     /// RPC meldet nicht, was man in Discord gelesen hat; der Titel nennt aber den offenen Chat.
     /// </summary>
-    public static (string? Dm, string? Channel, string? Guild) ParseTitle(string title)
+    public static (string? Dm, string? Group, string? Channel, string? Guild) ParseTitle(string title)
     {
         var t = System.Text.RegularExpressions.Regex.Replace(title.Trim(), @"^(\(\d+\+?\)|•)\s*", "");   // Zaehler/Punkt vorn
-        if (!t.EndsWith(" - Discord", StringComparison.Ordinal)) return (null, null, null);
+        if (!t.EndsWith(" - Discord", StringComparison.Ordinal)) return (null, null, null, null);
         t = t[..^" - Discord".Length].Trim();
-        if (t.StartsWith('@')) return (t[1..].Trim(), null, null);
+        if (t.StartsWith('@')) return (t[1..].Trim(), null, null, null);
         var bar = t.IndexOf(" | ", StringComparison.Ordinal);
-        if (bar <= 0) return (null, null, null);
-        return (null, t[..bar].Trim().TrimStart('#').Trim(), t[(bar + 3)..].Trim());
+        if (bar <= 0) return (null, t.Length > 0 ? t : null, null, null);
+        return (null, null, t[..bar].Trim().TrimStart('#').Trim(), t[(bar + 3)..].Trim());
     }
 }

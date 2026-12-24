@@ -97,11 +97,11 @@ internal sealed class Notifications : IDisposable
         _notes.Insert(0, n);
         if (_notes.Count > MaxNotes) _notes.RemoveRange(MaxNotes, _notes.Count - MaxNotes);
         _s.RaiseChanged();
-        if (n["guildId"].Str() is { } gid) _ = ResolveNames(n, n["channelId"].Str()!, gid);
+        _ = ResolveNames(n, n["channelId"].Str()!, n["guildId"].Str());
     }
 
-    /// <summary>Kanal- und Servername einer Erwaehnung nachladen (zum Erkennen im Discord-Fenstertitel).</summary>
-    private async Task ResolveNames(JsonObject note, string channelId, string guildId)
+    /// <summary>Kanal- bzw. Gruppenname und Servername nachladen (zum Erkennen im Discord-Fenstertitel).</summary>
+    private async Task ResolveNames(JsonObject note, string channelId, string? guildId)
     {
         try
         {
@@ -109,13 +109,13 @@ internal sealed class Notifications : IDisposable
             lock (_s.Gate)
             {
                 ch = _text.All.FirstOrDefault(t => t.Id == channelId)?.Name;
-                guild = _browser.GuildName(guildId);
+                guild = guildId == null ? null : _browser.GuildName(guildId);
             }
             ch ??= (await _s.Send("GET_CHANNEL", $"{{\"channel_id\":\"{channelId}\"}}"))["data"]?["name"].Str();
-            guild ??= (await _s.Send("GET_GUILD", $"{{\"guild_id\":\"{guildId}\",\"timeout\":5}}"))["data"]?["name"].Str();
+            if (guildId != null) guild ??= (await _s.Send("GET_GUILD", $"{{\"guild_id\":\"{guildId}\",\"timeout\":5}}"))["data"]?["name"].Str();
             lock (_s.Gate) { note["channelName"] = ch; note["guildName"] = guild; }
         }
-        catch (Exception ex) { Log.Write("Discord: Name zur Erwaehnung – " + ex.Message); }
+        catch (Exception ex) { Log.Write("Discord: Name zum Hinweis – " + ex.Message); }
     }
 
     // ------------------------------------------------------------------ Gelesen in Discord
@@ -146,8 +146,8 @@ internal sealed class Notifications : IDisposable
                 {
                     var sb = new StringBuilder(512);
                     Native.GetWindowText(h, sb, sb.Capacity);
-                    var (dm, ch, guild) = DiscordWindow.ParseTitle(sb.ToString());
-                    lock (_s.Gate) channel = FindChannel(dm, ch, guild);
+                    var (dm, group, ch, guild) = DiscordWindow.ParseTitle(sb.ToString());
+                    lock (_s.Gate) channel = FindChannel(dm, group, ch, guild);
                 }
             }
             bool changed;
@@ -163,13 +163,24 @@ internal sealed class Notifications : IDisposable
     }
 
     /// <summary>Kanal-ID zum Fenstertitel: aus den Hinweisen und den geladenen Textkanaelen. Aufruf unter Gate.</summary>
-    private string? FindChannel(string? dm, string? ch, string? guild)
+    private string? FindChannel(string? dm, string? group, string? ch, string? guild)
     {
-        static bool Same(string? a, string? b) => a != null && b != null && string.Equals(a.Trim().TrimStart('#'), b.Trim().TrimStart('#'), StringComparison.CurrentCultureIgnoreCase);
         if (dm != null)
             return _notes.FirstOrDefault(n => n["dm"].Bool() && Same(n["title"].Str(), dm))?["channelId"].Str();
+        if (group != null) return _notes.FirstOrDefault(n => IsGroup(n, group))?["channelId"].Str();
         if (ch == null) return null;
         return _notes.FirstOrDefault(n => Same(n["channelName"].Str(), ch) && Same(n["guildName"].Str(), guild))?["channelId"].Str()
             ?? _text.All.FirstOrDefault(t => Same(t.Name, ch) && Same(_browser.GuildName(t.GuildId), guild))?.Id;
     }
+
+    /// <summary>
+    /// Gehoert der Hinweis zur Gruppe aus dem Fenstertitel? Discord betitelt ihn mit "Absender (Gruppe)";
+    /// sonst zaehlt der nachgeladene Name.
+    /// </summary>
+    internal static bool IsGroup(JsonObject note, string group) => note["dm"].Bool()
+        && (Same(note["channelName"].Str(), group)
+            || note["title"].Str()?.Trim().EndsWith($" ({group})", StringComparison.CurrentCultureIgnoreCase) == true);
+
+    private static bool Same(string? a, string? b) => a != null && b != null
+        && string.Equals(a.Trim().TrimStart('#'), b.Trim().TrimStart('#'), StringComparison.CurrentCultureIgnoreCase);
 }

@@ -42,20 +42,32 @@ public class DiscordTests
     }
 
     [Theory]
-    [InlineData("@Mia - Discord", "Mia", null, null)]
-    [InlineData("(3) @Tom - Discord", "Tom", null, null)]
-    [InlineData("#allgemein | 🌸Gaming Lounge🌸 - Discord", null, "allgemein", "🌸Gaming Lounge🌸")]
-    [InlineData("『🔉』Private Talk | Server | mit Strich - Discord", null, "『🔉』Private Talk", "Server | mit Strich")]
-    [InlineData("Discord", null, null, null)]
-    [InlineData("Freunde - Discord", null, null, null)]
-    [InlineData("@Tom - Firefox", null, null, null)]
-    public void ParseTitle_erkennt_Direktnachricht_und_Kanal(string title, string? dm, string? channel, string? guild)
+    [InlineData("@Mia - Discord", "Mia", null, null, null)]
+    [InlineData("(3) @Tom - Discord", "Tom", null, null, null)]
+    [InlineData("#allgemein | 🌸Gaming Lounge🌸 - Discord", null, null, "allgemein", "🌸Gaming Lounge🌸")]
+    [InlineData("『🔉』Private Talk | Server | mit Strich - Discord", null, null, "『🔉』Private Talk", "Server | mit Strich")]
+    [InlineData("Discord", null, null, null, null)]
+    [InlineData("Anna, Bob - Discord", null, "Anna, Bob", null, null)]
+    [InlineData("(2) Spieleabend - Discord", null, "Spieleabend", null, null)]
+    [InlineData("Freunde - Discord", null, "Freunde", null, null)]
+    [InlineData("@Tom - Firefox", null, null, null, null)]
+    public void ParseTitle_erkennt_Direktnachricht_und_Kanal(string title, string? dm, string? group, string? channel, string? guild)
     {
         var r = DiscordWindow.ParseTitle(title);
         Assert.Equal(dm, r.Dm);
+        Assert.Equal(group, r.Group);
         Assert.Equal(channel, r.Channel);
         Assert.Equal(guild, r.Guild);
     }
+
+    [Theory]
+    [InlineData("""{ "dm": true, "title": "Anna (Anna, Bob)" }""", true)]
+    [InlineData("""{ "dm": true, "title": "Anna", "channelName": "Anna, Bob" }""", true)]
+    [InlineData("""{ "dm": true, "title": "Anna" }""", false)]
+    [InlineData("""{ "dm": true, "title": "Anna (Anna, Bob, Tom)", "channelName": "" }""", false)]
+    [InlineData("""{ "dm": false, "title": "Anna (Anna, Bob)" }""", false)]
+    public void IsGroup_erkennt_Hinweis_der_offenen_Gruppe(string note, bool expected) =>
+        Assert.Equal(expected, Notifications.IsGroup(JsonNode.Parse(note)!.AsObject(), "Anna, Bob"));
 
     [Fact]
     public void CheckVoicePref_setzt_nach_Zuruecksetzen_neu_und_respektiert_Aenderung_in_Discord()
